@@ -1,0 +1,200 @@
+package com.freepodcast.data.worker
+
+import android.content.Context
+import android.net.Uri
+import androidx.room.withTransaction
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.freepodcast.core.network.OkHttpFactory
+import com.freepodcast.data.local.db.FreePodcastDatabase
+import com.freepodcast.data.local.db.entity.EpisodeEntity
+import com.freepodcast.data.local.db.entity.SourceType
+import com.freepodcast.data.local.db.entity.SubscriptionEntity
+import com.freepodcast.data.remote.rss.ParsedFeed
+import com.freepodcast.data.remote.rss.RssFeedParser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+/**
+ * Batched background RSS refresh + auto-cleanup worker.
+ * - Runs at most once every 12h on unmetered (Wi-Fi) networks when battery is not low.
+ * - Fetches feeds in bounded parallel bursts (`limitedParallelism(4)`) into memory.
+ * - Commits ALL newly parsed episodes, subscription metadata, and cleanup deletions in
+ *   batched SQLite WAL transactions (zero DB queries inside loops).
+ */
+class FeedSyncWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val db = FreePodcastDatabase.getInstance(applicationContext)
+        val httpClient = OkHttpFactory.getClient(applicationContext)
+
+        val podcasts = db.subscriptionDao().getByType(SourceType.PODCAST)
+        val now = System.currentTimeMillis()
+        val syncDispatcher = Dispatchers.IO.limitedParallelism(MAX_CONCURRENT_FEEDS)
+
+        val fetchResults = coroutineScope {
+            podcasts.map { sub ->
+                async(syncDispatcher) {
+                    fetchSingleFeed(httpClient, sub)
+                }
+            }.awaitAll()
+        }
+
+        val updatedFeeds = fetchResults.filterIsInstance<FetchResult.Updated>()
+        if (updatedFeeds.isNotEmpty()) {
+            val allEpisodes = updatedFeeds.flatMap { result ->
+                result.parsed.episodes.map { ep ->
+                    EpisodeEntity(
+                        subscriptionId = result.subscription.id,
+                        guid = ep.guid,
+                        title = ep.title,
+                        descriptionHtml = ep.descriptionHtml,
+                        audioUrl = ep.audioUrl,
+                        mimeType = ep.mimeType,
+                        durationMs = ep.durationMs,
+                        publishedAt = ep.publishedAt,
+                        artworkUrl = ep.artworkUrl,
+                    )
+                }
+            }
+
+            // Single WAL transaction for all updated feeds & episodes.
+            db.withTransaction {
+                if (allEpisodes.isNotEmpty()) {
+                    db.episodeDao().insertNewEpisodes(allEpisodes)
+                }
+                val subDao = db.subscriptionDao()
+                for (item in updatedFeeds) {
+                    subDao.updateSyncMetadata(
+                        id = item.subscription.id,
+                        title = item.parsed.title.ifBlank { item.subscription.title },
+                        author = item.parsed.author.ifBlank { item.subscription.author },
+                        description = item.parsed.description.ifBlank { item.subscription.description },
+                        artworkUrl = item.parsed.artworkUrl,
+                        websiteUrl = item.parsed.websiteUrl,
+                        etag = item.etag,
+                        lastModified = item.lastModified,
+                        syncedAt = now,
+                    )
+                }
+            }
+        }
+
+        cleanupPlayedDownloads(db)
+
+        if (fetchResults.any { it is FetchResult.TransientError }) {
+            Result.retry()
+        } else {
+            Result.success()
+        }
+    }
+
+    private fun fetchSingleFeed(
+        httpClient: OkHttpClient,
+        sub: SubscriptionEntity,
+    ): FetchResult {
+        val requestBuilder = Request.Builder().url(sub.feedUrl)
+        sub.httpEtag?.let { requestBuilder.header("If-None-Match", it) }
+        sub.httpLastModified?.let { requestBuilder.header("If-Modified-Since", it) }
+
+        return try {
+            httpClient.newCall(requestBuilder.build()).execute().use { response ->
+                when {
+                    response.code == 304 -> FetchResult.Unchanged
+                    response.isSuccessful -> {
+                        val bodyStream = response.body?.byteStream() ?: return@use FetchResult.TransientError
+                        val parsed = bodyStream.use { RssFeedParser.parse(it) }
+                        FetchResult.Updated(
+                            subscription = sub,
+                            parsed = parsed,
+                            etag = response.header("ETag"),
+                            lastModified = response.header("Last-Modified"),
+                        )
+                    }
+                    response.code >= 500 -> FetchResult.TransientError
+                    else -> FetchResult.PermanentSkip
+                }
+            }
+        } catch (_: Exception) {
+            FetchResult.TransientError
+        }
+    }
+
+    private suspend fun cleanupPlayedDownloads(db: FreePodcastDatabase) {
+        val downloadDao = db.downloadDao()
+        val cleanupTargets = downloadDao.getEligibleForAutoCleanup()
+        if (cleanupTargets.isEmpty()) return
+
+        for (download in cleanupTargets) {
+            download.localFileUri?.let { uriString ->
+                val uri = Uri.parse(uriString)
+                if (uri.scheme == "file") {
+                    uri.path?.let { File(it).delete() }
+                }
+            }
+        }
+
+        val episodeIds = cleanupTargets.map { it.episodeId }
+        db.withTransaction {
+            episodeIds.chunked(SQL_BATCH_LIMIT).forEach { batch ->
+                downloadDao.deleteByEpisodeIds(batch)
+            }
+        }
+    }
+
+    private sealed interface FetchResult {
+        data object Unchanged : FetchResult
+        data object TransientError : FetchResult
+        data object PermanentSkip : FetchResult
+        data class Updated(
+            val subscription: SubscriptionEntity,
+            val parsed: ParsedFeed,
+            val etag: String?,
+            val lastModified: String?,
+        ) : FetchResult
+    }
+
+    companion object {
+        private const val UNIQUE_WORK_NAME = "freepodcast_batched_feed_sync"
+        private const val SYNC_INTERVAL_HOURS = 12L
+        private const val MAX_CONCURRENT_FEEDS = 4
+        private const val SQL_BATCH_LIMIT = 500
+
+        fun schedulePeriodicSync(context: Context) {
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.UNMETERED)
+                .setRequiresBatteryNotLow(true)
+                .build()
+
+            val request = PeriodicWorkRequestBuilder<FeedSyncWorker>(
+                SYNC_INTERVAL_HOURS,
+                TimeUnit.HOURS,
+            )
+                .setConstraints(constraints)
+                .build()
+
+            WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+                UNIQUE_WORK_NAME,
+                ExistingPeriodicWorkPolicy.KEEP,
+                request,
+            )
+        }
+    }
+}

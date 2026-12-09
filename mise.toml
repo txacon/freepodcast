@@ -18,12 +18,17 @@ fi
 """
 
 [tasks.emu-start]
-description = "Arrancar el emulador Android en segundo plano y esperar a que esté listo"
+description = "Arrancar el emulador Android con interfaz gráfica y esperar a que esté listo"
 depends = ["emu-create"]
 run = """
 if ! adb get-state >/dev/null 2>&1; then
-  android emulator start "$ANDROID_AVD_NAME" --headless
+  nohup android emulator start "$ANDROID_AVD_NAME" >/dev/null 2>&1 &
 fi
+adb wait-for-device
+until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do
+  sleep 2
+done
+echo "Emulador listo"
 """
 
 [tasks.run]
