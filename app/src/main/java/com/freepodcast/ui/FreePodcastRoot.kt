@@ -111,6 +111,7 @@ fun FreePodcastRoot(
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val cacheSizeBytes by viewModel.cacheSizeBytes.collectAsStateWithLifecycle()
+    val lastAutoBackupTimestamp by viewModel.lastAutoBackupTimestamp.collectAsStateWithLifecycle()
 
     val restoreBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -233,6 +234,7 @@ fun FreePodcastRoot(
                 onOpenDownloads = viewModel::refreshDownloads,
                 onOpenSettings = {
                     viewModel.refreshCacheSize()
+                    viewModel.refreshBackupStatus()
                     showSettingsSheet = true
                 },
                 modifier = Modifier.padding(innerPadding),
@@ -310,6 +312,7 @@ fun FreePodcastRoot(
         SettingsModalSheet(
             settings = settings,
             cacheSizeLabel = cacheLabel,
+            lastAutoBackupTimestamp = lastAutoBackupTimestamp,
             onDismiss = { showSettingsSheet = false },
             onSetWifiOnlyDownloadsAndSync = viewModel::setWifiOnlyDownloadsAndSync,
             onSetBlockStreamingOnMobileData = viewModel::setBlockStreamingOnMobileData,
@@ -322,6 +325,7 @@ fun FreePodcastRoot(
             onSetDefaultPlaybackSpeed = viewModel::setDefaultPlaybackSpeed,
             onSetSyncIntervalHours = viewModel::setSyncIntervalHours,
             onSetGlobalAutoCleanup = viewModel::setGlobalAutoCleanup,
+            onSetAutoBackupFrequency = viewModel::setAutoBackupFrequency,
             onSetThemeMode = viewModel::setThemeMode,
             onClearCache = viewModel::clearTemporaryCache,
             onExportBackup = viewModel::exportFullBackup,

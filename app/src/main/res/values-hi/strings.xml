@@ -243,6 +243,13 @@
     <string name="settings_backup_help">आपके सभी पॉडकास्ट, रेडियो स्टेशन, पसंदीदा, प्लेबैक प्रगति, बुकमार्क और सेटिंग्स को एक स्थानीय फ़ाइल में सहेजता है।</string>
     <string name="settings_backup_export">बैकअप सहेजें</string>
     <string name="settings_backup_import">रीस्टोर करें</string>
+    <string name="settings_auto_backup_title">अपने आप क्लाउड बैकअप</string>
+    <string name="settings_auto_backup_help">आपके फ़ोन के Android Google Drive बैकअप से आपकी सदस्यताएं, पसंदीदा, प्रगति और बुकमार्क अपने आप सुरक्षित रखता है — न साइन-इन की ज़रूरत और न अतिरिक्त बैटरी खर्च। जगह बचाने के लिए डाउनलोड की गई ऑडियो फ़ाइलें शामिल नहीं होतीं।</string>
+    <string name="settings_auto_backup_off">बंद</string>
+    <string name="settings_auto_backup_weekly">साप्ताहिक</string>
+    <string name="settings_auto_backup_daily">दैनिक</string>
+    <string name="settings_auto_backup_last">आखिरी ऑटो बैकअप: %1$s</string>
+    <string name="settings_auto_backup_pending">तैयार · फ़ोन के आराम करते समय अपने आप सेव होगा</string>
 
     <string name="settings_theme_title">थीम</string>
     <string name="settings_theme_oled">OLED काला</string>

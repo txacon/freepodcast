@@ -10,6 +10,7 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.allowRgb565
 import com.freepodcast.core.device.DeviceMemoryProfile
 import com.freepodcast.core.network.OkHttpFactory
+import com.freepodcast.data.worker.AutoBackupWorker
 import com.freepodcast.data.worker.FeedSyncWorker
 
 class FreePodcastApp : Application(), SingletonImageLoader.Factory {
@@ -19,6 +20,7 @@ class FreePodcastApp : Application(), SingletonImageLoader.Factory {
         // Enqueue battery-aware periodic sync (Wi-Fi + battery not low, every 12h).
         // No analytics, crash reporters, or background polling services are initialized.
         FeedSyncWorker.schedulePeriodicSync(this)
+        AutoBackupWorker.schedulePeriodicBackup(this)
     }
 
     /**

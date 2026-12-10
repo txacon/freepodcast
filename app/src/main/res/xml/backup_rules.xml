@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <include domain="file" path="auto_backup/" />
+    <include domain="sharedpref" path="freepodcast_settings.xml" />
+    <exclude domain="sharedpref" path="freepodcast_local_state.xml" />
+    <exclude domain="sharedpref" path="freepodcast_widget_state.xml" />
+    <exclude domain="database" path="." />
+    <exclude domain="external" path="." />
+</full-backup-content>

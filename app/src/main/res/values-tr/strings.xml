@@ -243,6 +243,13 @@
     <string name="settings_backup_help">Tüm podcast\'lerinizi, radyo istasyonlarınızı, favorilerinizi, dinleme ilerlemenizi, yer imlerinizi ve ayarlarınızı tek bir yerel dosyaya kaydeder.</string>
     <string name="settings_backup_export">Yedeği kaydet</string>
     <string name="settings_backup_import">Geri yükle</string>
+    <string name="settings_auto_backup_title">Otomatik bulut yedekleme</string>
+    <string name="settings_auto_backup_help">Aboneliklerinizi, favorilerinizi, dinleme ilerlemenizi ve yer imlerinizi telefonunuzun Android Google Drive yedeklemesiyle otomatik olarak korur — giriş gerekmez ve ekstra pil tüketmez. Yer kazanmak için indirilen ses dosyaları hariç tutulur.</string>
+    <string name="settings_auto_backup_off">Kapalı</string>
+    <string name="settings_auto_backup_weekly">Haftalık</string>
+    <string name="settings_auto_backup_daily">Günlük</string>
+    <string name="settings_auto_backup_last">Son otomatik yedekleme: %1$s</string>
+    <string name="settings_auto_backup_pending">Hazır · Telefon dinlenirken otomatik kaydeder</string>
 
     <string name="settings_theme_title">Tema</string>
     <string name="settings_theme_oled">OLED Siyah</string>

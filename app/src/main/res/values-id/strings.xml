@@ -243,6 +243,13 @@
     <string name="settings_backup_help">Menyimpan semua podcast, stasiun radio, favorit, progres pemutaran, penanda, dan pengaturan Anda ke dalam satu file lokal.</string>
     <string name="settings_backup_export">Simpan cadangan</string>
     <string name="settings_backup_import">Pulihkan</string>
+    <string name="settings_auto_backup_title">Cadangan cloud otomatis</string>
+    <string name="settings_auto_backup_help">Melindungi langganan, favorit, progres, dan penanda Anda secara otomatis lewat cadangan Android Google Drive ponsel Anda — tanpa perlu masuk dan tanpa boros baterai. File audio unduhan dikecualikan untuk menghemat ruang.</string>
+    <string name="settings_auto_backup_off">Nonaktif</string>
+    <string name="settings_auto_backup_weekly">Mingguan</string>
+    <string name="settings_auto_backup_daily">Harian</string>
+    <string name="settings_auto_backup_last">Cadangan otomatis terakhir: %1$s</string>
+    <string name="settings_auto_backup_pending">Siap · Tersimpan otomatis saat ponsel beristirahat</string>
 
     <string name="settings_theme_title">Tema</string>
     <string name="settings_theme_oled">Hitam OLED</string>

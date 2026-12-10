@@ -243,6 +243,13 @@
     <string name="settings_backup_help">Speichert alle deine Podcasts, Radiosender, Favoriten, Wiedergabestände, Lesezeichen und Einstellungen in einer einzigen lokalen Datei.</string>
     <string name="settings_backup_export">Sicherung speichern</string>
     <string name="settings_backup_import">Wiederherstellen</string>
+    <string name="settings_auto_backup_title">Automatisches Cloud-Backup</string>
+    <string name="settings_auto_backup_help">Schützt deine Abos, Favoriten, Fortschritte und Lesezeichen automatisch über das Android-Google-Drive-Backup deines Smartphones — ohne Anmeldung und ohne zusätzlichen Akkuverbrauch. Heruntergeladene Audiodateien werden aus Platzgründen ausgeschlossen.</string>
+    <string name="settings_auto_backup_off">Aus</string>
+    <string name="settings_auto_backup_weekly">Wöchentlich</string>
+    <string name="settings_auto_backup_daily">Täglich</string>
+    <string name="settings_auto_backup_last">Letztes automatisches Backup: %1$s</string>
+    <string name="settings_auto_backup_pending">Bereit · Speichert automatisch, wenn das Smartphone ruht</string>
 
     <string name="settings_theme_title">Design</string>
     <string name="settings_theme_oled">OLED-Schwarz</string>

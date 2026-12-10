@@ -1,7 +1,9 @@
 package com.freepodcast.core.backup
 
+import android.app.backup.BackupManager
 import android.content.ContentValues
 import android.content.Context
+import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -10,9 +12,11 @@ import androidx.room.withTransaction
 import com.freepodcast.core.settings.AppSettings
 import com.freepodcast.core.settings.AppSettingsRepository
 import com.freepodcast.core.settings.AppThemeMode
+import com.freepodcast.core.settings.AutoBackupFrequency
 import com.freepodcast.core.settings.BufferProfile
 import com.freepodcast.data.local.db.FreePodcastDatabase
 import com.freepodcast.data.local.db.entity.BookmarkEntity
+import com.freepodcast.data.local.db.entity.EpisodeEntity
 import com.freepodcast.data.local.db.entity.SourceType
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +26,7 @@ import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
+import java.security.MessageDigest
 
 @Serializable
 data class FreePodcastBackupPayload(
@@ -31,11 +36,24 @@ data class FreePodcastBackupPayload(
     val subscriptions: List<BackupSubscription> = emptyList(),
     val episodeProgress: List<BackupEpisodeProgress> = emptyList(),
     val bookmarks: List<BackupBookmark> = emptyList(),
+    val episodeStubs: List<BackupEpisodeStub> = emptyList(),
 ) {
     companion object {
         const val BACKUP_SCHEMA_VERSION = 1
     }
 }
+
+@Serializable
+data class BackupEpisodeStub(
+    val subscriptionFeedUrl: String,
+    val guid: String,
+    val title: String,
+    val audioUrl: String,
+    val mimeType: String = "audio/mpeg",
+    val durationMs: Long = 0L,
+    val publishedAt: Long = 0L,
+    val artworkUrl: String? = null,
+)
 
 @Serializable
 data class BackupSettings(
@@ -51,6 +69,7 @@ data class BackupSettings(
     val syncIntervalHours: Int = 12,
     val globalAutoCleanup: Boolean = true,
     val themeMode: String = AppThemeMode.OLED_BLACK.name,
+    val autoBackupFrequency: String = AutoBackupFrequency.WEEKLY.name,
 )
 
 @Serializable
@@ -99,6 +118,10 @@ class FullBackupManager(context: Context) {
     private val episodeDao = db.episodeDao()
     private val bookmarkDao = db.bookmarkDao()
     private val settingsRepo = AppSettingsRepository.getInstance(appContext)
+    private val localPrefs: SharedPreferences =
+        appContext.getSharedPreferences(LOCAL_STATE_PREFS, Context.MODE_PRIVATE)
+
+    fun getLastAutoBackupTimestamp(): Long = localPrefs.getLong(KEY_LAST_BACKUP_AT, 0L)
 
     suspend fun exportBackupToDownloads(
         fileName: String = DEFAULT_BACKUP_FILENAME,
@@ -107,7 +130,11 @@ class FullBackupManager(context: Context) {
             val safeName = File(fileName).name.ifBlank { DEFAULT_BACKUP_FILENAME }
             val payload = buildBackupPayload()
             val jsonText = backupJson.encodeToString(FreePodcastBackupPayload.serializer(), payload)
-            writeBackupToDownloads(safeName, jsonText)
+            val resultPath = writeBackupToDownloads(safeName, jsonText)
+            if (settingsRepo.settings.value.autoBackupFrequency != AutoBackupFrequency.OFF) {
+                runCatching { writeAutoBackupSnapshotIfChanged() }
+            }
+            resultPath
         }
     }
 
@@ -126,20 +153,103 @@ class FullBackupManager(context: Context) {
                 error("Unsupported backup version: ${payload.version}")
             }
 
-            db.withTransaction {
-                restoreSubscriptions(payload.subscriptions)
-                val subscriptionIdByFeedUrl = subscriptionDao.getAll()
-                    .associate { it.feedUrl to it.id }
-                restoreEpisodeProgress(payload.episodeProgress, subscriptionIdByFeedUrl)
-                restoreBookmarks(payload.bookmarks, subscriptionIdByFeedUrl)
-            }
-
-            restoreSettings(payload.settings)
+            restoreFromPayload(payload)
             payload.subscriptions.size
         }
     }
 
-    private suspend fun buildBackupPayload(): FreePodcastBackupPayload {
+    suspend fun writeAutoBackupSnapshotIfChanged(): Boolean = withContext(Dispatchers.IO) {
+        val payload = buildBackupPayload(exportedAt = 0L)
+        val deterministicJson = backupJson.encodeToString(FreePodcastBackupPayload.serializer(), payload)
+        val hash = sha256Hex(deterministicJson.toByteArray(Charsets.UTF_8))
+
+        val autoBackupFile = getAutoBackupFile()
+        if (payload.subscriptions.isEmpty() && !autoBackupFile.exists()) {
+            return@withContext false
+        }
+        if (hash == localPrefs.getString(KEY_LAST_BACKUP_HASH, null) && autoBackupFile.exists()) {
+            return@withContext false
+        }
+
+        val now = System.currentTimeMillis()
+        val finalJson = backupJson.encodeToString(
+            FreePodcastBackupPayload.serializer(),
+            payload.copy(exportedAt = now),
+        )
+
+        val backupDir = autoBackupFile.parentFile ?: File(appContext.filesDir, AUTO_BACKUP_DIR)
+        backupDir.mkdirs()
+        val tmpFile = File(backupDir, AUTO_BACKUP_TMP_FILENAME)
+        tmpFile.outputStream().writer(Charsets.UTF_8).buffered(JSON_BUFFER_BYTES).use { writer ->
+            writer.write(finalJson)
+        }
+        if (!tmpFile.renameTo(autoBackupFile)) {
+            autoBackupFile.outputStream().writer(Charsets.UTF_8).buffered(JSON_BUFFER_BYTES).use { writer ->
+                writer.write(finalJson)
+            }
+            tmpFile.delete()
+        }
+
+        localPrefs.edit()
+            .putString(KEY_LAST_BACKUP_HASH, hash)
+            .putLong(KEY_LAST_BACKUP_AT, now)
+            .apply()
+
+        BackupManager.dataChanged(appContext.packageName)
+        true
+    }
+
+    suspend fun restoreAutoBackupIfFreshInstall(): Int = withContext(Dispatchers.IO) {
+        if (localPrefs.getBoolean(KEY_AUTO_RESTORE_CHECKED, false)) {
+            return@withContext 0
+        }
+        localPrefs.edit().putBoolean(KEY_AUTO_RESTORE_CHECKED, true).apply()
+
+        val file = getAutoBackupFile()
+        if (!file.exists()) {
+            return@withContext 0
+        }
+        if (subscriptionDao.getAll().isNotEmpty()) {
+            return@withContext 0
+        }
+
+        runCatching {
+            val rawJson = file.inputStream().use { stream ->
+                readTextWithLimit(stream, MAX_BACKUP_BYTES)
+            }
+            if (rawJson.isBlank()) {
+                return@runCatching 0
+            }
+            val payload = backupJson.decodeFromString(FreePodcastBackupPayload.serializer(), rawJson)
+            if (payload.version <= 0) {
+                return@runCatching 0
+            }
+
+            restoreFromPayload(payload)
+
+            val restoredTimestamp = payload.exportedAt.takeIf { it > 0L } ?: file.lastModified()
+            localPrefs.edit().putLong(KEY_LAST_BACKUP_AT, restoredTimestamp).apply()
+
+            payload.subscriptions.size
+        }.getOrDefault(0)
+    }
+
+    private suspend fun restoreFromPayload(payload: FreePodcastBackupPayload) {
+        db.withTransaction {
+            restoreSubscriptions(payload.subscriptions)
+            val subscriptionIdByFeedUrl = subscriptionDao.getAll()
+                .associate { it.feedUrl to it.id }
+            restoreEpisodeStubs(payload.episodeStubs, subscriptionIdByFeedUrl)
+            restoreEpisodeProgress(payload.episodeProgress, subscriptionIdByFeedUrl)
+            restoreBookmarks(payload.bookmarks, subscriptionIdByFeedUrl)
+        }
+
+        restoreSettings(payload.settings)
+    }
+
+    private suspend fun buildBackupPayload(
+        exportedAt: Long = System.currentTimeMillis(),
+    ): FreePodcastBackupPayload {
         val subscriptions = subscriptionDao.getAll()
         val progressSnapshots = episodeDao.getProgressSnapshots()
         val bookmarks = bookmarkDao.getAll()
@@ -163,16 +273,28 @@ class FullBackupManager(context: Context) {
             )
         }
 
-        val missingEpisodeIds = bookmarks.asSequence()
-            .map { it.episodeId }
-            .filter { it !in episodeKeyById }
+        val referencedEpisodeIds = (progressSnapshots.asSequence().map { it.episodeId } +
+            bookmarks.asSequence().map { it.episodeId })
             .distinct()
             .toList()
 
-        missingEpisodeIds.chunked(SQL_BATCH_LIMIT).forEach { batch ->
+        val episodeStubs = ArrayList<BackupEpisodeStub>(referencedEpisodeIds.size)
+        referencedEpisodeIds.chunked(SQL_BATCH_LIMIT).forEach { batch ->
             episodeDao.getEpisodesByIds(batch).forEach { episode ->
                 val feedUrl = feedUrlBySubId[episode.subscriptionId] ?: return@forEach
                 episodeKeyById[episode.id] = feedUrl to episode.guid
+                episodeStubs.add(
+                    BackupEpisodeStub(
+                        subscriptionFeedUrl = feedUrl,
+                        guid = episode.guid,
+                        title = episode.title,
+                        audioUrl = episode.audioUrl,
+                        mimeType = episode.mimeType,
+                        durationMs = episode.durationMs,
+                        publishedAt = episode.publishedAt,
+                        artworkUrl = episode.artworkUrl,
+                    ),
+                )
             }
         }
 
@@ -205,11 +327,14 @@ class FullBackupManager(context: Context) {
 
         return FreePodcastBackupPayload(
             version = FreePodcastBackupPayload.BACKUP_SCHEMA_VERSION,
-            exportedAt = System.currentTimeMillis(),
+            exportedAt = exportedAt,
             settings = currentSettings.toBackupSettings(),
             subscriptions = exportedSubscriptions,
             episodeProgress = exportedProgress,
             bookmarks = exportedBookmarks,
+            episodeStubs = episodeStubs.sortedWith(
+                compareBy({ it.subscriptionFeedUrl }, { it.guid }),
+            ),
         )
     }
 
@@ -293,6 +418,35 @@ class FullBackupManager(context: Context) {
 
         toInsert.chunked(BATCH_INSERT_SIZE).forEach { batch ->
             subscriptionDao.insertAll(batch)
+        }
+    }
+
+    private suspend fun restoreEpisodeStubs(
+        stubs: List<BackupEpisodeStub>,
+        subscriptionIdByFeedUrl: Map<String, Long>,
+    ) {
+        if (stubs.isEmpty()) return
+
+        val toInsert = stubs.asSequence()
+            .filter { it.subscriptionFeedUrl.isNotBlank() && it.guid.isNotBlank() }
+            .mapNotNull { stub ->
+                val subId = subscriptionIdByFeedUrl[stub.subscriptionFeedUrl] ?: return@mapNotNull null
+                EpisodeEntity(
+                    subscriptionId = subId,
+                    guid = stub.guid,
+                    title = stub.title,
+                    audioUrl = stub.audioUrl,
+                    mimeType = stub.mimeType.ifBlank { "audio/mpeg" },
+                    durationMs = stub.durationMs.coerceAtLeast(0L),
+                    publishedAt = stub.publishedAt,
+                    artworkUrl = stub.artworkUrl,
+                )
+            }
+            .distinctBy { it.subscriptionId to it.guid }
+            .toList()
+
+        toInsert.chunked(BATCH_INSERT_SIZE).forEach { batch ->
+            episodeDao.insertNewEpisodes(batch)
         }
     }
 
@@ -386,6 +540,9 @@ class FullBackupManager(context: Context) {
         settingsRepo.setSyncIntervalHours(settings.syncIntervalHours)
         settingsRepo.setGlobalAutoCleanup(settings.globalAutoCleanup)
         settingsRepo.setThemeMode(parseEnum(settings.themeMode, defaults.themeMode))
+        settingsRepo.setAutoBackupFrequency(
+            parseEnum(settings.autoBackupFrequency, defaults.autoBackupFrequency),
+        )
     }
 
     private fun AppSettings.toBackupSettings(): BackupSettings = BackupSettings(
@@ -401,7 +558,22 @@ class FullBackupManager(context: Context) {
         syncIntervalHours = syncIntervalHours,
         globalAutoCleanup = globalAutoCleanup,
         themeMode = themeMode.name,
+        autoBackupFrequency = autoBackupFrequency.name,
     )
+
+    private fun getAutoBackupFile(): File =
+        File(File(appContext.filesDir, AUTO_BACKUP_DIR), AUTO_BACKUP_FILENAME)
+
+    private fun sha256Hex(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+        val hexChars = CharArray(digest.size * 2)
+        for (i in digest.indices) {
+            val v = digest[i].toInt() and 0xFF
+            hexChars[i * 2] = HEX_ARRAY[v ushr 4]
+            hexChars[i * 2 + 1] = HEX_ARRAY[v and 0x0F]
+        }
+        return String(hexChars)
+    }
 
     private fun readTextWithLimit(inputStream: InputStream, maxBytes: Int): String {
         val output = ByteArrayOutputStream()
@@ -426,12 +598,20 @@ class FullBackupManager(context: Context) {
 
     companion object {
         private const val DEFAULT_BACKUP_FILENAME = "freepodcast_backup.json"
+        private const val AUTO_BACKUP_DIR = "auto_backup"
+        private const val AUTO_BACKUP_FILENAME = "freepodcast_auto_backup.json"
+        private const val AUTO_BACKUP_TMP_FILENAME = "freepodcast_auto_backup.json.tmp"
+        private const val LOCAL_STATE_PREFS = "freepodcast_local_state"
+        private const val KEY_LAST_BACKUP_HASH = "last_backup_hash"
+        private const val KEY_LAST_BACKUP_AT = "last_backup_at"
+        private const val KEY_AUTO_RESTORE_CHECKED = "auto_restore_checked"
         private const val JSON_MIME_TYPE = "application/json"
         private const val JSON_BUFFER_BYTES = 32 * 1024
         private const val STREAM_BUFFER_BYTES = 32 * 1024
         private const val MAX_BACKUP_BYTES = 10 * 1024 * 1024
         private const val SQL_BATCH_LIMIT = 500
         private const val BATCH_INSERT_SIZE = 250
+        private val HEX_ARRAY = "0123456789abcdef".toCharArray()
 
         private val backupJson = Json {
             ignoreUnknownKeys = true

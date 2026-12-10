@@ -243,6 +243,13 @@
     <string name="settings_backup_help">يحفظ جميع اشتراكات البودكاست ومحطات الراديو والمفضلة وتقدّم التشغيل والعلامات والإعدادات في ملف محلي واحد.</string>
     <string name="settings_backup_export">حفظ نسخة</string>
     <string name="settings_backup_import">استعادة</string>
+    <string name="settings_auto_backup_title">نسخ احتياطي سحابي تلقائي</string>
+    <string name="settings_auto_backup_help">يحمي اشتراكاتك والمفضلة وتقدّمك والعلامات تلقائياً عبر النسخ الاحتياطي لنظام Android على Google Drive في هاتفك — دون تسجيل دخول ودون استهلاك إضافي للبطارية. تُستثنى ملفات الصوت المنزّلة لتوفير المساحة.</string>
+    <string name="settings_auto_backup_off">إيقاف</string>
+    <string name="settings_auto_backup_weekly">أسبوعي</string>
+    <string name="settings_auto_backup_daily">يومي</string>
+    <string name="settings_auto_backup_last">آخر نسخ تلقائي: %1$s</string>
+    <string name="settings_auto_backup_pending">جاهز · يُحفظ تلقائياً أثناء سكون الهاتف</string>
 
     <string name="settings_theme_title">المظهر</string>
     <string name="settings_theme_oled">أسود OLED</string>

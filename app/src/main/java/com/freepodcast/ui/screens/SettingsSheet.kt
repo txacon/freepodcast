@@ -1,5 +1,6 @@
 package com.freepodcast.ui.screens
 
+import android.text.format.DateUtils
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,9 +34,11 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -43,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.freepodcast.R
 import com.freepodcast.core.settings.AppSettings
 import com.freepodcast.core.settings.AppThemeMode
+import com.freepodcast.core.settings.AutoBackupFrequency
 import com.freepodcast.core.settings.BufferProfile
 import com.freepodcast.ui.components.StudioCircularIconButton
 import com.freepodcast.ui.components.StudioHairlineDivider
@@ -71,6 +75,7 @@ private val SyncIntervalOptionsHours = listOf(6, 12, 24, 0)
 fun SettingsModalSheet(
     settings: AppSettings,
     cacheSizeLabel: String,
+    lastAutoBackupTimestamp: Long,
     onDismiss: () -> Unit,
     onSetWifiOnlyDownloadsAndSync: (Boolean) -> Unit,
     onSetBlockStreamingOnMobileData: (Boolean) -> Unit,
@@ -83,6 +88,7 @@ fun SettingsModalSheet(
     onSetDefaultPlaybackSpeed: (Float) -> Unit,
     onSetSyncIntervalHours: (Int) -> Unit,
     onSetGlobalAutoCleanup: (Boolean) -> Unit,
+    onSetAutoBackupFrequency: (AutoBackupFrequency) -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
     onClearCache: () -> Unit,
     onExportBackup: () -> Unit,
@@ -165,6 +171,9 @@ fun SettingsModalSheet(
 
                 item(key = "backup") {
                     BackupSectionCard(
+                        settings = settings,
+                        lastAutoBackupTimestamp = lastAutoBackupTimestamp,
+                        onSetAutoBackupFrequency = onSetAutoBackupFrequency,
                         onExportBackup = onExportBackup,
                         onRestoreBackup = onRestoreBackup,
                     )
@@ -428,10 +437,75 @@ private fun StorageSectionCard(
 
 @Composable
 private fun BackupSectionCard(
+    settings: AppSettings,
+    lastAutoBackupTimestamp: Long,
+    onSetAutoBackupFrequency: (AutoBackupFrequency) -> Unit,
     onExportBackup: () -> Unit,
     onRestoreBackup: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val formattedLastBackup = remember(lastAutoBackupTimestamp, context) {
+        if (lastAutoBackupTimestamp <= 0L) {
+            null
+        } else {
+            DateUtils.formatDateTime(
+                context,
+                lastAutoBackupTimestamp,
+                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH,
+            )
+        }
+    }
+
     SettingsSectionBlock(title = stringResource(R.string.settings_section_backup)) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_auto_backup_title),
+                style = MaterialTheme.typography.bodyLarge,
+                color = StudioColors.TextPrimary,
+            )
+            SettingsChipWrapRow {
+                AutoBackupFrequency.entries.forEach { freq ->
+                    val labelRes = when (freq) {
+                        AutoBackupFrequency.OFF -> R.string.settings_auto_backup_off
+                        AutoBackupFrequency.WEEKLY -> R.string.settings_auto_backup_weekly
+                        AutoBackupFrequency.DAILY -> R.string.settings_auto_backup_daily
+                    }
+                    StudioPillChip(
+                        label = stringResource(labelRes),
+                        selected = settings.autoBackupFrequency == freq,
+                        onClick = { onSetAutoBackupFrequency(freq) },
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.settings_auto_backup_help),
+                style = MaterialTheme.typography.bodySmall,
+                color = StudioColors.TextSecondary,
+            )
+            if (settings.autoBackupFrequency != AutoBackupFrequency.OFF) {
+                Surface(
+                    color = StudioColors.SurfaceElevated,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, StudioColors.Amber.copy(alpha = 0.28f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = if (formattedLastBackup != null) {
+                            stringResource(R.string.settings_auto_backup_last, formattedLastBackup)
+                        } else {
+                            stringResource(R.string.settings_auto_backup_pending)
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = StudioColors.Amber,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
+        StudioHairlineDivider()
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),

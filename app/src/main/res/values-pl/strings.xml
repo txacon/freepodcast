@@ -243,6 +243,13 @@
     <string name="settings_backup_help">Zapisuje wszystkie Twoje podcasty, stacje radiowe, ulubione, postępy odtwarzania, zakładki i ustawienia w jednym lokalnym pliku.</string>
     <string name="settings_backup_export">Zapisz kopię</string>
     <string name="settings_backup_import">Przywróć</string>
+    <string name="settings_auto_backup_title">Automatyczna kopia w chmurze</string>
+    <string name="settings_auto_backup_help">Automatycznie chroni Twoje subskrypcje, ulubione, postępy i zakładki za pomocą kopii zapasowej Androida na Dysku Google w telefonie — bez logowania i bez dodatkowego zużycia baterii. Pobrane pliki audio są pomijane, aby oszczędzać miejsce.</string>
+    <string name="settings_auto_backup_off">Wyłączona</string>
+    <string name="settings_auto_backup_weekly">Co tydzień</string>
+    <string name="settings_auto_backup_daily">Codziennie</string>
+    <string name="settings_auto_backup_last">Ostatnia kopia automatyczna: %1$s</string>
+    <string name="settings_auto_backup_pending">Gotowa · Zapisze się automatycznie, gdy telefon odpoczywa</string>
 
     <string name="settings_theme_title">Motyw</string>
     <string name="settings_theme_oled">Czerń OLED</string>

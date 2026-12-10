@@ -13,6 +13,7 @@ import com.freepodcast.core.backup.FullBackupManager
 import com.freepodcast.core.settings.AppSettings
 import com.freepodcast.core.settings.AppSettingsRepository
 import com.freepodcast.core.settings.AppThemeMode
+import com.freepodcast.core.settings.AutoBackupFrequency
 import com.freepodcast.core.settings.BufferProfile
 import com.freepodcast.core.system.AlarmAudioExporter
 import com.freepodcast.data.local.db.dao.DownloadedEpisodeItem
@@ -61,6 +62,9 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
 
     private val _cacheSizeBytes = MutableStateFlow(0L)
     val cacheSizeBytes: StateFlow<Long> = _cacheSizeBytes.asStateFlow()
+
+    private val _lastAutoBackupTimestamp = MutableStateFlow(backupManager.getLastAutoBackupTimestamp())
+    val lastAutoBackupTimestamp: StateFlow<Long> = _lastAutoBackupTimestamp.asStateFlow()
 
     private val playerConnected = CompletableDeferred<Unit>()
 
@@ -168,6 +172,13 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            val restoredCount = backupManager.restoreAutoBackupIfFreshInstall()
+            if (restoredCount > 0) {
+                loadRecentEpisodes(reset = true)
+                _lastAutoBackupTimestamp.value = backupManager.getLastAutoBackupTimestamp()
+            }
+        }
         loadDefaultDirectory()
         loadRecentEpisodes(reset = true)
     }
@@ -780,6 +791,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             backupManager.exportBackupToDownloads()
                 .onSuccess { fileName ->
+                    _lastAutoBackupTimestamp.value = backupManager.getLastAutoBackupTimestamp()
                     _statusMessage.value = getApplication<Application>().getString(
                         R.string.msg_backup_saved,
                         fileName,
@@ -818,7 +830,12 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     fun setDefaultPlaybackSpeed(speed: Float) = settingsRepo.setDefaultPlaybackSpeed(speed)
     fun setSyncIntervalHours(hours: Int) = settingsRepo.setSyncIntervalHours(hours)
     fun setGlobalAutoCleanup(enabled: Boolean) = settingsRepo.setGlobalAutoCleanup(enabled)
+    fun setAutoBackupFrequency(frequency: AutoBackupFrequency) = settingsRepo.setAutoBackupFrequency(frequency)
     fun setThemeMode(mode: AppThemeMode) = settingsRepo.setThemeMode(mode)
+
+    fun refreshBackupStatus() {
+        _lastAutoBackupTimestamp.value = backupManager.getLastAutoBackupTimestamp()
+    }
 
     fun refreshCacheSize() {
         viewModelScope.launch {

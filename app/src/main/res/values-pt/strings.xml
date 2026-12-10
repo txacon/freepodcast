@@ -243,6 +243,13 @@
     <string name="settings_backup_help">Salva todos os seus podcasts, estações de rádio, favoritos, progresso de reprodução, marcadores e configurações em um único arquivo local.</string>
     <string name="settings_backup_export">Salvar backup</string>
     <string name="settings_backup_import">Restaurar</string>
+    <string name="settings_auto_backup_title">Backup automático na nuvem</string>
+    <string name="settings_auto_backup_help">Protege automaticamente suas assinaturas, favoritos, progresso e marcadores pelo backup do Android no Google Drive do celular — sem precisar fazer login e sem gasto extra de bateria. Áudios baixados não são incluídos para economizar espaço.</string>
+    <string name="settings_auto_backup_off">Desativado</string>
+    <string name="settings_auto_backup_weekly">Semanal</string>
+    <string name="settings_auto_backup_daily">Diário</string>
+    <string name="settings_auto_backup_last">Último backup automático: %1$s</string>
+    <string name="settings_auto_backup_pending">Pronto · Salva automaticamente enquanto o celular descansa</string>
 
     <string name="settings_theme_title">Tema</string>
     <string name="settings_theme_oled">Preto OLED</string>

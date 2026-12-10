@@ -243,6 +243,13 @@
     <string name="settings_backup_help">登録したポッドキャスト、ラジオ局、お気に入り、再生位置、ブックマーク、設定をすべて1つのローカルファイルに保存します。</string>
     <string name="settings_backup_export">保存</string>
     <string name="settings_backup_import">復元</string>
+    <string name="settings_auto_backup_title">自動クラウドバックアップ</string>
+    <string name="settings_auto_backup_help">端末のAndroid Googleドライブバックアップを使って、登録番組、お気に入り、再生位置、ブックマークを自動で保護します。ログイン不要で余分な電池も消費しません。容量節約のため、ダウンロード済み音声ファイルは対象外です。</string>
+    <string name="settings_auto_backup_off">オフ</string>
+    <string name="settings_auto_backup_weekly">毎週</string>
+    <string name="settings_auto_backup_daily">毎日</string>
+    <string name="settings_auto_backup_last">前回の自動バックアップ: %1$s</string>
+    <string name="settings_auto_backup_pending">準備完了 · 端末の待機中に自動保存されます</string>
 
     <string name="settings_theme_title">テーマ</string>
     <string name="settings_theme_oled">OLED黒</string>

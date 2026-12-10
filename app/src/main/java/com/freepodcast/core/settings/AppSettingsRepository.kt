@@ -2,6 +2,7 @@ package com.freepodcast.core.settings
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.freepodcast.data.worker.AutoBackupWorker
 import com.freepodcast.data.worker.FeedSyncWorker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +20,12 @@ enum class AppThemeMode {
     SYSTEM,
 }
 
+enum class AutoBackupFrequency(val intervalHours: Int) {
+    OFF(0),
+    WEEKLY(168),
+    DAILY(24),
+}
+
 data class AppSettings(
     val wifiOnlyDownloadsAndSync: Boolean = true,
     val blockStreamingOnMobileData: Boolean = false,
@@ -32,6 +39,7 @@ data class AppSettings(
     val syncIntervalHours: Int = 12,
     val globalAutoCleanup: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.OLED_BLACK,
+    val autoBackupFrequency: AutoBackupFrequency = AutoBackupFrequency.WEEKLY,
 )
 
 /**
@@ -130,6 +138,21 @@ class AppSettingsRepository private constructor(context: Context) {
         updateSettings { it.copy(themeMode = mode) }
     }
 
+    fun setAutoBackupFrequency(frequency: AutoBackupFrequency) {
+        var changed = false
+        val updated = updateSettings { current ->
+            if (current.autoBackupFrequency == frequency) {
+                current
+            } else {
+                changed = true
+                current.copy(autoBackupFrequency = frequency)
+            }
+        }
+        if (changed) {
+            AutoBackupWorker.applySchedule(appContext, updated.autoBackupFrequency)
+        }
+    }
+
     private inline fun updateSettings(transform: (AppSettings) -> AppSettings): AppSettings {
         return synchronized(updateLock) {
             val current = _settings.value
@@ -192,6 +215,10 @@ class AppSettingsRepository private constructor(context: Context) {
                 prefs.getString(KEY_THEME_MODE, null),
                 defaults.themeMode,
             ),
+            autoBackupFrequency = parseEnum(
+                prefs.getString(KEY_AUTO_BACKUP_FREQUENCY, null),
+                defaults.autoBackupFrequency,
+            ),
         )
     }
 
@@ -209,6 +236,7 @@ class AppSettingsRepository private constructor(context: Context) {
             .putInt(KEY_SYNC_INTERVAL_HOURS, settings.syncIntervalHours)
             .putBoolean(KEY_GLOBAL_AUTO_CLEANUP, settings.globalAutoCleanup)
             .putString(KEY_THEME_MODE, settings.themeMode.name)
+            .putString(KEY_AUTO_BACKUP_FREQUENCY, settings.autoBackupFrequency.name)
             .apply()
     }
 
@@ -236,6 +264,7 @@ class AppSettingsRepository private constructor(context: Context) {
         private const val KEY_SYNC_INTERVAL_HOURS = "sync_interval_hours"
         private const val KEY_GLOBAL_AUTO_CLEANUP = "global_auto_cleanup"
         private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_AUTO_BACKUP_FREQUENCY = "auto_backup_frequency"
 
         private const val MIN_SEEK_SECONDS = 5
         private const val MAX_SEEK_SECONDS = 120

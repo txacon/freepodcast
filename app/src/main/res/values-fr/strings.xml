@@ -243,6 +243,13 @@
     <string name="settings_backup_help">Enregistre tous vos podcasts, stations de radio, favoris, progressions de lecture, signets et paramètres dans un seul fichier local.</string>
     <string name="settings_backup_export">Enregistrer</string>
     <string name="settings_backup_import">Restaurer</string>
+    <string name="settings_auto_backup_title">Sauvegarde cloud automatique</string>
+    <string name="settings_auto_backup_help">Protège automatiquement vos abonnements, favoris, progressions et signets via la sauvegarde Android sur Google Drive de votre téléphone — aucune connexion requise et aucune consommation de batterie supplémentaire. Les fichiers audio téléchargés sont exclus pour économiser de l\'espace.</string>
+    <string name="settings_auto_backup_off">Désactivée</string>
+    <string name="settings_auto_backup_weekly">Hebdo</string>
+    <string name="settings_auto_backup_daily">Quotidienne</string>
+    <string name="settings_auto_backup_last">Dernière sauvegarde automatique : %1$s</string>
+    <string name="settings_auto_backup_pending">Prête · S\'enregistre automatiquement quand le téléphone est au repos</string>
 
     <string name="settings_theme_title">Thème</string>
     <string name="settings_theme_oled">Noir OLED</string>
