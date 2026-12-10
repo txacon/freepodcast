@@ -48,6 +48,7 @@ import com.freepodcast.core.settings.AppSettings
 import com.freepodcast.core.settings.AppThemeMode
 import com.freepodcast.core.settings.AutoBackupFrequency
 import com.freepodcast.core.settings.BufferProfile
+import com.freepodcast.ui.components.StudioBrandWordmark
 import com.freepodcast.ui.components.StudioCircularIconButton
 import com.freepodcast.ui.components.StudioHairlineDivider
 import com.freepodcast.ui.components.StudioPillChip
@@ -199,40 +200,45 @@ private fun SettingsHeroCalloutCard() {
         border = BorderStroke(1.dp, StudioColors.Amber.copy(alpha = 0.45f)),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
+        Column(
             modifier = Modifier.padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.Top,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Surface(
-                color = StudioColors.AmberTint,
-                shape = CircleShape,
-                border = BorderStroke(1.dp, StudioColors.Amber.copy(alpha = 0.35f)),
-                modifier = Modifier.size(36.dp),
+            StudioBrandWordmark(markSize = 30.dp)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Outlined.BatterySaver,
-                        contentDescription = null,
-                        tint = StudioColors.Amber,
-                        modifier = Modifier.size(18.dp),
+                Surface(
+                    color = StudioColors.AmberTint,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, StudioColors.Amber.copy(alpha = 0.35f)),
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.BatterySaver,
+                            contentDescription = null,
+                            tint = StudioColors.Amber,
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_hero_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = StudioColors.TextPrimary,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_hero_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StudioColors.TextSecondary,
                     )
                 }
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_hero_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = StudioColors.TextPrimary,
-                )
-                Text(
-                    text = stringResource(R.string.settings_hero_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = StudioColors.TextSecondary,
-                )
             }
         }
     }
