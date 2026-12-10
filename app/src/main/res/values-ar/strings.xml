@@ -85,6 +85,14 @@
     <string name="dialog_unsubscribe_message">ستتم إزالة \"%1$s\" من مكتبتك.</string>
     <string name="dialog_clear_downloads_title">مسح جميع التنزيلات؟</string>
     <string name="dialog_clear_downloads_message">سيتم حذف الملفات المحلية المنزّلة.</string>
+    <string name="dialog_alarm_export_title">استخدام كصوت منبّه</string>
+    <string name="dialog_alarm_export_message">يحفظ نسخة من \"%1$s\" في مجلد المنبّهات بهاتفك لتتمكن من اختيارها كنغمة منبّه في تطبيق الساعة.</string>
+    <string name="action_save_and_open_clock">حفظ وفتح الساعة</string>
+    <string name="action_save_alarm_only">حفظ في المنبّهات فقط</string>
+    <string name="downloads_alarm_tip">استيقظ على بودكاست: اضغط على أيقونة المنبه في أي تنزيل لاستخدامه كنغمة في تطبيق الساعة.</string>
+    <string name="dialog_alarm_download_first_title">نزّل لاستخدامه كمنبه</string>
+    <string name="dialog_alarm_download_first_message">لاستخدام «%1$s» كنغمة منبه دون إنترنت، نزّله أولًا. بعد الحفظ، اضغط على أيقونة المنبه في التنزيلات.</string>
+    <string name="action_download_now">تنزيل الآن</string>
 
     <!-- Explore screen & dialogs -->
     <string name="search_placeholder">ابحث عن بودكاست أو راديو…</string>
@@ -270,4 +278,42 @@
     <!-- Home screen widget -->
     <string name="widget_empty_title">FreePodcast</string>
     <string name="widget_empty_subtitle">اضغط لفتح المشغّل</string>
+
+    <!-- Audio options, chapters, shortcuts &amp; local stats -->
+    <string name="player_audio_options">الصوت</string>
+    <string name="player_speed_saved_for_show">محفوظ لهذا البودكاست</string>
+    <string name="info_chapters">الفصول</string>
+    <string name="info_chapter_now">الآن</string>
+    <string name="player_timer_shake_hint">هزّ الهاتف برفق خلال آخر 30 ثانية لإضافة +10 د</string>
+    <string name="shortcut_resume_short">استئناف</string>
+    <string name="shortcut_resume_long">استئناف التشغيل</string>
+    <string name="shortcut_new_short">جديد</string>
+    <string name="shortcut_new_long">حلقات جديدة</string>
+    <string name="shortcut_explore_short">استكشاف</string>
+    <string name="shortcut_explore_long">استكشاف البودكاست والراديو</string>
+    <string name="settings_section_stats">ملخص الاستماع المحلي</string>
+    <string name="settings_stats_listened">وقت الاستماع: %1$s</string>
+    <string name="settings_stats_saved">الوقت الموفّر: %1$s</string>
+    <string name="settings_stats_help">يُحسب 100% على جهازك دون أي تتبع. يأتي الوقت الموفّر من سرعة التشغيل وتخطي الصمت.</string>
+
+    <!-- Podcast quick filters, buffer specs, cloud backup status &amp; timer labels -->
+    <string name="podcast_filter_top">الأكثر شيوعاً</string>
+    <string name="podcast_filter_local">محلي</string>
+    <string name="podcast_tag_tech">تقنية</string>
+    <string name="podcast_tag_news">أخبار</string>
+    <string name="podcast_tag_comedy">كوميديا</string>
+    <string name="podcast_tag_history">تاريخ</string>
+    <string name="podcast_tag_science">علوم</string>
+    <string name="podcast_tag_society">مجتمع</string>
+    <string name="settings_buffer_battery_spec">تحميل مسبق 30 ث–2 د على دفعات · راحة أطول للهوائي · الأفضل للاستخدام اليومي</string>
+    <string name="settings_buffer_low_coverage_spec">تحميل مسبق 45 ث–4 د · يتجاوز الأنفاق وانقطاع الإشارة · يستهلك ذاكرة RAM أكثر قليلاً</string>
+    <string name="settings_buffer_low_data_spec">تحميل مسبق 15–45 ث فقط · يقلّل الميجابايت المهدرة عند التبديل · الأفضل للباقات المحدودة</string>
+    <string name="settings_buffer_applied">ملف التخزين المؤقت نشط</string>
+    <string name="settings_auto_backup_ready">النسخ السحابي جاهز لـ Google Drive على Android</string>
+    <string name="settings_auto_backup_details">%1$s · %2$s · %3$d برامج · %4$d علامات</string>
+    <string name="settings_auto_backup_none">لم تُنشأ نسخة سحابية بعد</string>
+    <string name="settings_auto_backup_now">تحديث الآن</string>
+    <string name="msg_auto_backup_updated">تم تحديث النسخة السحابية</string>
+    <string name="notif_timer_minutes">⏱ %1$d د</string>
+    <string name="notif_timer_end_of_episode">⏱ نهاية الحلقة</string>
 </resources>

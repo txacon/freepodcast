@@ -15,6 +15,11 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
 
+data class ExportedAlarmAudio(
+    val displayPath: String,
+    val contentUri: Uri?,
+)
+
 object AlarmAudioExporter {
 
     private const val BUFFER_SIZE_BYTES = 32 * 1024
@@ -29,7 +34,7 @@ object AlarmAudioExporter {
         context: Context,
         localFileUri: String,
         title: String,
-    ): Result<String> = runCatching {
+    ): Result<ExportedAlarmAudio> = runCatching {
         val parsedUri = Uri.parse(localFileUri)
         val sourcePath = parsedUri.path
         if ((parsedUri.scheme != null && parsedUri.scheme != "file") || sourcePath.isNullOrBlank()) {
@@ -65,7 +70,7 @@ object AlarmAudioExporter {
         sourceFile: File,
         safeFileName: String,
         title: String,
-    ): String {
+    ): ExportedAlarmAudio {
         val resolver = context.contentResolver
         val relativePath = "${Environment.DIRECTORY_ALARMS}/$ALARM_SUBFOLDER"
         val values = ContentValues().apply {
@@ -89,7 +94,10 @@ object AlarmAudioExporter {
                 put(MediaStore.Audio.Media.IS_PENDING, 0)
             }
             resolver.update(itemUri, publishValues, null, null)
-            "Alarms/$ALARM_SUBFOLDER/$safeFileName"
+            ExportedAlarmAudio(
+                displayPath = "Alarms/$ALARM_SUBFOLDER/$safeFileName",
+                contentUri = itemUri,
+            )
         } catch (t: Throwable) {
             runCatching { resolver.delete(itemUri, null, null) }
             throw t
@@ -100,7 +108,7 @@ object AlarmAudioExporter {
         context: Context,
         sourceFile: File,
         safeFileName: String,
-    ): String {
+    ): ExportedAlarmAudio {
         val alarmDir = context.getExternalFilesDir(Environment.DIRECTORY_ALARMS)
             ?: throw IOException("External alarms directory is unavailable")
         if (!alarmDir.exists() && !alarmDir.mkdirs()) {
@@ -110,7 +118,10 @@ object AlarmAudioExporter {
         val targetFile = File(alarmDir, safeFileName)
         try {
             copyStream(sourceFile, FileOutputStream(targetFile))
-            return targetFile.absolutePath
+            return ExportedAlarmAudio(
+                displayPath = targetFile.absolutePath,
+                contentUri = Uri.fromFile(targetFile),
+            )
         } catch (t: Throwable) {
             runCatching {
                 if (targetFile.exists()) {

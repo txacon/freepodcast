@@ -85,6 +85,14 @@
     <string name="dialog_unsubscribe_message">«%1$s» verrà rimosso dalla tua libreria.</string>
     <string name="dialog_clear_downloads_title">Svuotare tutti i download?</string>
     <string name="dialog_clear_downloads_message">I file locali scaricati verranno eliminati.</string>
+    <string name="dialog_alarm_export_title">Usa come suono sveglia</string>
+    <string name="dialog_alarm_export_message">Salva una copia di «%1$s» nella cartella Sveglie del telefono così potrai sceglierla come tono nell\'app Orologio.</string>
+    <string name="action_save_and_open_clock">Salva e apri Orologio</string>
+    <string name="action_save_alarm_only">Salva solo in Sveglie</string>
+    <string name="downloads_alarm_tip">Svegliati con un podcast: tocca l\'icona sveglia su qualsiasi download per usarlo come suoneria nell\'app Orologio.</string>
+    <string name="dialog_alarm_download_first_title">Scarica per la sveglia</string>
+    <string name="dialog_alarm_download_first_message">Per usare «%1$s» come suoneria sveglia offline, scaricalo prima. Poi tocca l\'icona sveglia in Download.</string>
+    <string name="action_download_now">Scarica ora</string>
 
     <!-- Explore screen & dialogs -->
     <string name="search_placeholder">Cerca podcast o radio…</string>
@@ -287,4 +295,25 @@
     <string name="settings_stats_listened">Ascoltato: %1$s</string>
     <string name="settings_stats_saved">Tempo risparmiato: %1$s</string>
     <string name="settings_stats_help">Calcolato al 100% sul tuo dispositivo con zero tracciamento. Il tempo risparmiato deriva dalla velocità di riproduzione e dal taglio dei silenzi.</string>
+
+    <!-- Podcast quick filters, buffer specs, cloud backup status &amp; timer labels -->
+    <string name="podcast_filter_top">Popolari</string>
+    <string name="podcast_filter_local">Locali</string>
+    <string name="podcast_tag_tech">Tecnologia</string>
+    <string name="podcast_tag_news">Notizie</string>
+    <string name="podcast_tag_comedy">Commedia</string>
+    <string name="podcast_tag_history">Storia</string>
+    <string name="podcast_tag_science">Scienza</string>
+    <string name="podcast_tag_society">Società</string>
+    <string name="settings_buffer_battery_spec">Precarica 30 s–2 min a raffiche · Antenna a riposo più a lungo · Ideale ogni giorno</string>
+    <string name="settings_buffer_low_coverage_spec">Precarica 45 s–4 min in anticipo · Regge gallerie e cali di segnale · Usa un po\' più di RAM</string>
+    <string name="settings_buffer_low_data_spec">Precarica solo 15 s–45 s · Riduce i megabyte sprecati · Ideale per piani con pochi GB</string>
+    <string name="settings_buffer_applied">Profilo buffer attivo</string>
+    <string name="settings_auto_backup_ready">Backup cloud pronto per Google Drive di Android</string>
+    <string name="settings_auto_backup_details">%1$s · %2$s · %3$d programmi · %4$d segnalibri</string>
+    <string name="settings_auto_backup_none">Nessun backup cloud ancora creato</string>
+    <string name="settings_auto_backup_now">Aggiorna ora</string>
+    <string name="msg_auto_backup_updated">Backup cloud aggiornato</string>
+    <string name="notif_timer_minutes">⏱ %1$d min</string>
+    <string name="notif_timer_end_of_episode">⏱ Fine ep.</string>
 </resources>

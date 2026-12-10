@@ -4,6 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.Path
 import retrofit2.http.Query
 
 // --- 1. iTunes Search API (Podcasts, no auth) ---
@@ -15,6 +16,7 @@ data class ItunesSearchResponse(
 
 @Serializable
 data class ItunesPodcastDto(
+    val collectionId: Long = 0L,
     val collectionName: String = "",
     val artistName: String = "",
     val feedUrl: String? = null,
@@ -26,9 +28,44 @@ interface ItunesApiService {
     @GET("search")
     suspend fun searchPodcasts(
         @Query("term") query: String,
+        @Query("country") country: String? = null,
+        @Query("genreId") genreId: Int? = null,
         @Query("entity") entity: String = "podcast",
         @Query("limit") limit: Int = 20,
     ): ItunesSearchResponse
+
+    @GET("lookup")
+    suspend fun lookupPodcasts(
+        @Query("id") ids: String,
+    ): ItunesSearchResponse
+}
+
+// --- 1b. Apple Podcasts Top Charts RSS JSON (Podcasts, no auth) ---
+
+@Serializable
+data class AppleChartsResponse(
+    val feed: AppleChartsFeed = AppleChartsFeed(),
+)
+
+@Serializable
+data class AppleChartsFeed(
+    val results: List<AppleChartEntry> = emptyList(),
+)
+
+@Serializable
+data class AppleChartEntry(
+    val id: String = "",
+    val name: String = "",
+    val artistName: String = "",
+    val artworkUrl100: String? = null,
+)
+
+interface AppleChartsApiService {
+    @GET("api/v2/{country}/podcasts/top/{limit}/podcasts.json")
+    suspend fun getTopPodcasts(
+        @Path("country") country: String,
+        @Path("limit") limit: Int = 20,
+    ): AppleChartsResponse
 }
 
 // --- 2. fyyd Open Podcast Directory (Podcasts, no auth) ---
@@ -57,7 +94,47 @@ interface FyydApiService {
     @GET("0.2/feature/podcast/hot")
     suspend fun getHotPodcasts(
         @Query("count") limit: Int = 20,
+        @Query("language") language: String? = null,
     ): FyydSearchResponse
+
+    @GET("0.2/category")
+    suspend fun getCategoryPodcasts(
+        @Query("category_id") categoryId: Int,
+        @Query("count") limit: Int = 20,
+    ): FyydSearchResponse
+}
+
+// --- 2b. gPodder.net Open Podcast Directory (Podcasts, no auth) ---
+
+@Serializable
+data class GpodderPodcastDto(
+    val url: String = "",
+    val title: String = "",
+    val author: String? = null,
+    val description: String? = null,
+    @SerialName("logo_url")
+    val logoUrl: String? = null,
+    @SerialName("scaled_logo_url")
+    val scaledLogoUrl: String? = null,
+    val subscribers: Int = 0,
+)
+
+interface GpodderApiService {
+    @GET("search.json")
+    suspend fun searchPodcasts(
+        @Query("q") query: String,
+    ): List<GpodderPodcastDto>
+
+    @GET("toplist/{limit}.json")
+    suspend fun getTopPodcasts(
+        @Path("limit") limit: Int = 20,
+    ): List<GpodderPodcastDto>
+
+    @GET("api/2/tag/{tag}/{limit}.json")
+    suspend fun getByTag(
+        @Path("tag") tag: String,
+        @Path("limit") limit: Int = 20,
+    ): List<GpodderPodcastDto>
 }
 
 // --- 3. Podcast Index API (Podcasts + Podcast 2.0, optional free API key) ---
@@ -151,4 +228,38 @@ data class SomaFmChannelDto(
 interface SomaFmApiService {
     @GET("channels.json")
     suspend fun getChannels(): SomaFmChannelsResponse
+}
+
+// --- 6. Radio Garden Public Search API (Live Internet Radio, no auth) ---
+
+@Serializable
+data class RadioGardenSearchResponse(
+    val hits: RadioGardenHits = RadioGardenHits(),
+)
+
+@Serializable
+data class RadioGardenHits(
+    val hits: List<RadioGardenHit> = emptyList(),
+)
+
+@Serializable
+data class RadioGardenHit(
+    @SerialName("_source")
+    val source: RadioGardenSource = RadioGardenSource(),
+)
+
+@Serializable
+data class RadioGardenSource(
+    val type: String = "",
+    val title: String = "",
+    val subtitle: String = "",
+    val url: String = "",
+    val code: String = "",
+)
+
+interface RadioGardenApiService {
+    @GET("api/search")
+    suspend fun search(
+        @Query("q") query: String,
+    ): RadioGardenSearchResponse
 }

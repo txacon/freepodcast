@@ -85,6 +85,14 @@
     <string name="dialog_unsubscribe_message">„%1$s“ wird aus deiner Mediathek entfernt.</string>
     <string name="dialog_clear_downloads_title">Alle Downloads löschen?</string>
     <string name="dialog_clear_downloads_message">Heruntergeladene lokale Dateien werden gelöscht.</string>
+    <string name="dialog_alarm_export_title">Als Weckton verwenden</string>
+    <string name="dialog_alarm_export_message">Speichert eine Kopie von „%1$s“ im Wecker-Ordner deines Smartphones, damit du sie in deiner Uhr-App als Weckton auswählen kannst.</string>
+    <string name="action_save_and_open_clock">Speichern &amp; Uhr öffnen</string>
+    <string name="action_save_alarm_only">Nur im Wecker speichern</string>
+    <string name="downloads_alarm_tip">Mit einem Podcast aufwachen: Tippe bei einem Download auf das Weckersymbol, um ihn in deiner Uhr-App als Ton zu nutzen.</string>
+    <string name="dialog_alarm_download_first_title">Für Wecker herunterladen</string>
+    <string name="dialog_alarm_download_first_message">Um „%1$s“ offline als Weckton zu nutzen, lade die Folge zuerst herunter. Tippe danach unter Downloads auf das Weckersymbol.</string>
+    <string name="action_download_now">Jetzt herunterladen</string>
 
     <!-- Explore screen & dialogs -->
     <string name="search_placeholder">Podcasts oder Radio suchen…</string>
@@ -287,4 +295,25 @@
     <string name="settings_stats_listened">Gehört: %1$s</string>
     <string name="settings_stats_saved">Gesparte Zeit: %1$s</string>
     <string name="settings_stats_help">Zu 100 % lokal auf deinem Gerät berechnet, ganz ohne Tracking. Die gesparte Zeit ergibt sich aus Wiedergabetempo und gekürzten Pausen.</string>
+
+    <!-- Podcast quick filters, buffer specs, cloud backup status &amp; timer labels -->
+    <string name="podcast_filter_top">Beliebt</string>
+    <string name="podcast_filter_local">Lokal</string>
+    <string name="podcast_tag_tech">Technik</string>
+    <string name="podcast_tag_news">Nachrichten</string>
+    <string name="podcast_tag_comedy">Comedy</string>
+    <string name="podcast_tag_history">Geschichte</string>
+    <string name="podcast_tag_science">Wissenschaft</string>
+    <string name="podcast_tag_society">Gesellschaft</string>
+    <string name="settings_buffer_battery_spec">Lädt 30 s–2 Min. schubweise vor · Antenne ruht länger · Ideal für den Alltag</string>
+    <string name="settings_buffer_low_coverage_spec">Lädt 45 s–4 Min. voraus · Überbrückt Tunnel &amp; Funklöcher · Braucht etwas mehr RAM</string>
+    <string name="settings_buffer_low_data_spec">Lädt nur 15 s–45 s vor · Spart Megabytes beim Wechseln · Ideal für knappe Tarife</string>
+    <string name="settings_buffer_applied">Pufferprofil aktiv</string>
+    <string name="settings_auto_backup_ready">Cloud-Backup für Android Google Drive bereit</string>
+    <string name="settings_auto_backup_details">%1$s · %2$s · %3$d Sendungen · %4$d Lesezeichen</string>
+    <string name="settings_auto_backup_none">Noch kein Cloud-Backup vorhanden</string>
+    <string name="settings_auto_backup_now">Jetzt aktualisieren</string>
+    <string name="msg_auto_backup_updated">Cloud-Backup aktualisiert</string>
+    <string name="notif_timer_minutes">⏱ %1$d Min.</string>
+    <string name="notif_timer_end_of_episode">⏱ Folgenende</string>
 </resources>

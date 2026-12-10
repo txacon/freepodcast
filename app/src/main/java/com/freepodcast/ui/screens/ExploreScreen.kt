@@ -38,12 +38,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.RssFeed
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -83,19 +80,31 @@ import com.freepodcast.domain.model.RadioStationResult
 import com.freepodcast.ui.components.StudioArtworkBox
 import com.freepodcast.ui.components.StudioCircularIconButton
 import com.freepodcast.ui.components.StudioHairlineDivider
+import com.freepodcast.ui.components.StudioIcons
 import com.freepodcast.ui.components.StudioPillChip
 import com.freepodcast.ui.components.StudioSectionLabel
 import com.freepodcast.ui.components.StudioUtilityPill
 import com.freepodcast.ui.theme.StudioColors
 import java.util.Locale
 
-private enum class ExploreFilter {
+enum class ExploreFilter {
     ALL,
     PODCASTS,
     RADIO,
 }
 
-private enum class RadioQuickFilter {
+enum class PodcastQuickFilter {
+    TOP,
+    LOCAL,
+    TECH,
+    NEWS,
+    COMEDY,
+    HISTORY,
+    SCIENCE,
+    SOCIETY,
+}
+
+enum class RadioQuickFilter {
     TOP,
     LOCAL,
     NEWS,
@@ -113,6 +122,10 @@ private enum class AddSourceType {
 
 @Composable
 fun ExploreScreen(
+    query: String,
+    filter: ExploreFilter,
+    selectedPodcastFilter: PodcastQuickFilter,
+    selectedRadioFilter: RadioQuickFilter,
     results: UnifiedSearchResult,
     subscribedUrls: Set<String>,
     isSearching: Boolean,
@@ -122,6 +135,10 @@ fun ExploreScreen(
     previewFeed: ParsedFeed?,
     isLoadingPreview: Boolean,
     previewError: Boolean,
+    onQueryChange: (String) -> Unit,
+    onFilterChange: (ExploreFilter) -> Unit,
+    onSelectPodcastFilter: (PodcastQuickFilter) -> Unit,
+    onSelectRadioFilter: (RadioQuickFilter) -> Unit,
     onSearch: (String) -> Unit,
     onClearSearch: () -> Unit,
     onRetry: () -> Unit,
@@ -129,7 +146,6 @@ fun ExploreScreen(
     onDismissPodcastPreview: () -> Unit,
     onRetryPodcastPreview: () -> Unit,
     onPlayPreviewEpisode: (ParsedEpisode, showTitle: String, fallbackArtworkUrl: String?) -> Unit,
-    onBrowseRadioFilter: (countryCode: String?, tag: String?) -> Unit,
     onSubscribePodcast: (PodcastSearchResult) -> Unit,
     onPlayRadio: (RadioStationResult) -> Unit,
     onToggleRadioSubscription: (RadioStationResult) -> Unit,
@@ -141,9 +157,6 @@ fun ExploreScreen(
     onExportOpmlSaf: (android.net.Uri) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf(ExploreFilter.ALL) }
-    var selectedRadioFilter by remember { mutableStateOf(RadioQuickFilter.TOP) }
     var showAddSourceDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
 
@@ -179,21 +192,14 @@ fun ExploreScreen(
             ) {
                 CompactLandscapeSearchPill(
                     query = query,
-                    onQueryChange = { query = it },
-                    onClearSearch = {
-                        query = ""
-                        selectedRadioFilter = RadioQuickFilter.TOP
-                        onClearSearch()
-                    },
-                    onSearch = {
-                        selectedRadioFilter = RadioQuickFilter.TOP
-                        onSearch(query)
-                    },
+                    onQueryChange = onQueryChange,
+                    onClearSearch = onClearSearch,
+                    onSearch = { onSearch(query) },
                     modifier = Modifier.weight(1f),
                 )
                 ExploreFilterChipsRow(
                     filter = filter,
-                    onFilterChange = { filter = it },
+                    onFilterChange = onFilterChange,
                 )
                 ExploreUtilityPillsRow(
                     onAddUrl = { showAddSourceDialog = true },
@@ -201,14 +207,18 @@ fun ExploreScreen(
                     onExport = { showExportDialog = true },
                 )
             }
-            if (filter == ExploreFilter.RADIO) {
+            if (filter == ExploreFilter.PODCASTS) {
+                Spacer(modifier = Modifier.height(6.dp))
+                PodcastQuickFilterRow(
+                    selected = selectedPodcastFilter,
+                    onSelect = onSelectPodcastFilter,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else if (filter == ExploreFilter.RADIO) {
                 Spacer(modifier = Modifier.height(6.dp))
                 RadioQuickFilterRow(
                     selected = selectedRadioFilter,
-                    onSelect = { quickFilter ->
-                        selectedRadioFilter = quickFilter
-                        triggerRadioFilter(quickFilter, onBrowseRadioFilter)
-                    },
+                    onSelect = onSelectRadioFilter,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -217,32 +227,29 @@ fun ExploreScreen(
             Spacer(modifier = Modifier.height(12.dp))
             ExploreSearchField(
                 query = query,
-                onQueryChange = { query = it },
-                onClearSearch = {
-                    query = ""
-                    selectedRadioFilter = RadioQuickFilter.TOP
-                    onClearSearch()
-                },
-                onSearch = {
-                    selectedRadioFilter = RadioQuickFilter.TOP
-                    onSearch(query)
-                },
+                onQueryChange = onQueryChange,
+                onClearSearch = onClearSearch,
+                onSearch = { onSearch(query) },
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(modifier = Modifier.height(10.dp))
             ExploreFilterChipsRow(
                 filter = filter,
-                onFilterChange = { filter = it },
+                onFilterChange = onFilterChange,
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (filter == ExploreFilter.RADIO) {
+            if (filter == ExploreFilter.PODCASTS) {
+                Spacer(modifier = Modifier.height(8.dp))
+                PodcastQuickFilterRow(
+                    selected = selectedPodcastFilter,
+                    onSelect = onSelectPodcastFilter,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else if (filter == ExploreFilter.RADIO) {
                 Spacer(modifier = Modifier.height(8.dp))
                 RadioQuickFilterRow(
                     selected = selectedRadioFilter,
-                    onSelect = { quickFilter ->
-                        selectedRadioFilter = quickFilter
-                        triggerRadioFilter(quickFilter, onBrowseRadioFilter)
-                    },
+                    onSelect = onSelectRadioFilter,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -408,25 +415,57 @@ fun ExploreScreen(
     }
 }
 
-private fun triggerRadioFilter(
-    quickFilter: RadioQuickFilter,
-    onBrowseRadioFilter: (countryCode: String?, tag: String?) -> Unit,
+@Composable
+private fun PodcastQuickFilterRow(
+    selected: PodcastQuickFilter,
+    onSelect: (PodcastQuickFilter) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    when (quickFilter) {
-        RadioQuickFilter.TOP -> onBrowseRadioFilter(null, null)
-        RadioQuickFilter.LOCAL -> {
-            val code = Locale.getDefault().country
-                .takeIf { it.length == 2 }
-                ?.uppercase(Locale.US)
-                ?: "ES"
-            onBrowseRadioFilter(code, null)
-        }
-        RadioQuickFilter.NEWS -> onBrowseRadioFilter(null, "news")
-        RadioQuickFilter.MUSIC -> onBrowseRadioFilter(null, "music")
-        RadioQuickFilter.JAZZ -> onBrowseRadioFilter(null, "jazz")
-        RadioQuickFilter.ELECTRONIC -> onBrowseRadioFilter(null, "electronic")
-        RadioQuickFilter.CLASSICAL -> onBrowseRadioFilter(null, "classical")
-        RadioQuickFilter.ROCK -> onBrowseRadioFilter(null, "rock")
+    Row(
+        modifier = modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StudioPillChip(
+            label = stringResource(R.string.podcast_filter_top),
+            selected = selected == PodcastQuickFilter.TOP,
+            onClick = { onSelect(PodcastQuickFilter.TOP) },
+        )
+        StudioPillChip(
+            label = stringResource(R.string.podcast_filter_local),
+            selected = selected == PodcastQuickFilter.LOCAL,
+            onClick = { onSelect(PodcastQuickFilter.LOCAL) },
+        )
+        StudioPillChip(
+            label = stringResource(R.string.podcast_tag_tech),
+            selected = selected == PodcastQuickFilter.TECH,
+            onClick = { onSelect(PodcastQuickFilter.TECH) },
+        )
+        StudioPillChip(
+            label = stringResource(R.string.podcast_tag_news),
+            selected = selected == PodcastQuickFilter.NEWS,
+            onClick = { onSelect(PodcastQuickFilter.NEWS) },
+        )
+        StudioPillChip(
+            label = stringResource(R.string.podcast_tag_comedy),
+            selected = selected == PodcastQuickFilter.COMEDY,
+            onClick = { onSelect(PodcastQuickFilter.COMEDY) },
+        )
+        StudioPillChip(
+            label = stringResource(R.string.podcast_tag_history),
+            selected = selected == PodcastQuickFilter.HISTORY,
+            onClick = { onSelect(PodcastQuickFilter.HISTORY) },
+        )
+        StudioPillChip(
+            label = stringResource(R.string.podcast_tag_science),
+            selected = selected == PodcastQuickFilter.SCIENCE,
+            onClick = { onSelect(PodcastQuickFilter.SCIENCE) },
+        )
+        StudioPillChip(
+            label = stringResource(R.string.podcast_tag_society),
+            selected = selected == PodcastQuickFilter.SOCIETY,
+            onClick = { onSelect(PodcastQuickFilter.SOCIETY) },
+        )
     }
 }
 
@@ -537,6 +576,7 @@ private fun PodcastPreviewSheet(
                         artworkUrl = feed?.artworkUrl ?: podcast.artworkUrl,
                         contentDescription = podcast.title,
                         cornerRadius = 12.dp,
+                        decodeSizePx = 220,
                         modifier = Modifier.size(60.dp),
                     )
                     Spacer(modifier = Modifier.width(12.dp))
@@ -889,17 +929,17 @@ private fun ExploreUtilityPillsRow(
     ) {
         StudioUtilityPill(
             label = stringResource(R.string.action_add_url),
-            leadingIcon = Icons.Outlined.RssFeed,
+            leadingIcon = StudioIcons.RssFeed,
             onClick = onAddUrl,
         )
         StudioUtilityPill(
             label = stringResource(R.string.action_import),
-            leadingIcon = Icons.Outlined.Download,
+            leadingIcon = StudioIcons.Download,
             onClick = onImport,
         )
         StudioUtilityPill(
             label = stringResource(R.string.action_export),
-            leadingIcon = Icons.Outlined.Upload,
+            leadingIcon = StudioIcons.Upload,
             onClick = onExport,
         )
     }
@@ -1156,6 +1196,7 @@ private fun PodcastDirectoryRow(
             artworkUrl = podcast.artworkUrl,
             contentDescription = podcast.title,
             cornerRadius = 10.dp,
+            decodeSizePx = 160,
             modifier = Modifier.size(48.dp),
         )
         Spacer(modifier = Modifier.width(12.dp))
@@ -1205,6 +1246,7 @@ private fun RadioDirectoryRow(
             artworkUrl = station.artworkUrl,
             contentDescription = station.title,
             cornerRadius = 10.dp,
+            decodeSizePx = 160,
             modifier = Modifier.size(48.dp),
         )
         Spacer(modifier = Modifier.width(12.dp))

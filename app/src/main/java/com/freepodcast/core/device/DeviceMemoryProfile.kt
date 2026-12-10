@@ -18,6 +18,7 @@ data class BufferBudget(
     val targetBufferBytes: Int,
     val allocatorSegmentBytes: Int,
     val coilMemoryPercent: Double,
+    val coilDiskCacheBytes: Long,
     val useRgb565Images: Boolean,
 )
 
@@ -37,6 +38,7 @@ object DeviceMemoryProfile {
         targetBufferBytes = 2 * 1024 * 1024,
         allocatorSegmentBytes = 32 * 1024,
         coilMemoryPercent = 0.10,
+        coilDiskCacheBytes = 12L * 1024L * 1024L,
         useRgb565Images = true,
     )
 
@@ -49,6 +51,7 @@ object DeviceMemoryProfile {
         targetBufferBytes = 4 * 1024 * 1024,
         allocatorSegmentBytes = 64 * 1024,
         coilMemoryPercent = 0.15,
+        coilDiskCacheBytes = 24L * 1024L * 1024L,
         useRgb565Images = false,
     )
 
@@ -61,6 +64,7 @@ object DeviceMemoryProfile {
         targetBufferBytes = 6 * 1024 * 1024,
         allocatorSegmentBytes = 64 * 1024,
         coilMemoryPercent = 0.20,
+        coilDiskCacheBytes = 36L * 1024L * 1024L,
         useRgb565Images = false,
     )
 

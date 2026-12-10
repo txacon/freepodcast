@@ -32,14 +32,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Bedtime
-import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,6 +50,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -83,25 +81,32 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.freepodcast.R
 import com.freepodcast.data.local.db.dao.QueueEpisodeItem
 import com.freepodcast.data.local.db.entity.BookmarkEntity
+import com.freepodcast.data.repository.EpisodeChapter
 import com.freepodcast.playback.LiveStreamMetadata
 import com.freepodcast.playback.PlayerUiState
 import com.freepodcast.playback.SleepTimerMode
 import com.freepodcast.ui.components.StudioArtworkBox
 import com.freepodcast.ui.components.StudioCircularIconButton
 import com.freepodcast.ui.components.StudioHairlineDivider
+import com.freepodcast.ui.components.StudioIcons
 import com.freepodcast.ui.components.StudioLiveBadge
+import com.freepodcast.ui.components.StudioPillChip
 import com.freepodcast.ui.components.StudioSectionLabel
 import com.freepodcast.ui.components.StudioSegmentedControl
 import com.freepodcast.ui.components.StudioUtilityPill
 import com.freepodcast.ui.theme.StudioColors
+import kotlinx.coroutines.flow.StateFlow
 import java.util.Locale
+import kotlin.math.abs
 
 @Composable
 fun MiniPlayerBar(
     state: PlayerUiState,
+    positionMsFlow: StateFlow<Long>,
     onExpand: () -> Unit,
     onTogglePlayPause: () -> Unit,
     modifier: Modifier = Modifier,
@@ -141,6 +146,7 @@ fun MiniPlayerBar(
                         contentDescription = state.title,
                         cornerRadius = 8.dp,
                         fallbackIconSize = if (isLandscape) 16.dp else 20.dp,
+                        decodeSizePx = 128,
                         modifier = Modifier.size(if (isLandscape) 32.dp else 40.dp),
                     )
                     Spacer(modifier = Modifier.width(12.dp))
@@ -170,7 +176,7 @@ fun MiniPlayerBar(
                     }
                     IconButton(onClick = onTogglePlayPause) {
                         Icon(
-                            imageVector = if (state.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                            imageVector = if (state.isPlaying) StudioIcons.Pause else Icons.Outlined.PlayArrow,
                             contentDescription = stringResource(
                                 if (state.isPlaying) R.string.action_pause else R.string.action_play,
                             ),
@@ -187,14 +193,9 @@ fun MiniPlayerBar(
                             .height(2.dp),
                     )
                 } else if (!state.isLiveRadio && state.durationMs > 0L) {
-                    val progress = (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        color = StudioColors.Amber,
-                        trackColor = Color.Transparent,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.dp),
+                    MiniPlayerProgressBar(
+                        durationMs = state.durationMs,
+                        positionMsFlow = positionMsFlow,
                     )
                 }
             }
@@ -203,15 +204,41 @@ fun MiniPlayerBar(
 }
 
 @Composable
+private fun MiniPlayerProgressBar(
+    durationMs: Long,
+    positionMsFlow: StateFlow<Long>,
+) {
+    val positionMs by positionMsFlow.collectAsStateWithLifecycle()
+    val progress = (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    LinearProgressIndicator(
+        progress = { progress },
+        color = StudioColors.Amber,
+        trackColor = Color.Transparent,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(2.dp),
+    )
+}
+
+@Composable
 fun FullPlayerScreen(
     state: PlayerUiState,
+    positionMsFlow: StateFlow<Long>,
+    timerTickFlow: StateFlow<Long>,
+    activeTab: Int,
+    onActiveTabChange: (Int) -> Unit,
     queueItems: List<QueueEpisodeItem>,
     bookmarks: List<BookmarkEntity>,
+    chapters: List<EpisodeChapter>,
+    skipSilenceEnabled: Boolean,
+    voiceBoostEnabled: Boolean,
     onTogglePlayPause: () -> Unit,
     onSeekBack: () -> Unit,
     onSeekForward: () -> Unit,
     onSeekTo: (Long) -> Unit,
-    onCycleSpeed: () -> Unit,
+    onSetPlaybackSpeed: (Float) -> Unit,
+    onSetSkipSilenceEnabled: (Boolean) -> Unit,
+    onSetVoiceBoostEnabled: (Boolean) -> Unit,
     onSetSleepTimerMinutes: (Int) -> Unit,
     onSetSleepTimerEndOfEpisode: () -> Unit,
     onCancelSleepTimer: () -> Unit,
@@ -227,7 +254,6 @@ fun FullPlayerScreen(
     seekForwardSeconds: Int = 30,
     modifier: Modifier = Modifier,
 ) {
-    var activeTab by remember { mutableIntStateOf(0) }
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     Column(
@@ -252,7 +278,7 @@ fun FullPlayerScreen(
                     stringResource(R.string.tab_info),
                 ),
                 selectedIndex = activeTab,
-                onSelect = { activeTab = it },
+                onSelect = onActiveTabChange,
                 modifier = if (isLandscape) Modifier.widthIn(max = 520.dp) else Modifier.fillMaxWidth(),
             )
         }
@@ -260,12 +286,18 @@ fun FullPlayerScreen(
         when (activeTab) {
             0 -> PlayerControlsPane(
                 state = state,
+                positionMsFlow = positionMsFlow,
+                timerTickFlow = timerTickFlow,
                 queueCount = queueItems.size,
+                skipSilenceEnabled = skipSilenceEnabled,
+                voiceBoostEnabled = voiceBoostEnabled,
                 onTogglePlayPause = onTogglePlayPause,
                 onSeekBack = onSeekBack,
                 onSeekForward = onSeekForward,
                 onSeekTo = onSeekTo,
-                onCycleSpeed = onCycleSpeed,
+                onSetPlaybackSpeed = onSetPlaybackSpeed,
+                onSetSkipSilenceEnabled = onSetSkipSilenceEnabled,
+                onSetVoiceBoostEnabled = onSetVoiceBoostEnabled,
                 onSetSleepTimerMinutes = onSetSleepTimerMinutes,
                 onSetSleepTimerEndOfEpisode = onSetSleepTimerEndOfEpisode,
                 onCancelSleepTimer = onCancelSleepTimer,
@@ -287,7 +319,9 @@ fun FullPlayerScreen(
 
             else -> UnifiedInfoPane(
                 state = state,
+                positionMsFlow = positionMsFlow,
                 bookmarks = bookmarks,
+                chapters = chapters,
                 onSeekTo = onSeekTo,
                 onAddBookmark = onAddBookmark,
                 onDeleteBookmark = onDeleteBookmark,
@@ -299,12 +333,18 @@ fun FullPlayerScreen(
 @Composable
 private fun PlayerControlsPane(
     state: PlayerUiState,
+    positionMsFlow: StateFlow<Long>,
+    timerTickFlow: StateFlow<Long>,
     queueCount: Int,
+    skipSilenceEnabled: Boolean,
+    voiceBoostEnabled: Boolean,
     onTogglePlayPause: () -> Unit,
     onSeekBack: () -> Unit,
     onSeekForward: () -> Unit,
     onSeekTo: (Long) -> Unit,
-    onCycleSpeed: () -> Unit,
+    onSetPlaybackSpeed: (Float) -> Unit,
+    onSetSkipSilenceEnabled: (Boolean) -> Unit,
+    onSetVoiceBoostEnabled: (Boolean) -> Unit,
     onSetSleepTimerMinutes: (Int) -> Unit,
     onSetSleepTimerEndOfEpisode: () -> Unit,
     onCancelSleepTimer: () -> Unit,
@@ -401,6 +441,7 @@ private fun PlayerControlsPane(
 
                 PlayerProgressOrLiveBadge(
                     state = state,
+                    positionMsFlow = positionMsFlow,
                     isDragging = isDragging,
                     dragPositionMs = dragPositionMs,
                     onDragChange = { pos ->
@@ -427,9 +468,14 @@ private fun PlayerControlsPane(
 
                 PlayerUtilityPills(
                     state = state,
+                    timerTickFlow = timerTickFlow,
                     showTimerMenu = showTimerMenu,
                     onShowTimerMenuChange = { showTimerMenu = it },
-                    onCycleSpeed = onCycleSpeed,
+                    skipSilenceEnabled = skipSilenceEnabled,
+                    voiceBoostEnabled = voiceBoostEnabled,
+                    onSetPlaybackSpeed = onSetPlaybackSpeed,
+                    onSetSkipSilenceEnabled = onSetSkipSilenceEnabled,
+                    onSetVoiceBoostEnabled = onSetVoiceBoostEnabled,
                     onSetSleepTimerMinutes = onSetSleepTimerMinutes,
                     onSetSleepTimerEndOfEpisode = onSetSleepTimerEndOfEpisode,
                     onCancelSleepTimer = onCancelSleepTimer,
@@ -473,6 +519,7 @@ private fun PlayerControlsPane(
 
             PlayerProgressOrLiveBadge(
                 state = state,
+                positionMsFlow = positionMsFlow,
                 isDragging = isDragging,
                 dragPositionMs = dragPositionMs,
                 onDragChange = { pos ->
@@ -499,9 +546,14 @@ private fun PlayerControlsPane(
 
             PlayerUtilityPills(
                 state = state,
+                timerTickFlow = timerTickFlow,
                 showTimerMenu = showTimerMenu,
                 onShowTimerMenuChange = { showTimerMenu = it },
-                onCycleSpeed = onCycleSpeed,
+                skipSilenceEnabled = skipSilenceEnabled,
+                voiceBoostEnabled = voiceBoostEnabled,
+                onSetPlaybackSpeed = onSetPlaybackSpeed,
+                onSetSkipSilenceEnabled = onSetSkipSilenceEnabled,
+                onSetVoiceBoostEnabled = onSetVoiceBoostEnabled,
                 onSetSleepTimerMinutes = onSetSleepTimerMinutes,
                 onSetSleepTimerEndOfEpisode = onSetSleepTimerEndOfEpisode,
                 onCancelSleepTimer = onCancelSleepTimer,
@@ -518,13 +570,14 @@ private fun PlayerArtworkWithGlow(
     fallbackIconSize: Dp,
     modifier: Modifier = Modifier,
 ) {
+    val glowColor = StudioColors.Amber.copy(alpha = 0.14f)
     Box(
         modifier = modifier.drawBehind {
             val glowRadius = size.maxDimension * 0.72f
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        StudioColors.Amber.copy(alpha = 0.14f),
+                        glowColor,
                         Color.Transparent,
                     ),
                     center = center,
@@ -541,6 +594,7 @@ private fun PlayerArtworkWithGlow(
             contentDescription = contentDescription,
             cornerRadius = cornerRadius,
             fallbackIconSize = fallbackIconSize,
+            decodeSizePx = 640,
             modifier = Modifier.fillMaxSize(),
         )
     }
@@ -589,6 +643,7 @@ private fun PlayerTrackMetadata(
 @Composable
 private fun PlayerProgressOrLiveBadge(
     state: PlayerUiState,
+    positionMsFlow: StateFlow<Long>,
     isDragging: Boolean,
     dragPositionMs: Long,
     onDragChange: (Long) -> Unit,
@@ -601,11 +656,12 @@ private fun PlayerProgressOrLiveBadge(
             ),
         )
     } else {
+        val positionMs by positionMsFlow.collectAsStateWithLifecycle()
         val maxDur = state.durationMs.coerceAtLeast(1L).toFloat()
         val displayedPositionMs = if (isDragging) {
             dragPositionMs
         } else {
-            state.positionMs.coerceIn(0L, state.durationMs.coerceAtLeast(0L))
+            positionMs.coerceIn(0L, state.durationMs.coerceAtLeast(0L))
         }
         Column(modifier = Modifier.fillMaxWidth()) {
             Slider(
@@ -689,7 +745,7 @@ private fun PlayerTransportControls(
                     )
                 } else {
                     Icon(
-                        imageVector = if (state.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                        imageVector = if (state.isPlaying) StudioIcons.Pause else Icons.Outlined.PlayArrow,
                         contentDescription = stringResource(
                             if (state.isPlaying) R.string.action_pause else R.string.action_play,
                         ),
@@ -723,91 +779,224 @@ private fun PlayerTransportControls(
 @Composable
 private fun PlayerUtilityPills(
     state: PlayerUiState,
+    timerTickFlow: StateFlow<Long>,
     showTimerMenu: Boolean,
     onShowTimerMenuChange: (Boolean) -> Unit,
-    onCycleSpeed: () -> Unit,
+    skipSilenceEnabled: Boolean,
+    voiceBoostEnabled: Boolean,
+    onSetPlaybackSpeed: (Float) -> Unit,
+    onSetSkipSilenceEnabled: (Boolean) -> Unit,
+    onSetVoiceBoostEnabled: (Boolean) -> Unit,
     onSetSleepTimerMinutes: (Int) -> Unit,
     onSetSleepTimerEndOfEpisode: () -> Unit,
     onCancelSleepTimer: () -> Unit,
 ) {
+    var showAudioMenu by remember { mutableStateOf(false) }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!state.isLiveRadio) {
-            val formattedSpeed = String.format(Locale.US, "%.2g", state.playbackSpeed)
-            StudioUtilityPill(
-                label = "${formattedSpeed}x",
-                leadingIcon = Icons.Outlined.Speed,
-                highlighted = state.playbackSpeed != 1.0f,
-                onClick = onCycleSpeed,
-            )
+            Box {
+                val formattedSpeed = String.format(Locale.US, "%.2g", state.playbackSpeed)
+                val audioActive = abs(state.playbackSpeed - 1.0f) > 0.02f || skipSilenceEnabled || voiceBoostEnabled
+                StudioUtilityPill(
+                    label = "${formattedSpeed}x · ${stringResource(R.string.player_audio_options)}",
+                    leadingIcon = StudioIcons.Tune,
+                    highlighted = audioActive,
+                    onClick = { showAudioMenu = true },
+                )
+                DropdownMenu(
+                    expanded = showAudioMenu,
+                    onDismissRequest = { showAudioMenu = false },
+                    containerColor = StudioColors.SurfaceElevated,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .widthIn(min = 250.dp, max = 300.dp)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            listOf(1.0f, 1.25f, 1.5f, 1.75f, 2.0f).forEach { spd ->
+                                val lbl = String.format(Locale.US, "%.2gx", spd)
+                                StudioPillChip(
+                                    label = lbl,
+                                    selected = abs(state.playbackSpeed - spd) < 0.03f,
+                                    onClick = { onSetPlaybackSpeed(spd) },
+                                )
+                            }
+                        }
+                        if (state.subscriptionId != null) {
+                            Text(
+                                text = stringResource(R.string.player_speed_saved_for_show),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StudioColors.TextSecondary,
+                            )
+                        }
+                        StudioHairlineDivider()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_skip_silence_title),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = StudioColors.TextPrimary,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp),
+                            )
+                            Switch(
+                                checked = skipSilenceEnabled,
+                                onCheckedChange = onSetSkipSilenceEnabled,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = StudioColors.OnAmber,
+                                    checkedTrackColor = StudioColors.Amber,
+                                    uncheckedThumbColor = StudioColors.TextSecondary,
+                                    uncheckedTrackColor = StudioColors.Surface,
+                                    uncheckedBorderColor = StudioColors.Border,
+                                ),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_voice_boost_title),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = StudioColors.TextPrimary,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp),
+                            )
+                            Switch(
+                                checked = voiceBoostEnabled,
+                                onCheckedChange = onSetVoiceBoostEnabled,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = StudioColors.OnAmber,
+                                    checkedTrackColor = StudioColors.Amber,
+                                    uncheckedThumbColor = StudioColors.TextSecondary,
+                                    uncheckedTrackColor = StudioColors.Surface,
+                                    uncheckedBorderColor = StudioColors.Border,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
         }
 
-        Box {
-            val timerLabel = when (val mode = state.sleepTimerMode) {
-                SleepTimerMode.Off -> stringResource(R.string.player_timer)
-                SleepTimerMode.EndOfEpisode -> stringResource(R.string.player_timer_end_of_episode)
-                is SleepTimerMode.Countdown -> stringResource(
-                    R.string.player_timer_minutes,
-                    (mode.remainingSeconds() / 60L).coerceAtLeast(1L).toInt(),
+        PlayerTimerPill(
+            sleepTimerMode = state.sleepTimerMode,
+            isLiveRadio = state.isLiveRadio,
+            timerTickFlow = timerTickFlow,
+            showTimerMenu = showTimerMenu,
+            onShowTimerMenuChange = onShowTimerMenuChange,
+            onSetSleepTimerMinutes = onSetSleepTimerMinutes,
+            onSetSleepTimerEndOfEpisode = onSetSleepTimerEndOfEpisode,
+            onCancelSleepTimer = onCancelSleepTimer,
+        )
+    }
+}
+
+@Composable
+private fun PlayerTimerPill(
+    sleepTimerMode: SleepTimerMode,
+    isLiveRadio: Boolean,
+    timerTickFlow: StateFlow<Long>,
+    showTimerMenu: Boolean,
+    onShowTimerMenuChange: (Boolean) -> Unit,
+    onSetSleepTimerMinutes: (Int) -> Unit,
+    onSetSleepTimerEndOfEpisode: () -> Unit,
+    onCancelSleepTimer: () -> Unit,
+) {
+    val timerTick by timerTickFlow.collectAsStateWithLifecycle()
+    Box {
+        val remainingMins = remember(sleepTimerMode, timerTick) {
+            when (sleepTimerMode) {
+                is SleepTimerMode.Countdown -> ((sleepTimerMode.remainingSeconds() + 59L) / 60L).coerceAtLeast(1L).toInt()
+                else -> 0
+            }
+        }
+        val timerLabel = when (sleepTimerMode) {
+            SleepTimerMode.Off -> stringResource(R.string.player_timer)
+            SleepTimerMode.EndOfEpisode -> stringResource(R.string.player_timer_end_of_episode)
+            is SleepTimerMode.Countdown -> stringResource(
+                R.string.player_timer_minutes,
+                remainingMins,
+            )
+        }
+        StudioUtilityPill(
+            label = timerLabel,
+            leadingIcon = StudioIcons.Bedtime,
+            highlighted = sleepTimerMode != SleepTimerMode.Off,
+            onClick = { onShowTimerMenuChange(true) },
+        )
+        DropdownMenu(
+            expanded = showTimerMenu,
+            onDismissRequest = { onShowTimerMenuChange(false) },
+            containerColor = StudioColors.SurfaceElevated,
+        ) {
+            listOf(15, 30, 45, 60).forEach { mins ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.player_timer_minutes_option, mins),
+                            color = StudioColors.TextPrimary,
+                        )
+                    },
+                    onClick = {
+                        onSetSleepTimerMinutes(mins)
+                        onShowTimerMenuChange(false)
+                    },
                 )
             }
-            StudioUtilityPill(
-                label = timerLabel,
-                leadingIcon = Icons.Outlined.Bedtime,
-                highlighted = state.sleepTimerMode != SleepTimerMode.Off,
-                onClick = { onShowTimerMenuChange(true) },
-            )
-            DropdownMenu(
-                expanded = showTimerMenu,
-                onDismissRequest = { onShowTimerMenuChange(false) },
-                containerColor = StudioColors.SurfaceElevated,
-            ) {
-                listOf(15, 30, 45, 60).forEach { mins ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.player_timer_minutes_option, mins),
-                                color = StudioColors.TextPrimary,
-                            )
-                        },
-                        onClick = {
-                            onSetSleepTimerMinutes(mins)
-                            onShowTimerMenuChange(false)
-                        },
-                    )
-                }
-                if (!state.isLiveRadio) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.player_timer_end_of_episode),
-                                color = StudioColors.TextPrimary,
-                            )
-                        },
-                        onClick = {
-                            onSetSleepTimerEndOfEpisode()
-                            onShowTimerMenuChange(false)
-                        },
-                    )
-                }
-                if (state.sleepTimerMode != SleepTimerMode.Off) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = stringResource(R.string.player_timer_cancel),
-                                color = StudioColors.Amber,
-                            )
-                        },
-                        onClick = {
-                            onCancelSleepTimer()
-                            onShowTimerMenuChange(false)
-                        },
-                    )
-                }
+            if (!isLiveRadio) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.player_timer_end_of_episode),
+                            color = StudioColors.TextPrimary,
+                        )
+                    },
+                    onClick = {
+                        onSetSleepTimerEndOfEpisode()
+                        onShowTimerMenuChange(false)
+                    },
+                )
             }
+            if (sleepTimerMode != SleepTimerMode.Off) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.player_timer_cancel),
+                            color = StudioColors.Amber,
+                        )
+                    },
+                    onClick = {
+                        onCancelSleepTimer()
+                        onShowTimerMenuChange(false)
+                    },
+                )
+            }
+            StudioHairlineDivider()
+            Text(
+                text = stringResource(R.string.player_timer_shake_hint),
+                style = MaterialTheme.typography.labelSmall,
+                color = StudioColors.TextSecondary,
+                modifier = Modifier
+                    .widthIn(max = 220.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            )
         }
     }
 }
@@ -1043,7 +1232,9 @@ private fun QueueEpisodeRow(
 @Composable
 private fun UnifiedInfoPane(
     state: PlayerUiState,
+    positionMsFlow: StateFlow<Long>,
     bookmarks: List<BookmarkEntity>,
+    chapters: List<EpisodeChapter>,
     onSeekTo: (Long) -> Unit,
     onAddBookmark: (positionMs: Long, note: String) -> Unit,
     onDeleteBookmark: (Long) -> Unit,
@@ -1173,6 +1364,15 @@ private fun UnifiedInfoPane(
                 }
             }
 
+            if (chapters.isNotEmpty()) {
+                StudioSectionLabel(text = stringResource(R.string.info_chapters))
+                ChaptersInfoCard(
+                    chapters = chapters,
+                    positionMsFlow = positionMsFlow,
+                    onSeekTo = onSeekTo,
+                )
+            }
+
             if (state.episodeId != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1182,10 +1382,10 @@ private fun UnifiedInfoPane(
                     StudioSectionLabel(text = stringResource(R.string.info_bookmarks))
                     StudioUtilityPill(
                         label = stringResource(R.string.action_add_bookmark),
-                        leadingIcon = Icons.Outlined.BookmarkAdd,
+                        leadingIcon = StudioIcons.BookmarkAdd,
                         highlighted = true,
                         onClick = {
-                            bookmarkTargetMs = state.positionMs.coerceAtLeast(0L)
+                            bookmarkTargetMs = positionMsFlow.value.coerceAtLeast(0L)
                             bookmarkNoteInput = ""
                             showBookmarkDialog = true
                         },
@@ -1246,10 +1446,12 @@ private fun UnifiedInfoPane(
             StudioSectionLabel(text = stringResource(R.string.info_show_notes))
 
             val noNotesText = stringResource(R.string.info_no_notes)
+            val timestampAccentColor = StudioColors.Amber
             val (parsedText, hasClickableTimestamps) = remember(
                 state.descriptionHtml,
                 state.durationMs,
                 noNotesText,
+                timestampAccentColor,
                 onSeekTo,
             ) {
                 if (state.descriptionHtml.isBlank()) {
@@ -1259,7 +1461,7 @@ private fun UnifiedInfoPane(
                         .getOrElse { AnnotatedString(state.descriptionHtml) }
                     annotateClickableTimestamps(
                         base = base,
-                        accentColor = StudioColors.Amber,
+                        accentColor = timestampAccentColor,
                         durationMs = state.durationMs,
                         onTimestampClick = onSeekTo,
                     )
@@ -1343,6 +1545,65 @@ private fun UnifiedInfoPane(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun ChaptersInfoCard(
+    chapters: List<EpisodeChapter>,
+    positionMsFlow: StateFlow<Long>,
+    onSeekTo: (Long) -> Unit,
+) {
+    val positionMs by positionMsFlow.collectAsStateWithLifecycle()
+    val activeChapterIndex = remember(chapters, positionMs) {
+        chapters.indexOfLast { it.startMs <= positionMs }
+    }
+    InfoCard {
+        chapters.forEachIndexed { index, chapter ->
+            if (index > 0) {
+                StudioHairlineDivider()
+            }
+            val isCurrent = index == activeChapterIndex
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSeekTo(chapter.startMs) }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Surface(
+                    color = if (isCurrent) StudioColors.Amber else StudioColors.SurfaceElevated,
+                    shape = CircleShape,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isCurrent) StudioColors.Amber else StudioColors.Border,
+                    ),
+                ) {
+                    Text(
+                        text = formatDuration(chapter.startMs),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFeatureSettings = "tnum",
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = if (isCurrent) StudioColors.OnAmber else StudioColors.TextSecondary,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+                Text(
+                    text = chapter.title,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isCurrent) StudioColors.Amber else StudioColors.TextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (isCurrent) {
+                    StudioLiveBadge(text = stringResource(R.string.info_chapter_now))
+                }
+            }
+        }
     }
 }
 

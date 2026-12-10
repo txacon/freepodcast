@@ -85,6 +85,14 @@
     <string name="dialog_unsubscribe_message">「%1$s」がライブラリから削除されます。</string>
     <string name="dialog_clear_downloads_title">すべてのダウンロードを削除しますか？</string>
     <string name="dialog_clear_downloads_message">端末に保存されたファイルが削除されます。</string>
+    <string name="dialog_alarm_export_title">アラーム音として使用</string>
+    <string name="dialog_alarm_export_message">時計アプリでアラーム音として選べるよう、「%1$s」のコピーを端末のアラームフォルダに保存します。</string>
+    <string name="action_save_and_open_clock">保存して時計を開く</string>
+    <string name="action_save_alarm_only">アラームにのみ保存</string>
+    <string name="downloads_alarm_tip">ポッドキャストで目覚めよう：ダウンロード済みのアラームアイコンをタップすると、時計アプリのアラーム音に設定できます。</string>
+    <string name="dialog_alarm_download_first_title">アラーム用にダウンロード</string>
+    <string name="dialog_alarm_download_first_message">「%1$s」をオフラインでアラーム音にするには、先にダウンロードしてください。完了後、ダウンロード画面のアラームアイコンをタップします。</string>
+    <string name="action_download_now">今すぐダウンロード</string>
 
     <!-- Explore screen & dialogs -->
     <string name="search_placeholder">ポッドキャストやラジオを検索…</string>
@@ -270,4 +278,42 @@
     <!-- Home screen widget -->
     <string name="widget_empty_title">FreePodcast</string>
     <string name="widget_empty_subtitle">タップしてプレーヤーを開く</string>
+
+    <!-- Audio options, chapters, shortcuts &amp; local stats -->
+    <string name="player_audio_options">音声</string>
+    <string name="player_speed_saved_for_show">この番組用に保存済み</string>
+    <string name="info_chapters">チャプター</string>
+    <string name="info_chapter_now">再生中</string>
+    <string name="player_timer_shake_hint">残り30秒間に軽く振ると+10分延長</string>
+    <string name="shortcut_resume_short">再開</string>
+    <string name="shortcut_resume_long">再生を再開</string>
+    <string name="shortcut_new_short">新着</string>
+    <string name="shortcut_new_long">新着エピソード</string>
+    <string name="shortcut_explore_short">探す</string>
+    <string name="shortcut_explore_long">ポッドキャストとラジオを探す</string>
+    <string name="settings_section_stats">ローカル再生サマリー</string>
+    <string name="settings_stats_listened">再生時間: %1$s</string>
+    <string name="settings_stats_saved">節約時間: %1$s</string>
+    <string name="settings_stats_help">トラッキングなしで100%端末内で計算されます。節約時間は再生速度と無音スキップによるものです。</string>
+
+    <!-- Podcast quick filters, buffer specs, cloud backup status &amp; timer labels -->
+    <string name="podcast_filter_top">人気</string>
+    <string name="podcast_filter_local">国内</string>
+    <string name="podcast_tag_tech">テクノロジー</string>
+    <string name="podcast_tag_news">ニュース</string>
+    <string name="podcast_tag_comedy">コメディ</string>
+    <string name="podcast_tag_history">歴史</string>
+    <string name="podcast_tag_science">科学</string>
+    <string name="podcast_tag_society">社会</string>
+    <string name="settings_buffer_battery_spec">30秒〜2分をまとめて先読み · 通信アンテナの休止時間が長め · 日常利用に最適</string>
+    <string name="settings_buffer_low_coverage_spec">45秒〜4分先まで先読み · トンネルや電波低下を吸収 · RAMをやや多く使用</string>
+    <string name="settings_buffer_low_data_spec">15秒〜45秒のみ先読み · 切替時の無駄な通信量を最小化 · ギガ節約プランに最適</string>
+    <string name="settings_buffer_applied">バッファプロファイル有効</string>
+    <string name="settings_auto_backup_ready">Android Googleドライブ用クラウドバックアップ準備完了</string>
+    <string name="settings_auto_backup_details">%1$s · %2$s · %3$d 番組 · %4$d ブックマーク</string>
+    <string name="settings_auto_backup_none">クラウドバックアップはまだありません</string>
+    <string name="settings_auto_backup_now">今すぐ更新</string>
+    <string name="msg_auto_backup_updated">クラウドバックアップを更新しました</string>
+    <string name="notif_timer_minutes">⏱ %1$d分</string>
+    <string name="notif_timer_end_of_episode">⏱ エピソード終了時</string>
 </resources>

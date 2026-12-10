@@ -219,4 +219,22 @@ interface EpisodeDao {
         isPlayed: Boolean,
         playedAt: Long?,
     )
+
+    @Query(
+        """
+        DELETE FROM episodes
+        WHERE subscription_id = :subscriptionId
+          AND playback_position_ms = 0
+          AND id NOT IN (SELECT episode_id FROM downloads)
+          AND id NOT IN (SELECT episode_id FROM playback_queue)
+          AND id NOT IN (SELECT episode_id FROM bookmarks)
+          AND id NOT IN (
+              SELECT id FROM episodes
+              WHERE subscription_id = :subscriptionId
+              ORDER BY published_at DESC, id DESC
+              LIMIT :keepCount
+          )
+        """,
+    )
+    suspend fun pruneOldEpisodes(subscriptionId: Long, keepCount: Int = 250): Int
 }

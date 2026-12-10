@@ -6,72 +6,155 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
+@Immutable
+data class StudioPalette(
+    val oledBlack: Color,
+    val navBarSurface: Color,
+    val surface: Color,
+    val surfaceElevated: Color,
+    val border: Color,
+    val divider: Color,
+    val amber: Color,
+    val onAmber: Color,
+    val amberTint: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
+    val textTertiary: Color,
+    val errorBg: Color,
+    val errorText: Color,
+)
+
+private val DarkStudioPalette = StudioPalette(
+    oledBlack = Color(0xFF000000),
+    navBarSurface = Color(0xFF0A0A0C),
+    surface = Color(0xFF121215),
+    surfaceElevated = Color(0xFF1A1A1F),
+    border = Color(0xFF242428),
+    divider = Color(0xFF1C1C20),
+    amber = Color(0xFFF2A65A),
+    onAmber = Color(0xFF140D05),
+    amberTint = Color(0x24F2A65A),
+    textPrimary = Color(0xFFF4F4F5),
+    textSecondary = Color(0xFF8E8E93),
+    textTertiary = Color(0xFF5A5A60),
+    errorBg = Color(0xFF2A1416),
+    errorText = Color(0xFFFFB4AB),
+)
+
+private val LightStudioPalette = StudioPalette(
+    oledBlack = Color(0xFFF4F1EA),
+    navBarSurface = Color(0xFFFBF9F5),
+    surface = Color(0xFFFFFFFF),
+    surfaceElevated = Color(0xFFEAE5DC),
+    border = Color(0xFFDDD6C9),
+    divider = Color(0xFFE7E1D6),
+    amber = Color(0xFFB86016),
+    onAmber = Color(0xFFFFFFFF),
+    amberTint = Color(0x1FB86016),
+    textPrimary = Color(0xFF181614),
+    textSecondary = Color(0xFF5E5952),
+    textTertiary = Color(0xFF8E887F),
+    errorBg = Color(0xFFFDECEE),
+    errorText = Color(0xFFA61D2B),
+)
+
+private val LocalStudioPalette = staticCompositionLocalOf { DarkStudioPalette }
+
 /**
- * Shared "OLED Amber Studio" design tokens.
- * Every screen, modal sheet, dialog, and control reads from these tokens to preserve
- * strict visual consistency across the entire application.
+ * Dynamic "OLED Amber Studio" / "Warm Studio Light" design tokens.
+ * Every screen, modal sheet, dialog, and control reads from these theme-aware tokens so
+ * switching between OLED Black, Light, and System updates the entire app coherently.
  */
 object StudioColors {
-    val OledBlack = Color(0xFF000000)
-    val NavBarSurface = Color(0xFF0A0A0C)
-    val Surface = Color(0xFF121215)
-    val SurfaceElevated = Color(0xFF1A1A1F)
-    val Border = Color(0xFF242428)
-    val Divider = Color(0xFF1C1C20)
-    val Amber = Color(0xFFF2A65A)
-    val OnAmber = Color(0xFF140D05)
-    val AmberTint = Color(0x24F2A65A)
-    val TextPrimary = Color(0xFFF4F4F5)
-    val TextSecondary = Color(0xFF8E8E93)
-    val TextTertiary = Color(0xFF5A5A60)
-    val ErrorBg = Color(0xFF2A1416)
-    val ErrorText = Color(0xFFFFB4AB)
+    val OledBlack: Color
+        @Composable @ReadOnlyComposable get() = LocalStudioPalette.current.oledBlack
+    val NavBarSurface: Color
+        @Composable @ReadOnlyComposable get() = LocalStudioPalette.current.navBarSurface
+    val Surface: Color
+        @Composable @ReadOnlyComposable get() = LocalStudioPalette.current.surface
+    val SurfaceElevated: Color
+        @Composable @ReadOnlyComposable get() = LocalStudioPalette.current.surfaceElevated
+    val Border: Color
+        @Composable @ReadOnlyComposable get() = LocalStudioPalette.current.border
+    val Divider: Color
+        @Composable @ReadOnlyComposable get() = LocalStudioPalette.current.divider
+    val Amber: Color
+        @Composable @ReadOnlyComposable get() = LocalStudioPalette.current.amber
+    val OnAmber: Color
+        @Composable @ReadOnlyComposable get() = LocalStudioPalette.current.onAmber
+    val AmberTint: Color
+        @Composable @ReadOnlyComposable get() = LocalStudioPalette.current.amberTint
+    val TextPrimary: Color
+        @Composable @ReadOnlyComposable get() = LocalStudioPalette.current.textPrimary
+    val TextSecondary: Color
+        @Composable @ReadOnlyComposable get() = LocalStudioPalette.current.textSecondary
+    val TextTertiary: Color
+        @Composable @ReadOnlyComposable get() = LocalStudioPalette.current.textTertiary
+    val ErrorBg: Color
+        @Composable @ReadOnlyComposable get() = LocalStudioPalette.current.errorBg
+    val ErrorText: Color
+        @Composable @ReadOnlyComposable get() = LocalStudioPalette.current.errorText
 }
 
 private val StudioDarkColorScheme = darkColorScheme(
-    primary = StudioColors.Amber,
-    onPrimary = StudioColors.OnAmber,
-    primaryContainer = StudioColors.AmberTint,
-    onPrimaryContainer = StudioColors.Amber,
-    secondary = StudioColors.Amber,
-    onSecondary = StudioColors.OnAmber,
-    secondaryContainer = StudioColors.SurfaceElevated,
-    onSecondaryContainer = StudioColors.TextPrimary,
-    background = StudioColors.OledBlack,
-    onBackground = StudioColors.TextPrimary,
-    surface = StudioColors.OledBlack,
-    onSurface = StudioColors.TextPrimary,
-    surfaceVariant = StudioColors.Surface,
-    onSurfaceVariant = StudioColors.TextSecondary,
-    surfaceContainerLowest = StudioColors.OledBlack,
-    surfaceContainerLow = StudioColors.NavBarSurface,
-    surfaceContainer = StudioColors.Surface,
-    surfaceContainerHigh = StudioColors.SurfaceElevated,
+    primary = DarkStudioPalette.amber,
+    onPrimary = DarkStudioPalette.onAmber,
+    primaryContainer = DarkStudioPalette.amberTint,
+    onPrimaryContainer = DarkStudioPalette.amber,
+    secondary = DarkStudioPalette.amber,
+    onSecondary = DarkStudioPalette.onAmber,
+    secondaryContainer = DarkStudioPalette.surfaceElevated,
+    onSecondaryContainer = DarkStudioPalette.textPrimary,
+    background = DarkStudioPalette.oledBlack,
+    onBackground = DarkStudioPalette.textPrimary,
+    surface = DarkStudioPalette.oledBlack,
+    onSurface = DarkStudioPalette.textPrimary,
+    surfaceVariant = DarkStudioPalette.surface,
+    onSurfaceVariant = DarkStudioPalette.textSecondary,
+    surfaceContainerLowest = DarkStudioPalette.oledBlack,
+    surfaceContainerLow = DarkStudioPalette.navBarSurface,
+    surfaceContainer = DarkStudioPalette.surface,
+    surfaceContainerHigh = DarkStudioPalette.surfaceElevated,
     surfaceContainerHighest = Color(0xFF222228),
-    outline = StudioColors.Border,
-    outlineVariant = StudioColors.Divider,
-    errorContainer = StudioColors.ErrorBg,
-    onErrorContainer = StudioColors.ErrorText,
+    outline = DarkStudioPalette.border,
+    outlineVariant = DarkStudioPalette.divider,
+    errorContainer = DarkStudioPalette.errorBg,
+    onErrorContainer = DarkStudioPalette.errorText,
 )
 
 private val StudioLightColorScheme = lightColorScheme(
-    primary = Color(0xFFC57428),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFFFE5CC),
-    onPrimaryContainer = Color(0xFF3E1F00),
-    background = Color(0xFFFAFAFA),
-    onBackground = Color(0xFF141416),
-    surface = Color(0xFFFAFAFA),
-    onSurface = Color(0xFF141416),
-    surfaceVariant = Color(0xFFF0F0F3),
-    onSurfaceVariant = Color(0xFF636369),
-    outline = Color(0xFFDDDDE2),
-    outlineVariant = Color(0xFFE9E9EE),
+    primary = LightStudioPalette.amber,
+    onPrimary = LightStudioPalette.onAmber,
+    primaryContainer = LightStudioPalette.amberTint,
+    onPrimaryContainer = LightStudioPalette.amber,
+    secondary = LightStudioPalette.amber,
+    onSecondary = LightStudioPalette.onAmber,
+    secondaryContainer = LightStudioPalette.surfaceElevated,
+    onSecondaryContainer = LightStudioPalette.textPrimary,
+    background = LightStudioPalette.oledBlack,
+    onBackground = LightStudioPalette.textPrimary,
+    surface = LightStudioPalette.surface,
+    onSurface = LightStudioPalette.textPrimary,
+    surfaceVariant = LightStudioPalette.surfaceElevated,
+    onSurfaceVariant = LightStudioPalette.textSecondary,
+    surfaceContainerLowest = LightStudioPalette.oledBlack,
+    surfaceContainerLow = LightStudioPalette.navBarSurface,
+    surfaceContainer = LightStudioPalette.surface,
+    surfaceContainerHigh = LightStudioPalette.surfaceElevated,
+    surfaceContainerHighest = Color(0xFFE6E3DC),
+    outline = LightStudioPalette.border,
+    outlineVariant = LightStudioPalette.divider,
+    errorContainer = LightStudioPalette.errorBg,
+    onErrorContainer = LightStudioPalette.errorText,
 )
 
 private val StudioTypography = Typography(
@@ -129,11 +212,14 @@ fun FreePodcastTheme(
     content: @Composable () -> Unit,
 ) {
     val useDark = if (followSystemTheme) isSystemInDarkTheme() else darkTheme
+    val palette = if (useDark) DarkStudioPalette else LightStudioPalette
     val colorScheme = if (useDark) StudioDarkColorScheme else StudioLightColorScheme
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = StudioTypography,
-        content = content,
-    )
+    CompositionLocalProvider(LocalStudioPalette provides palette) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = StudioTypography,
+            content = content,
+        )
+    }
 }

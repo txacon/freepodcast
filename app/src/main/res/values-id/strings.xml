@@ -85,6 +85,14 @@
     <string name="dialog_unsubscribe_message">\"%1$s\" akan dihapus dari pustaka Anda.</string>
     <string name="dialog_clear_downloads_title">Hapus semua unduhan?</string>
     <string name="dialog_clear_downloads_message">File lokal yang diunduh akan dihapus.</string>
+    <string name="dialog_alarm_export_title">Gunakan sebagai suara alarm</string>
+    <string name="dialog_alarm_export_message">Menyimpan salinan \"%1$s\" di folder Alarm ponsel Anda agar dapat dipilih sebagai nada alarm di aplikasi Jam.</string>
+    <string name="action_save_and_open_clock">Simpan &amp; buka Jam</string>
+    <string name="action_save_alarm_only">Simpan ke Alarm saja</string>
+    <string name="downloads_alarm_tip">Bangun dengan podcast: ketuk ikon alarm di unduhan mana pun untuk menjadikannya nada di aplikasi Jam Anda.</string>
+    <string name="dialog_alarm_download_first_title">Unduh untuk dijadikan alarm</string>
+    <string name="dialog_alarm_download_first_message">Untuk menjadikan "%1$s" nada alarm secara offline, unduh dulu. Setelah selesai, ketuk ikon alarm di Unduhan.</string>
+    <string name="action_download_now">Unduh sekarang</string>
 
     <!-- Explore screen & dialogs -->
     <string name="search_placeholder">Cari podcast atau radio…</string>
@@ -270,4 +278,42 @@
     <!-- Home screen widget -->
     <string name="widget_empty_title">FreePodcast</string>
     <string name="widget_empty_subtitle">Ketuk untuk membuka pemutar</string>
+
+    <!-- Audio options, chapters, shortcuts &amp; local stats -->
+    <string name="player_audio_options">Audio</string>
+    <string name="player_speed_saved_for_show">Disimpan untuk podcast ini</string>
+    <string name="info_chapters">Bab</string>
+    <string name="info_chapter_now">Sekarang</string>
+    <string name="player_timer_shake_hint">Goyangkan perlahan pada 30 dtk terakhir untuk tambah +10 mnt</string>
+    <string name="shortcut_resume_short">Lanjut</string>
+    <string name="shortcut_resume_long">Lanjutkan pemutaran</string>
+    <string name="shortcut_new_short">Baru</string>
+    <string name="shortcut_new_long">Episode baru</string>
+    <string name="shortcut_explore_short">Jelajah</string>
+    <string name="shortcut_explore_long">Jelajahi podcast &amp; radio</string>
+    <string name="settings_section_stats">Ringkasan mendengarkan lokal</string>
+    <string name="settings_stats_listened">Didengarkan: %1$s</string>
+    <string name="settings_stats_saved">Waktu dihemat: %1$s</string>
+    <string name="settings_stats_help">Dihitung 100% di perangkat Anda tanpa pelacakan apa pun. Waktu hemat berasal dari kecepatan putar dan pemotongan jeda hening.</string>
+
+    <!-- Podcast quick filters, buffer specs, cloud backup status &amp; timer labels -->
+    <string name="podcast_filter_top">Populer</string>
+    <string name="podcast_filter_local">Lokal</string>
+    <string name="podcast_tag_tech">Teknologi</string>
+    <string name="podcast_tag_news">Berita</string>
+    <string name="podcast_tag_comedy">Komedi</string>
+    <string name="podcast_tag_history">Sejarah</string>
+    <string name="podcast_tag_science">Sains</string>
+    <string name="podcast_tag_society">Masyarakat</string>
+    <string name="settings_buffer_battery_spec">Pramuat 30 dtk–2 mnt bertahap · Antena istirahat lebih lama · Terbaik untuk harian</string>
+    <string name="settings_buffer_low_coverage_spec">Pramuat 45 dtk–4 mnt di depan · Tahan terowongan &amp; sinyal turun · Pakai sedikit lebih banyak RAM</string>
+    <string name="settings_buffer_low_data_spec">Pramuat 15 dtk–45 dtk saja · Minimalkan megabita terbuang saat pindah · Terbaik untuk kuota terbatas</string>
+    <string name="settings_buffer_applied">Profil buffer aktif</string>
+    <string name="settings_auto_backup_ready">Cadangan cloud siap untuk Android Google Drive</string>
+    <string name="settings_auto_backup_details">%1$s · %2$s · %3$d acara · %4$d penanda</string>
+    <string name="settings_auto_backup_none">Belum ada cadangan cloud yang dibuat</string>
+    <string name="settings_auto_backup_now">Perbarui sekarang</string>
+    <string name="msg_auto_backup_updated">Cadangan cloud diperbarui</string>
+    <string name="notif_timer_minutes">⏱ %1$d mnt</string>
+    <string name="notif_timer_end_of_episode">⏱ Akhir ep.</string>
 </resources>

@@ -85,6 +85,14 @@
     <string name="dialog_unsubscribe_message">\"%1$s\" will be removed from your library.</string>
     <string name="dialog_clear_downloads_title">Clear all downloads?</string>
     <string name="dialog_clear_downloads_message">Downloaded local files will be deleted.</string>
+    <string name="dialog_alarm_export_title">Use as alarm sound</string>
+    <string name="dialog_alarm_export_message">Saves a copy of \"%1$s\" in your phone\'s Alarms folder so you can choose it as an alarm tone in your Clock app.</string>
+    <string name="action_save_and_open_clock">Save &amp; open Clock</string>
+    <string name="action_save_alarm_only">Save to Alarms only</string>
+    <string name="downloads_alarm_tip">Wake up to a podcast: tap the alarm icon on any download to save it as a tone for your Clock app.</string>
+    <string name="dialog_alarm_download_first_title">Download to use as alarm</string>
+    <string name="dialog_alarm_download_first_message">To use "%1$s" as an alarm tone offline, download it first. Once saved, tap the alarm icon in Downloads.</string>
+    <string name="action_download_now">Download now</string>
 
     <!-- Explore screen & dialogs -->
     <string name="search_placeholder">Search podcasts or radio…</string>
@@ -287,4 +295,25 @@
     <string name="settings_stats_listened">Listened: %1$s</string>
     <string name="settings_stats_saved">Time saved: %1$s</string>
     <string name="settings_stats_help">Calculated 100% on your device with zero tracking. Time saved comes from playback speed and silence trimming.</string>
+
+    <!-- Podcast quick filters, buffer specs, cloud backup status &amp; timer labels -->
+    <string name="podcast_filter_top">Popular</string>
+    <string name="podcast_filter_local">Local</string>
+    <string name="podcast_tag_tech">Tech</string>
+    <string name="podcast_tag_news">News</string>
+    <string name="podcast_tag_comedy">Comedy</string>
+    <string name="podcast_tag_history">History</string>
+    <string name="podcast_tag_science">Science</string>
+    <string name="podcast_tag_society">Society</string>
+    <string name="settings_buffer_battery_spec">Preloads 30s–2 min in bursts · Antenna rests longer · Best for daily use</string>
+    <string name="settings_buffer_low_coverage_spec">Preloads 45s–4 min ahead · Absorbs tunnels &amp; signal drops · Uses slightly more RAM</string>
+    <string name="settings_buffer_low_data_spec">Preloads 15s–45s only · Minimizes wasted megabytes when switching · Best for capped plans</string>
+    <string name="settings_buffer_applied">Buffer profile active</string>
+    <string name="settings_auto_backup_ready">Cloud backup ready for Android Google Drive</string>
+    <string name="settings_auto_backup_details">%1$s · %2$s · %3$d shows · %4$d bookmarks</string>
+    <string name="settings_auto_backup_none">No cloud backup created yet</string>
+    <string name="settings_auto_backup_now">Update now</string>
+    <string name="msg_auto_backup_updated">Cloud backup updated</string>
+    <string name="notif_timer_minutes">⏱ %1$d min</string>
+    <string name="notif_timer_end_of_episode">⏱ End of ep.</string>
 </resources>

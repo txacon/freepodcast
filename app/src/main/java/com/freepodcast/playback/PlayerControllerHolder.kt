@@ -43,10 +43,13 @@ data class LiveStreamMetadata(
 data class PlayerUiState(
     val hasMedia: Boolean = false,
     val episodeId: Long? = null,
+    val subscriptionId: Long? = null,
     val title: String = "",
     val subtitle: String = "",
     val artworkUrl: String? = null,
     val descriptionHtml: String = "",
+    val chaptersUrl: String? = null,
+    val id3ChaptersJson: String = "",
     val isLiveRadio: Boolean = false,
     val isLocalFile: Boolean = false,
     val isPlaying: Boolean = false,
@@ -78,6 +81,12 @@ class PlayerControllerHolder(
 
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
+
+    private val _positionMs = MutableStateFlow(0L)
+    val positionMs: StateFlow<Long> = _positionMs.asStateFlow()
+
+    private val _timerTick = MutableStateFlow(0L)
+    val timerTick: StateFlow<Long> = _timerTick.asStateFlow()
 
     private val controllerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = syncFromPlayer()
@@ -163,6 +172,7 @@ class PlayerControllerHolder(
         artworkUrl: String?,
         descriptionHtml: String,
         defaultSpeed: Float = 1.0f,
+        chaptersUrl: String? = null,
     ) {
         val mc = controller ?: return
         _uiState.update { it.copy(errorMessage = null) }
@@ -171,6 +181,7 @@ class PlayerControllerHolder(
             putString(FreePodcastMediaService.EXTRA_DESCRIPTION_HTML, descriptionHtml)
             putString(FreePodcastMediaService.EXTRA_STREAM_URL, audioUrl)
             putBoolean(FreePodcastMediaService.EXTRA_IS_LOCAL_FILE, false)
+            chaptersUrl?.let { putString(FreePodcastMediaService.EXTRA_CHAPTERS_URL, it) }
         }
         val metadata = MediaMetadata.Builder()
             .setTitle(title)
@@ -282,7 +293,9 @@ class PlayerControllerHolder(
         val extras = Bundle().apply {
             putBoolean(FreePodcastMediaService.EXTRA_IS_LIVE_RADIO, false)
             putLong(FreePodcastMediaService.EXTRA_EPISODE_ID, payload.episode.id)
+            putLong(FreePodcastMediaService.EXTRA_SUBSCRIPTION_ID, payload.episode.subscriptionId)
             putString(FreePodcastMediaService.EXTRA_DESCRIPTION_HTML, payload.episode.descriptionHtml)
+            payload.episode.chaptersUrl?.let { putString(FreePodcastMediaService.EXTRA_CHAPTERS_URL, it) }
             putString(FreePodcastMediaService.EXTRA_STREAM_URL, payload.playableUri)
             putBoolean(FreePodcastMediaService.EXTRA_IS_LOCAL_FILE, isLocal)
         }
@@ -441,6 +454,8 @@ class PlayerControllerHolder(
         }
         val isLocal = extras.getBoolean(FreePodcastMediaService.EXTRA_IS_LOCAL_FILE, false)
         val extraStreamUrl = extras.getString(FreePodcastMediaService.EXTRA_STREAM_URL).orEmpty()
+        val id3ChaptersJson = extras.getString(FreePodcastMediaService.EXTRA_ID3_CHAPTERS_JSON).orEmpty()
+        val sleepTimerModeChanged = (_uiState.value.sleepTimerMode != mode)
 
         _uiState.update { current ->
             val resolvedStreamUrl = extraStreamUrl.ifBlank {
@@ -449,6 +464,7 @@ class PlayerControllerHolder(
             current.copy(
                 sleepTimerMode = mode,
                 isLocalFile = if (current.hasMedia) isLocal else false,
+                id3ChaptersJson = if (current.hasMedia) id3ChaptersJson else "",
                 liveMetadata = LiveStreamMetadata(
                     nowPlaying = extras.getString(FreePodcastMediaService.EXTRA_ICY_NOW_PLAYING).orEmpty(),
                     stationName = extras.getString(FreePodcastMediaService.EXTRA_ICY_STATION_NAME).orEmpty(),
@@ -461,6 +477,9 @@ class PlayerControllerHolder(
                 ),
             )
         }
+        if (sleepTimerModeChanged) {
+            updateProgressTicker()
+        }
     }
 
     private fun syncFromPlayer() {
@@ -470,6 +489,8 @@ class PlayerControllerHolder(
         val extras = meta?.extras
         val isLive = extras?.getBoolean(FreePodcastMediaService.EXTRA_IS_LIVE_RADIO, false) == true
         val episodeId = extras?.getLong(FreePodcastMediaService.EXTRA_EPISODE_ID, -1L)?.takeIf { it > 0L }
+        val subscriptionId = extras?.getLong(FreePodcastMediaService.EXTRA_SUBSCRIPTION_ID, -1L)?.takeIf { it > 0L }
+        val chaptersUrl = extras?.getString(FreePodcastMediaService.EXTRA_CHAPTERS_URL)?.takeIf { it.isNotBlank() }
         val itemUri = item?.localConfiguration?.uri
         val scheme = itemUri?.scheme?.lowercase()
         val isLocal = !isLive && item != null && (
@@ -479,6 +500,8 @@ class PlayerControllerHolder(
             )
         val streamUrl = extras?.getString(FreePodcastMediaService.EXTRA_STREAM_URL).orEmpty()
             .ifBlank { itemUri?.toString().orEmpty() }
+        val posMs = if (isLive) 0L else mc.currentPosition.coerceAtLeast(0L)
+        _positionMs.value = posMs
 
         _uiState.update { current ->
             val updatedLiveMetadata = when {
@@ -490,15 +513,18 @@ class PlayerControllerHolder(
             current.copy(
                 hasMedia = item != null,
                 episodeId = episodeId,
+                subscriptionId = subscriptionId,
                 title = meta?.title?.toString().orEmpty(),
                 subtitle = meta?.artist?.toString().orEmpty(),
                 artworkUrl = meta?.artworkUri?.toString(),
                 descriptionHtml = extras?.getString(FreePodcastMediaService.EXTRA_DESCRIPTION_HTML).orEmpty(),
+                chaptersUrl = chaptersUrl,
+                id3ChaptersJson = if (item == null) "" else current.id3ChaptersJson,
                 isLiveRadio = isLive,
                 isLocalFile = isLocal,
                 isPlaying = mc.isPlaying,
                 isBuffering = mc.playbackState == Player.STATE_BUFFERING,
-                positionMs = if (isLive) 0L else mc.currentPosition.coerceAtLeast(0L),
+                positionMs = posMs,
                 durationMs = if (isLive) 0L else mc.duration.coerceAtLeast(0L),
                 playbackSpeed = mc.playbackParameters.speed,
                 liveMetadata = updatedLiveMetadata,
@@ -509,14 +535,29 @@ class PlayerControllerHolder(
     private fun updateProgressTicker() {
         progressJob?.cancel()
         val mc = controller ?: return
-        if (!isUiVisible || !mc.isPlaying || _uiState.value.isLiveRadio) return
+        if (!isUiVisible) return
 
-        progressJob = scope.launch {
-            var ticks = 0
-            while (true) {
-                syncFromPlayer()
-                if (++ticks % 10 == 0) persistCurrentPosition()
-                delay(1_000L)
+        if (mc.isPlaying && !_uiState.value.isLiveRadio) {
+            progressJob = scope.launch {
+                var ticks = 0
+                while (true) {
+                    delay(1_000L)
+                    _positionMs.value = mc.currentPosition.coerceAtLeast(0L)
+                    ticks++
+                    if (ticks % 10 == 0) persistCurrentPosition()
+                    if (ticks % 15 == 0 && _uiState.value.sleepTimerMode is SleepTimerMode.Countdown) {
+                        _timerTick.value = _timerTick.value + 1L
+                    }
+                }
+            }
+        } else if (_uiState.value.sleepTimerMode is SleepTimerMode.Countdown) {
+            progressJob = scope.launch {
+                while (_uiState.value.sleepTimerMode is SleepTimerMode.Countdown) {
+                    delay(15_000L)
+                    if (_uiState.value.sleepTimerMode is SleepTimerMode.Countdown) {
+                        _timerTick.value = _timerTick.value + 1L
+                    }
+                }
             }
         }
     }
@@ -525,7 +566,7 @@ class PlayerControllerHolder(
         val state = _uiState.value
         val epId = state.episodeId ?: return
         if (!state.isLiveRadio && state.durationMs > 0L) {
-            onPersistProgress(epId, state.positionMs, state.durationMs)
+            onPersistProgress(epId, _positionMs.value, state.durationMs)
         }
     }
 }
