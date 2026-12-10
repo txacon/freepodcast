@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FreePodcast</string>
+
+    <!-- Navigation & tabs -->
+    <string name="nav_home">Beranda</string>
+    <string name="nav_explore">Jelajah</string>
+    <string name="nav_player">Pemutar</string>
+    <string name="tab_player">Pemutar</string>
+    <string name="tab_queue">Antrean (%1$d)</string>
+    <string name="tab_info">Info</string>
+
+    <!-- Home header & filters -->
+    <string name="home_title">Beranda</string>
+    <string name="home_new_episodes">Baru</string>
+    <string name="home_downloads_count">Unduhan (%1$d)</string>
+    <string name="filter_all">Semua</string>
+    <string name="filter_favorites">Favorit</string>
+    <string name="filter_radios">Radio</string>
+    <string name="filter_podcasts">Podcast</string>
+
+    <!-- Home empty states -->
+    <string name="empty_favorites">Belum ada stasiun atau podcast favorit.\nKetuk bintang di Jelajah atau Beranda.</string>
+    <string name="empty_subscriptions">Belum ada langganan.\nGunakan Jelajah untuk mencari podcast atau radio.</string>
+    <string name="empty_recent_episodes">Tidak ada episode tertunda.</string>
+    <string name="empty_downloads">Tidak ada episode yang diunduh.</string>
+    <string name="empty_search_results">Tidak ada hasil ditemukan.</string>
+
+    <!-- Badges & labels -->
+    <string name="badge_live">LIVE</string>
+    <string name="label_podcast">Podcast</string>
+    <string name="label_live_radio">Radio langsung</string>
+    <string name="label_auto_cleanup">Hapus otomatis</string>
+    <string name="label_load_more">Muat lagi</string>
+    <string name="label_retry">Coba lagi</string>
+    <string name="label_cancel">Batal</string>
+    <string name="label_close">Tutup</string>
+    <string name="label_add">Tambah</string>
+    <string name="label_delete">Hapus</string>
+    <string name="label_clear">Kosongkan</string>
+    <string name="label_clean_played">Hapus yg diputar</string>
+
+    <!-- Sort orders -->
+    <string name="sort_newest">Terbaru</string>
+    <string name="sort_oldest">Terlama</string>
+    <string name="sort_shortest">Terpendek</string>
+    <string name="sort_unplayed">Belum diputar</string>
+
+    <!-- Tile & episode actions -->
+    <string name="action_favorite_add">Tambah ke favorit</string>
+    <string name="action_favorite_remove">Hapus dari favorit</string>
+    <string name="action_unsubscribe">Berhenti berlangganan</string>
+    <string name="action_play">Putar</string>
+    <string name="action_pause">Jeda</string>
+    <string name="action_play_next">Putar berikutnya</string>
+    <string name="action_add_to_queue">Tambah ke antrean</string>
+    <string name="action_download">Unduh</string>
+    <string name="action_delete_download">Hapus unduhan</string>
+    <string name="action_refresh_feed">Segarkan feed</string>
+    <string name="action_use_as_alarm">Jadikan alarm</string>
+    <string name="action_more_options">Opsi lainnya</string>
+    <string name="action_subscribe">Langganan</string>
+    <string name="action_subscribed">Berlangganan</string>
+    <string name="action_listen">Dengarkan</string>
+    <string name="action_search">Cari</string>
+    <string name="action_clear_search">Hapus pencarian</string>
+    <string name="action_move_up">Pindah ke atas</string>
+    <string name="action_move_down">Pindah ke bawah</string>
+    <string name="action_remove_from_queue">Hapus dari antrean</string>
+    <string name="action_resume_queue">Lanjut antrean</string>
+    <string name="action_resume_queue_count">Lanjut antrean (%1$d)</string>
+
+    <!-- Episode metadata -->
+    <string name="meta_played">Sudah diputar</string>
+    <string name="meta_minutes">%1$d mnt</string>
+    <string name="meta_minutes_left">%1$d mnt tersisa</string>
+    <string name="meta_downloads_summary">%1$d file · %2$s</string>
+
+    <!-- Confirm dialogs -->
+    <string name="dialog_unsubscribe_title">Berhenti berlangganan?</string>
+    <string name="dialog_unsubscribe_message">\"%1$s\" akan dihapus dari pustaka Anda.</string>
+    <string name="dialog_clear_downloads_title">Hapus semua unduhan?</string>
+    <string name="dialog_clear_downloads_message">File lokal yang diunduh akan dihapus.</string>
+
+    <!-- Explore screen & dialogs -->
+    <string name="search_placeholder">Cari podcast atau radio…</string>
+    <string name="action_add_url">+ URL</string>
+    <string name="action_import">Impor</string>
+    <string name="action_export">Ekspor</string>
+    <string name="section_recommended_podcasts">Podcast rekomendasi</string>
+    <string name="section_podcasts">Podcast</string>
+    <string name="section_popular_radios">Radio populer</string>
+    <string name="section_live_radio">Radio langsung</string>
+    <string name="dialog_add_source_title">Tambah sumber</string>
+    <string name="source_type_podcast_rss">Podcast (RSS)</string>
+    <string name="source_type_radio_stream">Radio (Stream)</string>
+    <string name="hint_station_name_optional">Nama (opsional)</string>
+    <string name="hint_rss_url">URL RSS (https://…)</string>
+    <string name="hint_stream_url">URL stream (https://…)</string>
+    <string name="error_invalid_http_url">URL harus diawali http:// atau https://</string>
+    <string name="dialog_export_title">Ekspor OPML</string>
+    <string name="export_empty_message">Anda tidak memiliki langganan podcast untuk diekspor.</string>
+    <string name="export_choose_method">Pilih cara mengekspor langganan:</string>
+    <string name="export_save_downloads">Simpan ke Unduhan</string>
+    <string name="export_share_file">Bagikan file OPML</string>
+    <string name="export_choose_folder">Pilih folder manual</string>
+    <string name="chooser_share_opml">Bagikan OPML</string>
+
+    <!-- Player, Queue & Info tab -->
+    <string name="player_nothing_playing">Tidak ada yang diputar</string>
+    <string name="player_connecting">MENGHUBUNGKAN…</string>
+    <string name="player_live_broadcast">SIARAN LANGSUNG</string>
+    <string name="player_seek_back">-15s</string>
+    <string name="player_seek_forward">+30s</string>
+    <string name="player_timer">Timer</string>
+    <string name="player_timer_minutes">%1$d mnt</string>
+    <string name="player_timer_minutes_option">%1$d menit</string>
+    <string name="player_timer_end_of_episode">Akhir episode</string>
+    <string name="player_timer_cancel">Batalkan timer</string>
+    <string name="queue_title">Antrean episode</string>
+    <string name="queue_live_radio_banner">Radio langsung aktif · Antrean dijeda</string>
+    <string name="queue_empty">Antrean kosong.\nTambahkan episode dari Beranda.</string>
+    <string name="info_empty">Tidak ada yang diputar.</string>
+    <string name="info_now_playing">Sedang diputar</string>
+    <string name="info_station_details">Detail stasiun</string>
+    <string name="info_episode_details">Detail episode</string>
+    <string name="info_show_notes">Catatan episode</string>
+    <string name="info_source_local">Diunduh (lokal)</string>
+    <string name="info_source_streaming">Streaming</string>
+    <string name="info_genre">Genre</string>
+    <string name="info_quality">Kualitas</string>
+    <string name="info_stream_url">URL stream</string>
+    <string name="info_no_notes">Deskripsi tidak tersedia.</string>
+
+    <!-- Status / Snackbar messages -->
+    <string name="msg_added_to_queue">Ditambahkan ke antrean</string>
+    <string name="msg_playing_next">Diputar berikutnya</string>
+    <string name="msg_download_started">Unduhan dimulai</string>
+    <string name="msg_download_deleted">Unduhan dihapus</string>
+    <string name="msg_played_downloads_deleted">%1$d episode yang diputar dihapus</string>
+    <string name="msg_no_played_downloads">Tidak ada unduhan yang sudah diputar</string>
+    <string name="msg_all_downloads_cleared">%1$d unduhan dibersihkan</string>
+    <string name="msg_no_downloads_to_clear">Tidak ada unduhan untuk dihapus</string>
+    <string name="msg_subscription_added">Langganan ditambahkan</string>
+    <string name="msg_already_subscribed">Sudah berlangganan</string>
+    <string name="msg_rss_error">Gagal menambahkan feed RSS</string>
+    <string name="msg_radio_added">Stasiun ditambahkan</string>
+    <string name="msg_radio_already_subscribed">Sudah berlangganan stasiun ini</string>
+    <string name="msg_radio_subscribed">Stasiun ditambahkan ke langganan</string>
+    <string name="msg_radio_unsubscribed">Stasiun dihapus dari langganan</string>
+    <string name="msg_feed_updated">Feed diperbarui</string>
+    <string name="msg_new_episodes_count">%1$d episode baru</string>
+    <string name="msg_feed_refresh_error">Gagal memperbarui feed</string>
+    <string name="msg_opml_open_error">Tidak dapat membuka file OPML</string>
+    <string name="msg_opml_imported">%1$d langganan diimpor</string>
+    <string name="msg_opml_saved">OPML disimpan ke %1$s</string>
+    <string name="msg_opml_save_error">Tidak dapat menyimpan file OPML</string>
+    <string name="msg_opml_exported">Daftar OPML diekspor</string>
+    <string name="msg_alarm_exported">Disimpan ke Alarm (%1$s)</string>
+    <string name="msg_alarm_export_error">Gagal menyimpan ke Alarm</string>
+    <string name="msg_playback_error">Kesalahan pemutaran (%1$s)</string>
+    <string name="msg_voice_no_match">Podcast atau radio tidak ditemukan untuk \"%1$s\"</string>
+
+    <!-- MediaLibrary browser node titles -->
+    <string name="library_root_title">FreePodcast</string>
+    <string name="library_recent_title">Episode Baru</string>
+    <string name="library_podcasts_title">Podcast</string>
+    <string name="library_radios_title">Radio Langsung</string>
+    <string name="library_queue_title">Antrean</string>
+</resources>

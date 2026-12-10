@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FreePodcast</string>
+
+    <!-- Navigation & tabs -->
+    <string name="nav_home">ホーム</string>
+    <string name="nav_explore">探す</string>
+    <string name="nav_player">再生</string>
+    <string name="tab_player">再生</string>
+    <string name="tab_queue">キュー (%1$d)</string>
+    <string name="tab_info">情報</string>
+
+    <!-- Home header & filters -->
+    <string name="home_title">ホーム</string>
+    <string name="home_new_episodes">新着</string>
+    <string name="home_downloads_count">保存済み (%1$d)</string>
+    <string name="filter_all">すべて</string>
+    <string name="filter_favorites">お気に入り</string>
+    <string name="filter_radios">ラジオ</string>
+    <string name="filter_podcasts">ポッドキャスト</string>
+
+    <!-- Home empty states -->
+    <string name="empty_favorites">お気に入りの局や番組はありません。\n「探す」や「ホーム」で星をタップしてください。</string>
+    <string name="empty_subscriptions">登録がありません。\n「探す」からポッドキャストやラジオを検索できます。</string>
+    <string name="empty_recent_episodes">未再生のエピソードはありません。</string>
+    <string name="empty_downloads">ダウンロード済みのエピソードはありません。</string>
+    <string name="empty_search_results">結果が見つかりませんでした。</string>
+
+    <!-- Badges & labels -->
+    <string name="badge_live">LIVE</string>
+    <string name="label_podcast">ポッドキャスト</string>
+    <string name="label_live_radio">ライブ配信</string>
+    <string name="label_auto_cleanup">自動削除</string>
+    <string name="label_load_more">もっと見る</string>
+    <string name="label_retry">再試行</string>
+    <string name="label_cancel">キャンセル</string>
+    <string name="label_close">閉じる</string>
+    <string name="label_add">追加</string>
+    <string name="label_delete">削除</string>
+    <string name="label_clear">空にする</string>
+    <string name="label_clean_played">再生済みを削除</string>
+
+    <!-- Sort orders -->
+    <string name="sort_newest">新しい順</string>
+    <string name="sort_oldest">古い順</string>
+    <string name="sort_shortest">短い順</string>
+    <string name="sort_unplayed">未再生</string>
+
+    <!-- Tile & episode actions -->
+    <string name="action_favorite_add">お気に入りに追加</string>
+    <string name="action_favorite_remove">お気に入りから削除</string>
+    <string name="action_unsubscribe">登録解除</string>
+    <string name="action_play">再生</string>
+    <string name="action_pause">一時停止</string>
+    <string name="action_play_next">次に再生</string>
+    <string name="action_add_to_queue">キューに追加</string>
+    <string name="action_download">ダウンロード</string>
+    <string name="action_delete_download">ダウンロードを削除</string>
+    <string name="action_refresh_feed">フィードを更新</string>
+    <string name="action_use_as_alarm">アラームに設定</string>
+    <string name="action_more_options">その他のオプション</string>
+    <string name="action_subscribe">登録</string>
+    <string name="action_subscribed">登録済み</string>
+    <string name="action_listen">聴く</string>
+    <string name="action_search">検索</string>
+    <string name="action_clear_search">検索をクリア</string>
+    <string name="action_move_up">上へ移動</string>
+    <string name="action_move_down">下へ移動</string>
+    <string name="action_remove_from_queue">キューから削除</string>
+    <string name="action_resume_queue">キューを再開</string>
+    <string name="action_resume_queue_count">キューを再開 (%1$d)</string>
+
+    <!-- Episode metadata -->
+    <string name="meta_played">再生済み</string>
+    <string name="meta_minutes">%1$d分</string>
+    <string name="meta_minutes_left">残り%1$d分</string>
+    <string name="meta_downloads_summary">%1$d件 · %2$s</string>
+
+    <!-- Confirm dialogs -->
+    <string name="dialog_unsubscribe_title">登録を解除しますか？</string>
+    <string name="dialog_unsubscribe_message">「%1$s」がライブラリから削除されます。</string>
+    <string name="dialog_clear_downloads_title">すべてのダウンロードを削除しますか？</string>
+    <string name="dialog_clear_downloads_message">端末に保存されたファイルが削除されます。</string>
+
+    <!-- Explore screen & dialogs -->
+    <string name="search_placeholder">ポッドキャストやラジオを検索…</string>
+    <string name="action_add_url">+ URL</string>
+    <string name="action_import">インポート</string>
+    <string name="action_export">エクスポート</string>
+    <string name="section_recommended_podcasts">おすすめポッドキャスト</string>
+    <string name="section_podcasts">ポッドキャスト</string>
+    <string name="section_popular_radios">人気のラジオ</string>
+    <string name="section_live_radio">ライブ配信</string>
+    <string name="dialog_add_source_title">ソースを追加</string>
+    <string name="source_type_podcast_rss">ポッドキャスト (RSS)</string>
+    <string name="source_type_radio_stream">ラジオ (ストリーム)</string>
+    <string name="hint_station_name_optional">局名 (任意)</string>
+    <string name="hint_rss_url">RSS URL (https://…)</string>
+    <string name="hint_stream_url">ストリームURL (https://…)</string>
+    <string name="error_invalid_http_url">URLは http:// または https:// で始まる必要があります</string>
+    <string name="dialog_export_title">OPMLをエクスポート</string>
+    <string name="export_empty_message">エクスポートできる登録済みポッドキャストがありません。</string>
+    <string name="export_choose_method">エクスポート方法を選択してください：</string>
+    <string name="export_save_downloads">ダウンロードに保存</string>
+    <string name="export_share_file">OPMLファイルを共有</string>
+    <string name="export_choose_folder">フォルダを手動で選択</string>
+    <string name="chooser_share_opml">OPMLを共有</string>
+
+    <!-- Player, Queue & Info tab -->
+    <string name="player_nothing_playing">再生中の項目はありません</string>
+    <string name="player_connecting">接続中…</string>
+    <string name="player_live_broadcast">ライブ放送</string>
+    <string name="player_seek_back">-15s</string>
+    <string name="player_seek_forward">+30s</string>
+    <string name="player_timer">タイマー</string>
+    <string name="player_timer_minutes">%1$d分</string>
+    <string name="player_timer_minutes_option">%1$d分</string>
+    <string name="player_timer_end_of_episode">エピソード終了時</string>
+    <string name="player_timer_cancel">タイマーを解除</string>
+    <string name="queue_title">再生キュー</string>
+    <string name="queue_live_radio_banner">ライブ配信再生中 · キューは一時停止中です</string>
+    <string name="queue_empty">キューは空です。\nホームからエピソードを追加してください。</string>
+    <string name="info_empty">再生中の項目はありません。</string>
+    <string name="info_now_playing">再生中</string>
+    <string name="info_station_details">放送局の詳細</string>
+    <string name="info_episode_details">エピソードの詳細</string>
+    <string name="info_show_notes">番組ノート</string>
+    <string name="info_source_local">ダウンロード済み (ローカル)</string>
+    <string name="info_source_streaming">ストリーミング</string>
+    <string name="info_genre">ジャンル</string>
+    <string name="info_quality">音質</string>
+    <string name="info_stream_url">ストリームURL</string>
+    <string name="info_no_notes">説明はありません。</string>
+
+    <!-- Status / Snackbar messages -->
+    <string name="msg_added_to_queue">キューに追加しました</string>
+    <string name="msg_playing_next">次に再生します</string>
+    <string name="msg_download_started">ダウンロードを開始しました</string>
+    <string name="msg_download_deleted">ダウンロードを削除しました</string>
+    <string name="msg_played_downloads_deleted">再生済みエピソードを%1$d件削除しました</string>
+    <string name="msg_no_played_downloads">再生済みのダウンロードはありません</string>
+    <string name="msg_all_downloads_cleared">%1$d件のダウンロードを削除しました</string>
+    <string name="msg_no_downloads_to_clear">削除するダウンロードがありません</string>
+    <string name="msg_subscription_added">登録を追加しました</string>
+    <string name="msg_already_subscribed">すでに登録済みです</string>
+    <string name="msg_rss_error">RSSフィードの追加に失敗しました</string>
+    <string name="msg_radio_added">ラジオ局を追加しました</string>
+    <string name="msg_radio_already_subscribed">この局はすでに登録済みです</string>
+    <string name="msg_radio_subscribed">登録リストに追加しました</string>
+    <string name="msg_radio_unsubscribed">登録リストから削除しました</string>
+    <string name="msg_feed_updated">フィードを更新しました</string>
+    <string name="msg_new_episodes_count">%1$d件の新着エピソード</string>
+    <string name="msg_feed_refresh_error">フィードの更新に失敗しました</string>
+    <string name="msg_opml_open_error">OPMLファイルを開けませんでした</string>
+    <string name="msg_opml_imported">%1$d件の登録をインポートしました</string>
+    <string name="msg_opml_saved">OPMLを %1$s に保存しました</string>
+    <string name="msg_opml_save_error">OPMLファイルを保存できませんでした</string>
+    <string name="msg_opml_exported">OPMLリストをエクスポートしました</string>
+    <string name="msg_alarm_exported">アラームに保存しました (%1$s)</string>
+    <string name="msg_alarm_export_error">アラームに保存できませんでした</string>
+    <string name="msg_playback_error">再生エラー (%1$s)</string>
+    <string name="msg_voice_no_match">「%1$s」に一致する番組やラジオが見つかりません</string>
+
+    <!-- MediaLibrary browser node titles -->
+    <string name="library_root_title">FreePodcast</string>
+    <string name="library_recent_title">新着エピソード</string>
+    <string name="library_podcasts_title">ポッドキャスト</string>
+    <string name="library_radios_title">ライブ配信</string>
+    <string name="library_queue_title">キュー</string>
+</resources>

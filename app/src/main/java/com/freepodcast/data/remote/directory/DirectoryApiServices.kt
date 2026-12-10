@@ -120,3 +120,25 @@ interface RadioBrowserApiService {
         @Query("hidebroken") hideBroken: Boolean = true,
     ): List<RadioBrowserStationDto>
 }
+
+// --- 5. SomaFM Open Radio Directory (Live Internet Radio, no auth) ---
+
+@Serializable
+data class SomaFmChannelsResponse(
+    val channels: List<SomaFmChannelDto> = emptyList(),
+)
+
+@Serializable
+data class SomaFmChannelDto(
+    val id: String = "",
+    val title: String = "",
+    val genre: String = "",
+    val description: String = "",
+    val image: String? = null,
+    val xlimage: String? = null,
+)
+
+interface SomaFmApiService {
+    @GET("channels.json")
+    suspend fun getChannels(): SomaFmChannelsResponse
+}

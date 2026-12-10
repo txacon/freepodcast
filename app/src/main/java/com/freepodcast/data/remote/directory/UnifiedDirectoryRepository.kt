@@ -29,7 +29,8 @@ data class UnifiedSearchResult(
 
 /**
  * Aggregates multiple open Podcast & Radio directories (declarative `assets/default_catalog.json`,
- * fyyd, iTunes, optional Podcast Index, and Radio-Browser) over one shared [OkHttpFactory] client.
+ * fyyd, iTunes, optional Podcast Index, Radio-Browser with multi-mirror failover, and SomaFM)
+ * over one shared [OkHttpFactory] client.
  */
 class UnifiedDirectoryRepository(
     context: Context,
@@ -40,6 +41,9 @@ class UnifiedDirectoryRepository(
     private val converterFactory: Converter.Factory =
         OkHttpFactory.json.asConverterFactory("application/json".toMediaType())
 
+    @Volatile
+    private var cachedSomaFm: List<RadioStationResult>? = null
+
     private val itunesApi: ItunesApiService by lazy {
         createService("https://itunes.apple.com/", ItunesApiService::class.java)
     }
@@ -49,13 +53,19 @@ class UnifiedDirectoryRepository(
     private val podcastIndexApi: PodcastIndexApiService by lazy {
         createService("https://api.podcastindex.org/", PodcastIndexApiService::class.java)
     }
-    private val radioBrowserApi: RadioBrowserApiService by lazy {
-        createService("https://de1.api.radio-browser.info/", RadioBrowserApiService::class.java)
+    private val radioBrowserApis: List<RadioBrowserApiService> by lazy {
+        RADIO_BROWSER_MIRRORS.map { baseUrl ->
+            createService(baseUrl, RadioBrowserApiService::class.java)
+        }
+    }
+    private val somaFmApi: SomaFmApiService by lazy {
+        createService("https://somafm.com/", SomaFmApiService::class.java)
     }
 
     /**
-     * Loads the default featured catalog from open directories (fyyd hot podcasts +
-     * Radio-Browser top-voted streams), always backed by `assets/default_catalog.json`.
+     * Loads the default featured catalog from open directories (fyyd hot podcasts with iTunes
+     * fallback + Radio-Browser top-voted streams + SomaFM channels), always backed by
+     * `assets/default_catalog.json`.
      */
     suspend fun loadDefaultCatalog(): UnifiedSearchResult = supervisorScope {
         val starter = withContext(Dispatchers.IO) { DefaultDirectoryCatalog.get(appContext) }
@@ -67,16 +77,25 @@ class UnifiedDirectoryRepository(
             }.orEmpty()
         }
         val topRadiosTask = async {
+            fetchRadioBrowserWithFailover { it.getTopStations(limit = 30) }
+        }
+        val somaFmTask = async {
+            getSomaFmStations()
+        }
+
+        val featuredPodcasts = hotPodcastsTask.await().ifEmpty {
             withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
                 runCatching {
-                    radioBrowserApi.getTopStations(limit = 30).mapNotNull(::mapRadioDto)
+                    itunesApi.searchPodcasts("technology", limit = 10)
+                        .results
+                        .mapNotNull(::mapItunesDto)
                 }.getOrDefault(emptyList())
             }.orEmpty()
         }
 
-        val podcasts = (starter.podcasts + hotPodcastsTask.await())
+        val podcasts = (starter.podcasts + featuredPodcasts)
             .distinctBy { normalizeFeedKey(it.feedUrl) }
-        val stations = (starter.stations + topRadiosTask.await())
+        val stations = (starter.stations + topRadiosTask.await() + somaFmTask.await())
             .distinctBy { normalizeFeedKey(it.streamUrl) }
 
         UnifiedSearchResult(podcasts = podcasts, stations = stations)
@@ -101,16 +120,7 @@ class UnifiedDirectoryRepository(
         val itunesTask = async {
             withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
                 runCatching {
-                    itunesApi.searchPodcasts(query).results.mapNotNull { dto ->
-                        val feed = dto.feedUrl?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                        PodcastSearchResult(
-                            provider = DirectoryProvider.ITUNES,
-                            title = dto.collectionName,
-                            subtitle = dto.artistName,
-                            artworkUrl = dto.artworkUrl600 ?: dto.artworkUrl100,
-                            feedUrl = feed,
-                        )
-                    }
+                    itunesApi.searchPodcasts(query).results.mapNotNull(::mapItunesDto)
                 }.getOrDefault(emptyList())
             }.orEmpty()
         }
@@ -157,19 +167,64 @@ class UnifiedDirectoryRepository(
         combined.distinctBy { normalizeFeedKey(it.feedUrl) }
     }
 
-    suspend fun searchRadioStations(query: String): List<RadioStationResult> {
-        val starter = withContext(Dispatchers.IO) { DefaultDirectoryCatalog.get(appContext) }
-        val localMatches = starter.stations.filter {
-            it.title.contains(query, ignoreCase = true) ||
-                it.subtitle.contains(query, ignoreCase = true)
+    suspend fun searchRadioStations(query: String): List<RadioStationResult> = supervisorScope {
+        val starterTask = async(Dispatchers.IO) { DefaultDirectoryCatalog.get(appContext) }
+        val remoteTask = async {
+            fetchRadioBrowserWithFailover { it.searchStations(query) }
         }
-        val remoteMatches = withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
+        val somaFmTask = async {
+            getSomaFmStations().filter { matchesStationQuery(it, query) }
+        }
+
+        val localMatches = starterTask.await().stations.filter { matchesStationQuery(it, query) }
+
+        (localMatches + remoteTask.await() + somaFmTask.await())
+            .distinctBy { normalizeFeedKey(it.streamUrl) }
+    }
+
+    private suspend fun fetchRadioBrowserWithFailover(
+        block: suspend (RadioBrowserApiService) -> List<RadioBrowserStationDto>,
+    ): List<RadioStationResult> {
+        for (api in radioBrowserApis) {
+            val stations = withTimeoutOrNull(RADIO_MIRROR_TIMEOUT_MS) {
+                runCatching {
+                    block(api).mapNotNull(::mapRadioDto)
+                }.getOrDefault(emptyList())
+            }.orEmpty()
+            if (stations.isNotEmpty()) {
+                return stations
+            }
+        }
+        return emptyList()
+    }
+
+    private suspend fun getSomaFmStations(): List<RadioStationResult> {
+        cachedSomaFm?.let { return it }
+        val stations = withTimeoutOrNull(PROVIDER_TIMEOUT_MS) {
             runCatching {
-                radioBrowserApi.searchStations(query).mapNotNull(::mapRadioDto)
+                somaFmApi.getChannels().channels.mapNotNull(::mapSomaFmDto)
             }.getOrDefault(emptyList())
         }.orEmpty()
+        if (stations.isNotEmpty()) {
+            cachedSomaFm = stations
+        }
+        return stations
+    }
 
-        return (localMatches + remoteMatches).distinctBy { normalizeFeedKey(it.streamUrl) }
+    private fun matchesStationQuery(station: RadioStationResult, query: String): Boolean {
+        return station.title.contains(query, ignoreCase = true) ||
+            station.subtitle.contains(query, ignoreCase = true)
+    }
+
+    private fun mapItunesDto(dto: ItunesPodcastDto): PodcastSearchResult? {
+        val feed = dto.feedUrl?.takeIf { it.isNotBlank() } ?: return null
+        return PodcastSearchResult(
+            provider = DirectoryProvider.ITUNES,
+            title = dto.collectionName,
+            subtitle = dto.artistName,
+            artworkUrl = dto.artworkUrl600 ?: dto.artworkUrl100,
+            feedUrl = feed,
+        )
     }
 
     private fun mapFyydDto(dto: FyydPodcastDto): PodcastSearchResult? {
@@ -203,6 +258,21 @@ class UnifiedDirectoryRepository(
         )
     }
 
+    private fun mapSomaFmDto(dto: SomaFmChannelDto): RadioStationResult? {
+        if (dto.id.isBlank() || dto.title.isBlank()) return null
+        return RadioStationResult(
+            provider = DirectoryProvider.SOMAFM,
+            title = "SomaFM: ${dto.title}",
+            subtitle = "AAC · 128kbps · ${dto.genre.replace('|', ' ')}",
+            artworkUrl = dto.xlimage?.ifBlank { null } ?: dto.image?.ifBlank { null },
+            streamUrl = "https://ice2.somafm.com/${dto.id}-128-aac",
+            codec = "AAC",
+            bitrateKbps = 128,
+            isHls = false,
+            countryCode = "US",
+        )
+    }
+
     private fun <T> createService(baseUrl: String, serviceClass: Class<T>): T {
         return Retrofit.Builder()
             .baseUrl(baseUrl)
@@ -227,5 +297,11 @@ class UnifiedDirectoryRepository(
 
     companion object {
         private const val PROVIDER_TIMEOUT_MS = 6_000L
+        private const val RADIO_MIRROR_TIMEOUT_MS = 4_500L
+        private val RADIO_BROWSER_MIRRORS = listOf(
+            "https://de1.api.radio-browser.info/",
+            "https://fi1.api.radio-browser.info/",
+            "https://at1.api.radio-browser.info/",
+        )
     }
 }

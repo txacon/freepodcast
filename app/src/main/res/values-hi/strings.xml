@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FreePodcast</string>
+
+    <!-- Navigation & tabs -->
+    <string name="nav_home">होम</string>
+    <string name="nav_explore">खोजें</string>
+    <string name="nav_player">प्लेयर</string>
+    <string name="tab_player">प्लेयर</string>
+    <string name="tab_queue">कतार (%1$d)</string>
+    <string name="tab_info">जानकारी</string>
+
+    <!-- Home header & filters -->
+    <string name="home_title">होम</string>
+    <string name="home_new_episodes">नए</string>
+    <string name="home_downloads_count">डाउनलोड (%1$d)</string>
+    <string name="filter_all">सभी</string>
+    <string name="filter_favorites">पसंदीदा</string>
+    <string name="filter_radios">रेडियो</string>
+    <string name="filter_podcasts">पॉडकास्ट</string>
+
+    <!-- Home empty states -->
+    <string name="empty_favorites">कोई पसंदीदा स्टेशन या पॉडकास्ट नहीं।\nखोजें या होम में स्टार पर टैप करें।</string>
+    <string name="empty_subscriptions">कोई सदस्यता नहीं।\nपॉडकास्ट या रेडियो खोजने के लिए खोजें का उपयोग करें।</string>
+    <string name="empty_recent_episodes">कोई नया एपिसोड नहीं।</string>
+    <string name="empty_downloads">कोई डाउनलोड किया गया एपिसोड नहीं।</string>
+    <string name="empty_search_results">कोई परिणाम नहीं मिला।</string>
+
+    <!-- Badges & labels -->
+    <string name="badge_live">लाइव</string>
+    <string name="label_podcast">पॉडकास्ट</string>
+    <string name="label_live_radio">लाइव रेडियो</string>
+    <string name="label_auto_cleanup">ऑटो-क्लीन</string>
+    <string name="label_load_more">और लोड करें</string>
+    <string name="label_retry">पुनः प्रयास</string>
+    <string name="label_cancel">रद्द करें</string>
+    <string name="label_close">बंद करें</string>
+    <string name="label_add">जोड़ें</string>
+    <string name="label_delete">हटाएं</string>
+    <string name="label_clear">साफ़ करें</string>
+    <string name="label_clean_played">सुने गए हटाएं</string>
+
+    <!-- Sort orders -->
+    <string name="sort_newest">नवीनतम</string>
+    <string name="sort_oldest">सबसे पुराने</string>
+    <string name="sort_shortest">सबसे छोटे</string>
+    <string name="sort_unplayed">अनसुने</string>
+
+    <!-- Tile & episode actions -->
+    <string name="action_favorite_add">पसंदीदा में जोड़ें</string>
+    <string name="action_favorite_remove">पसंदीदा से हटाएं</string>
+    <string name="action_unsubscribe">सदस्यता समाप्त करें</string>
+    <string name="action_play">चलाएं</string>
+    <string name="action_pause">रोकें</string>
+    <string name="action_play_next">अगला चलाएं</string>
+    <string name="action_add_to_queue">कतार में जोड़ें</string>
+    <string name="action_download">डाउनलोड करें</string>
+    <string name="action_delete_download">डाउनलोड हटाएं</string>
+    <string name="action_refresh_feed">फ़ीड रीफ़्रेश करें</string>
+    <string name="action_use_as_alarm">अलार्म के रूप में सेट करें</string>
+    <string name="action_more_options">अधिक विकल्प</string>
+    <string name="action_subscribe">सदस्यता लें</string>
+    <string name="action_subscribed">सदस्यता ली गई</string>
+    <string name="action_listen">सुनें</string>
+    <string name="action_search">खोजें</string>
+    <string name="action_clear_search">खोज साफ़ करें</string>
+    <string name="action_move_up">ऊपर ले जाएं</string>
+    <string name="action_move_down">नीचे ले जाएं</string>
+    <string name="action_remove_from_queue">कतार से हटाएं</string>
+    <string name="action_resume_queue">कतार फिर चलाएं</string>
+    <string name="action_resume_queue_count">कतार फिर चलाएं (%1$d)</string>
+
+    <!-- Episode metadata -->
+    <string name="meta_played">सुना गया</string>
+    <string name="meta_minutes">%1$d मि</string>
+    <string name="meta_minutes_left">%1$d मि शेष</string>
+    <string name="meta_downloads_summary">%1$d फ़ाइलें · %2$s</string>
+
+    <!-- Confirm dialogs -->
+    <string name="dialog_unsubscribe_title">सदस्यता समाप्त करें?</string>
+    <string name="dialog_unsubscribe_message">\"%1$s\" आपकी लाइब्रेरी से हटा दिया जाएगा।</string>
+    <string name="dialog_clear_downloads_title">सभी डाउनलोड हटाएं?</string>
+    <string name="dialog_clear_downloads_message">डाउनलोड की गई स्थानीय फ़ाइलें हटा दी जाएंगी।</string>
+
+    <!-- Explore screen & dialogs -->
+    <string name="search_placeholder">पॉडकास्ट या रेडियो खोजें…</string>
+    <string name="action_add_url">+ URL</string>
+    <string name="action_import">आयात</string>
+    <string name="action_export">निर्यात</string>
+    <string name="section_recommended_podcasts">सुझाए गए पॉडकास्ट</string>
+    <string name="section_podcasts">पॉडकास्ट</string>
+    <string name="section_popular_radios">लोकप्रिय रेडियो</string>
+    <string name="section_live_radio">लाइव रेडियो</string>
+    <string name="dialog_add_source_title">स्रोत जोड़ें</string>
+    <string name="source_type_podcast_rss">पॉडकास्ट (RSS)</string>
+    <string name="source_type_radio_stream">रेडियो (स्ट्रीम)</string>
+    <string name="hint_station_name_optional">नाम (वैकल्पिक)</string>
+    <string name="hint_rss_url">RSS URL (https://…)</string>
+    <string name="hint_stream_url">स्ट्रीम URL (https://…)</string>
+    <string name="error_invalid_http_url">URL http:// या https:// से शुरू होना चाहिए</string>
+    <string name="dialog_export_title">OPML निर्यात करें</string>
+    <string name="export_empty_message">निर्यात करने के लिए कोई पॉडकास्ट सदस्यता नहीं है।</string>
+    <string name="export_choose_method">सदस्यताएं निर्यात करने का तरीका चुनें:</string>
+    <string name="export_save_downloads">डाउनलोड में सहेजें</string>
+    <string name="export_share_file">OPML फ़ाइल साझा करें</string>
+    <string name="export_choose_folder">फ़ोल्डर चुनें</string>
+    <string name="chooser_share_opml">OPML साझा करें</string>
+
+    <!-- Player, Queue & Info tab -->
+    <string name="player_nothing_playing">कुछ नहीं चल रहा</string>
+    <string name="player_connecting">कनेक्ट हो रहा है…</string>
+    <string name="player_live_broadcast">लाइव प्रसारण</string>
+    <string name="player_seek_back">-15s</string>
+    <string name="player_seek_forward">+30s</string>
+    <string name="player_timer">टाइमर</string>
+    <string name="player_timer_minutes">%1$d मि</string>
+    <string name="player_timer_minutes_option">%1$d मिनट</string>
+    <string name="player_timer_end_of_episode">एपिसोड के अंत में</string>
+    <string name="player_timer_cancel">टाइमर रद्द करें</string>
+    <string name="queue_title">एपिसोड कतार</string>
+    <string name="queue_live_radio_banner">लाइव रेडियो चालू · कतार रुकी हुई है</string>
+    <string name="queue_empty">कतार खाली है।\nहोम से एपिसोड जोड़ें।</string>
+    <string name="info_empty">कुछ नहीं चल रहा।</string>
+    <string name="info_now_playing">अभी चल रहा है</string>
+    <string name="info_station_details">स्टेशन विवरण</string>
+    <string name="info_episode_details">एपिसोड विवरण</string>
+    <string name="info_show_notes">शो नोट्स</string>
+    <string name="info_source_local">डाउनलोड किया गया (स्थानीय)</string>
+    <string name="info_source_streaming">स्ट्रीमिंग</string>
+    <string name="info_genre">शैली</string>
+    <string name="info_quality">गुणवत्ता</string>
+    <string name="info_stream_url">स्ट्रीम URL</string>
+    <string name="info_no_notes">कोई विवरण उपलब्ध नहीं है।</string>
+
+    <!-- Status / Snackbar messages -->
+    <string name="msg_added_to_queue">कतार में जोड़ा गया</string>
+    <string name="msg_playing_next">अगला चलाया जाएगा</string>
+    <string name="msg_download_started">डाउनलोड शुरू हुआ</string>
+    <string name="msg_download_deleted">डाउनलोड हटाया गया</string>
+    <string name="msg_played_downloads_deleted">%1$d सुने गए एपिसोड हटाए गए</string>
+    <string name="msg_no_played_downloads">कोई सुना गया डाउनलोड नहीं</string>
+    <string name="msg_all_downloads_cleared">%1$d डाउनलोड साफ़ किए गए</string>
+    <string name="msg_no_downloads_to_clear">हटाने के लिए कोई डाउनलोड नहीं</string>
+    <string name="msg_subscription_added">सदस्यता जोड़ी गई</string>
+    <string name="msg_already_subscribed">पहले से सदस्यता ली हुई है</string>
+    <string name="msg_rss_error">RSS फ़ीड जोड़ने में त्रुटि</string>
+    <string name="msg_radio_added">स्टेशन जोड़ा गया</string>
+    <string name="msg_radio_already_subscribed">आप पहले से इस स्टेशन के सदस्य हैं</string>
+    <string name="msg_radio_subscribed">स्टेशन सदस्यता में जोड़ा गया</string>
+    <string name="msg_radio_unsubscribed">स्टेशन सदस्यता से हटाया गया</string>
+    <string name="msg_feed_updated">फ़ीड अपडेट किया गया</string>
+    <string name="msg_new_episodes_count">%1$d नए एपिसोड</string>
+    <string name="msg_feed_refresh_error">फ़ीड अपडेट करने में त्रुटि</string>
+    <string name="msg_opml_open_error">OPML फ़ाइल नहीं खुल सकी</string>
+    <string name="msg_opml_imported">%1$d सदस्यताएं आयात की गईं</string>
+    <string name="msg_opml_saved">OPML %1$s में सहेजा गया</string>
+    <string name="msg_opml_save_error">OPML फ़ाइल सहेजी नहीं जा सकी</string>
+    <string name="msg_opml_exported">OPML सूची निर्यात की गई</string>
+    <string name="msg_alarm_exported">अलार्म में सहेजा गया (%1$s)</string>
+    <string name="msg_alarm_export_error">अलार्म में सहेजा नहीं जा सका</string>
+    <string name="msg_playback_error">प्लेबैक त्रुटि (%1$s)</string>
+    <string name="msg_voice_no_match">\"%1$s\" के लिए कोई पॉडकास्ट या रेडियो नहीं मिला</string>
+
+    <!-- MediaLibrary browser node titles -->
+    <string name="library_root_title">FreePodcast</string>
+    <string name="library_recent_title">नए एपिसोड</string>
+    <string name="library_podcasts_title">पॉडकास्ट</string>
+    <string name="library_radios_title">लाइव रेडियो</string>
+    <string name="library_queue_title">कतार</string>
+</resources>

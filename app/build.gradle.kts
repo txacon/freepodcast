@@ -40,6 +40,11 @@ android {
         buildConfig = false
     }
 
+    androidResources {
+        generateLocaleConfig = true
+        localeFilters.addAll("en", "es", "pt", "fr", "de", "it", "pl", "tr", "id", "hi", "ja", "ar")
+    }
+
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"

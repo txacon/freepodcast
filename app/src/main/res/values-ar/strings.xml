@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FreePodcast</string>
+
+    <!-- Navigation & tabs -->
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_explore">استكشاف</string>
+    <string name="nav_player">المشغّل</string>
+    <string name="tab_player">المشغّل</string>
+    <string name="tab_queue">القائمة (%1$d)</string>
+    <string name="tab_info">معلومات</string>
+
+    <!-- Home header & filters -->
+    <string name="home_title">الرئيسية</string>
+    <string name="home_new_episodes">جديد</string>
+    <string name="home_downloads_count">التنزيلات (%1$d)</string>
+    <string name="filter_all">الكل</string>
+    <string name="filter_favorites">المفضلة</string>
+    <string name="filter_radios">راديو</string>
+    <string name="filter_podcasts">بودكاست</string>
+
+    <!-- Home empty states -->
+    <string name="empty_favorites">لا توجد محطات أو بودكاست مفضلة.\nاضغط على النجمة في استكشاف أو الرئيسية.</string>
+    <string name="empty_subscriptions">لا توجد اشتراكات بعد.\nاستخدم استكشاف للبحث عن بودكاست أو راديو.</string>
+    <string name="empty_recent_episodes">لا توجد حلقات غير مشغّلة.</string>
+    <string name="empty_downloads">لا توجد حلقات منزّلة.</string>
+    <string name="empty_search_results">لم يتم العثور على نتائج.</string>
+
+    <!-- Badges & labels -->
+    <string name="badge_live">مباشر</string>
+    <string name="label_podcast">بودكاست</string>
+    <string name="label_live_radio">راديو مباشر</string>
+    <string name="label_auto_cleanup">تنظيف تلقائي</string>
+    <string name="label_load_more">تحميل المزيد</string>
+    <string name="label_retry">إعادة المحاولة</string>
+    <string name="label_cancel">إلغاء</string>
+    <string name="label_close">إغلاق</string>
+    <string name="label_add">إضافة</string>
+    <string name="label_delete">حذف</string>
+    <string name="label_clear">مسح</string>
+    <string name="label_clean_played">حذف المسموعة</string>
+
+    <!-- Sort orders -->
+    <string name="sort_newest">الأحدث</string>
+    <string name="sort_oldest">الأقدم</string>
+    <string name="sort_shortest">الأقصر</string>
+    <string name="sort_unplayed">غير مسموعة</string>
+
+    <!-- Tile & episode actions -->
+    <string name="action_favorite_add">إضافة إلى المفضلة</string>
+    <string name="action_favorite_remove">إزالة من المفضلة</string>
+    <string name="action_unsubscribe">إلغاء الاشتراك</string>
+    <string name="action_play">تشغيل</string>
+    <string name="action_pause">إيقاف مؤقت</string>
+    <string name="action_play_next">تشغيل التالي</string>
+    <string name="action_add_to_queue">إضافة إلى القائمة</string>
+    <string name="action_download">تنزيل</string>
+    <string name="action_delete_download">حذف التنزيل</string>
+    <string name="action_refresh_feed">تحديث الخلاصة</string>
+    <string name="action_use_as_alarm">تعيين كمنبّه</string>
+    <string name="action_more_options">خيارات إضافية</string>
+    <string name="action_subscribe">اشتراك</string>
+    <string name="action_subscribed">مشترك</string>
+    <string name="action_listen">استماع</string>
+    <string name="action_search">بحث</string>
+    <string name="action_clear_search">مسح البحث</string>
+    <string name="action_move_up">نقل للأعلى</string>
+    <string name="action_move_down">نقل للأسفل</string>
+    <string name="action_remove_from_queue">إزالة من القائمة</string>
+    <string name="action_resume_queue">استئناف القائمة</string>
+    <string name="action_resume_queue_count">استئناف القائمة (%1$d)</string>
+
+    <!-- Episode metadata -->
+    <string name="meta_played">تم الاستماع</string>
+    <string name="meta_minutes">%1$d د</string>
+    <string name="meta_minutes_left">متبقي %1$d د</string>
+    <string name="meta_downloads_summary">%1$d ملفات · %2$s</string>
+
+    <!-- Confirm dialogs -->
+    <string name="dialog_unsubscribe_title">إلغاء الاشتراك؟</string>
+    <string name="dialog_unsubscribe_message">ستتم إزالة \"%1$s\" من مكتبتك.</string>
+    <string name="dialog_clear_downloads_title">مسح جميع التنزيلات؟</string>
+    <string name="dialog_clear_downloads_message">سيتم حذف الملفات المحلية المنزّلة.</string>
+
+    <!-- Explore screen & dialogs -->
+    <string name="search_placeholder">ابحث عن بودكاست أو راديو…</string>
+    <string name="action_add_url">+ URL</string>
+    <string name="action_import">استيراد</string>
+    <string name="action_export">تصدير</string>
+    <string name="section_recommended_podcasts">بودكاست مقترحة</string>
+    <string name="section_podcasts">بودكاست</string>
+    <string name="section_popular_radios">إذاعات شائعة</string>
+    <string name="section_live_radio">راديو مباشر</string>
+    <string name="dialog_add_source_title">إضافة مصدر</string>
+    <string name="source_type_podcast_rss">بودكاست (RSS)</string>
+    <string name="source_type_radio_stream">راديو (بث)</string>
+    <string name="hint_station_name_optional">الاسم (اختياري)</string>
+    <string name="hint_rss_url">رابط RSS (https://…)</string>
+    <string name="hint_stream_url">رابط البث (https://…)</string>
+    <string name="error_invalid_http_url">يجب أن يبدأ الرابط بـ http:// أو https://</string>
+    <string name="dialog_export_title">تصدير OPML</string>
+    <string name="export_empty_message">لا توجد اشتراكات بودكاست لتصديرها.</string>
+    <string name="export_choose_method">اختر طريقة تصدير اشتراكاتك:</string>
+    <string name="export_save_downloads">حفظ في التنزيلات</string>
+    <string name="export_share_file">مشاركة ملف OPML</string>
+    <string name="export_choose_folder">اختيار مجلد يدوياً</string>
+    <string name="chooser_share_opml">مشاركة OPML</string>
+
+    <!-- Player, Queue & Info tab -->
+    <string name="player_nothing_playing">لا يوجد تشغيل حالياً</string>
+    <string name="player_connecting">جارٍ الاتصال…</string>
+    <string name="player_live_broadcast">بث مباشر</string>
+    <string name="player_seek_back">-15s</string>
+    <string name="player_seek_forward">+30s</string>
+    <string name="player_timer">المؤقت</string>
+    <string name="player_timer_minutes">%1$d د</string>
+    <string name="player_timer_minutes_option">%1$d دقيقة</string>
+    <string name="player_timer_end_of_episode">نهاية الحلقة</string>
+    <string name="player_timer_cancel">إلغاء المؤقت</string>
+    <string name="queue_title">قائمة الحلقات</string>
+    <string name="queue_live_radio_banner">الراديو المباشر يعمل · القائمة متوقفة مؤقتاً</string>
+    <string name="queue_empty">القائمة فارغة.\nأضف حلقات من الرئيسية.</string>
+    <string name="info_empty">لا يوجد تشغيل حالياً.</string>
+    <string name="info_now_playing">قيد التشغيل الآن</string>
+    <string name="info_station_details">تفاصيل المحطة</string>
+    <string name="info_episode_details">تفاصيل الحلقة</string>
+    <string name="info_show_notes">ملاحظات الحلقة</string>
+    <string name="info_source_local">منزّل (محلي)</string>
+    <string name="info_source_streaming">بث مباشر</string>
+    <string name="info_genre">النوع</string>
+    <string name="info_quality">الجودة</string>
+    <string name="info_stream_url">رابط البث</string>
+    <string name="info_no_notes">لا يوجد وصف متاح.</string>
+
+    <!-- Status / Snackbar messages -->
+    <string name="msg_added_to_queue">تمت الإضافة إلى القائمة</string>
+    <string name="msg_playing_next">سيتم التشغيل تالياً</string>
+    <string name="msg_download_started">بدأ التنزيل</string>
+    <string name="msg_download_deleted">تم حذف التنزيل</string>
+    <string name="msg_played_downloads_deleted">تمت إزالة %1$d حلقات مسموعة</string>
+    <string name="msg_no_played_downloads">لا توجد تنزيلات مسموعة</string>
+    <string name="msg_all_downloads_cleared">تم مسح %1$d تنزيلات</string>
+    <string name="msg_no_downloads_to_clear">لا توجد تنزيلات لمسحها</string>
+    <string name="msg_subscription_added">تمت إضافة الاشتراك</string>
+    <string name="msg_already_subscribed">أنت مشترك بالفعل</string>
+    <string name="msg_rss_error">خطأ في إضافة خلاصة RSS</string>
+    <string name="msg_radio_added">تمت إضافة المحطة</string>
+    <string name="msg_radio_already_subscribed">أنت مشترك بالفعل في هذه المحطة</string>
+    <string name="msg_radio_subscribed">تمت إضافة المحطة إلى الاشتراكات</string>
+    <string name="msg_radio_unsubscribed">تمت إزالة المحطة من الاشتراكات</string>
+    <string name="msg_feed_updated">تم تحديث الخلاصة</string>
+    <string name="msg_new_episodes_count">%1$d حلقات جديدة</string>
+    <string name="msg_feed_refresh_error">خطأ في تحديث الخلاصة</string>
+    <string name="msg_opml_open_error">تعذّر فتح ملف OPML</string>
+    <string name="msg_opml_imported">تم استيراد %1$d اشتراك</string>
+    <string name="msg_opml_saved">تم حفظ OPML في %1$s</string>
+    <string name="msg_opml_save_error">تعذّر حفظ ملف OPML</string>
+    <string name="msg_opml_exported">تم تصدير قائمة OPML</string>
+    <string name="msg_alarm_exported">تم الحفظ في المنبّهات (%1$s)</string>
+    <string name="msg_alarm_export_error">تعذّر الحفظ في المنبّهات</string>
+    <string name="msg_playback_error">خطأ في التشغيل (%1$s)</string>
+    <string name="msg_voice_no_match">لم يتم العثور على بودكاست أو راديو لـ \"%1$s\"</string>
+
+    <!-- MediaLibrary browser node titles -->
+    <string name="library_root_title">FreePodcast</string>
+    <string name="library_recent_title">حلقات جديدة</string>
+    <string name="library_podcasts_title">بودكاست</string>
+    <string name="library_radios_title">راديو مباشر</string>
+    <string name="library_queue_title">القائمة</string>
+</resources>

@@ -6,6 +6,7 @@ enum class DirectoryProvider {
     FYYD,
     PODCAST_INDEX,
     RADIO_BROWSER,
+    SOMAFM,
 }
 
 sealed interface DirectoryItem {

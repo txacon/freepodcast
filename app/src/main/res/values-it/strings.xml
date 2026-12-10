@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FreePodcast</string>
+
+    <!-- Navigation & tabs -->
+    <string name="nav_home">Home</string>
+    <string name="nav_explore">Esplora</string>
+    <string name="nav_player">Player</string>
+    <string name="tab_player">Player</string>
+    <string name="tab_queue">Coda (%1$d)</string>
+    <string name="tab_info">Info</string>
+
+    <!-- Home header & filters -->
+    <string name="home_title">Home</string>
+    <string name="home_new_episodes">Nuovi</string>
+    <string name="home_downloads_count">Download (%1$d)</string>
+    <string name="filter_all">Tutto</string>
+    <string name="filter_favorites">Preferiti</string>
+    <string name="filter_radios">Radio</string>
+    <string name="filter_podcasts">Podcast</string>
+
+    <!-- Home empty states -->
+    <string name="empty_favorites">Nessuna radio o podcast preferito.\nTocca la stella in Esplora o Home.</string>
+    <string name="empty_subscriptions">Nessun abbonamento.\nUsa Esplora per cercare podcast o radio.</string>
+    <string name="empty_recent_episodes">Nessun episodio in sospeso.</string>
+    <string name="empty_downloads">Nessun episodio scaricato.</string>
+    <string name="empty_search_results">Nessun risultato trovato.</string>
+
+    <!-- Badges & labels -->
+    <string name="badge_live">LIVE</string>
+    <string name="label_podcast">Podcast</string>
+    <string name="label_live_radio">Radio in diretta</string>
+    <string name="label_auto_cleanup">Auto-pulizia</string>
+    <string name="label_load_more">Carica altri</string>
+    <string name="label_retry">Riprova</string>
+    <string name="label_cancel">Annulla</string>
+    <string name="label_close">Chiudi</string>
+    <string name="label_add">Aggiungi</string>
+    <string name="label_delete">Elimina</string>
+    <string name="label_clear">Svuota</string>
+    <string name="label_clean_played">Pulisci ascoltati</string>
+
+    <!-- Sort orders -->
+    <string name="sort_newest">Recenti</string>
+    <string name="sort_oldest">Meno recenti</string>
+    <string name="sort_shortest">Più brevi</string>
+    <string name="sort_unplayed">Non ascoltati</string>
+
+    <!-- Tile & episode actions -->
+    <string name="action_favorite_add">Aggiungi ai preferiti</string>
+    <string name="action_favorite_remove">Rimuovi dai preferiti</string>
+    <string name="action_unsubscribe">Annulla iscrizione</string>
+    <string name="action_play">Riproduci</string>
+    <string name="action_pause">Pausa</string>
+    <string name="action_play_next">Riproduci successivo</string>
+    <string name="action_add_to_queue">Aggiungi alla coda</string>
+    <string name="action_download">Scarica</string>
+    <string name="action_delete_download">Elimina download</string>
+    <string name="action_refresh_feed">Aggiorna feed</string>
+    <string name="action_use_as_alarm">Usa come sveglia</string>
+    <string name="action_more_options">Altre opzioni</string>
+    <string name="action_subscribe">Iscriviti</string>
+    <string name="action_subscribed">Iscritto</string>
+    <string name="action_listen">Ascolta</string>
+    <string name="action_search">Cerca</string>
+    <string name="action_clear_search">Cancella ricerca</string>
+    <string name="action_move_up">Sposta su</string>
+    <string name="action_move_down">Sposta giù</string>
+    <string name="action_remove_from_queue">Rimuovi dalla coda</string>
+    <string name="action_resume_queue">Riprendi coda</string>
+    <string name="action_resume_queue_count">Riprendi coda (%1$d)</string>
+
+    <!-- Episode metadata -->
+    <string name="meta_played">Ascoltato</string>
+    <string name="meta_minutes">%1$d min</string>
+    <string name="meta_minutes_left">%1$d min rimasti</string>
+    <string name="meta_downloads_summary">%1$d file · %2$s</string>
+
+    <!-- Confirm dialogs -->
+    <string name="dialog_unsubscribe_title">Annullare l\'iscrizione?</string>
+    <string name="dialog_unsubscribe_message">«%1$s» verrà rimosso dalla tua libreria.</string>
+    <string name="dialog_clear_downloads_title">Svuotare tutti i download?</string>
+    <string name="dialog_clear_downloads_message">I file locali scaricati verranno eliminati.</string>
+
+    <!-- Explore screen & dialogs -->
+    <string name="search_placeholder">Cerca podcast o radio…</string>
+    <string name="action_add_url">+ URL</string>
+    <string name="action_import">Importa</string>
+    <string name="action_export">Esporta</string>
+    <string name="section_recommended_podcasts">Podcast consigliati</string>
+    <string name="section_podcasts">Podcast</string>
+    <string name="section_popular_radios">Radio popolari</string>
+    <string name="section_live_radio">Radio in diretta</string>
+    <string name="dialog_add_source_title">Aggiungi sorgente</string>
+    <string name="source_type_podcast_rss">Podcast (RSS)</string>
+    <string name="source_type_radio_stream">Radio (Stream)</string>
+    <string name="hint_station_name_optional">Nome (opzionale)</string>
+    <string name="hint_rss_url">URL RSS (https://…)</string>
+    <string name="hint_stream_url">URL dello stream (https://…)</string>
+    <string name="error_invalid_http_url">L\'URL deve iniziare con http:// o https://</string>
+    <string name="dialog_export_title">Esporta OPML</string>
+    <string name="export_empty_message">Non hai podcast iscritti da esportare.</string>
+    <string name="export_choose_method">Scegli come esportare le iscrizioni:</string>
+    <string name="export_save_downloads">Salva in Download</string>
+    <string name="export_share_file">Condividi file OPML</string>
+    <string name="export_choose_folder">Scegli cartella</string>
+    <string name="chooser_share_opml">Condividi OPML</string>
+
+    <!-- Player, Queue & Info tab -->
+    <string name="player_nothing_playing">Nessuna riproduzione</string>
+    <string name="player_connecting">CONNESSIONE…</string>
+    <string name="player_live_broadcast">TRASMISSIONE IN DIRETTA</string>
+    <string name="player_seek_back">-15s</string>
+    <string name="player_seek_forward">+30s</string>
+    <string name="player_timer">Timer</string>
+    <string name="player_timer_minutes">%1$d min</string>
+    <string name="player_timer_minutes_option">%1$d minuti</string>
+    <string name="player_timer_end_of_episode">Fine dell\'episodio</string>
+    <string name="player_timer_cancel">Annulla timer</string>
+    <string name="queue_title">Coda episodi</string>
+    <string name="queue_live_radio_banner">Radio in diretta attiva · Coda in pausa</string>
+    <string name="queue_empty">La coda è vuota.\nAggiungi episodi dalla Home.</string>
+    <string name="info_empty">Nessuna riproduzione.</string>
+    <string name="info_now_playing">In riproduzione</string>
+    <string name="info_station_details">Dettagli stazione</string>
+    <string name="info_episode_details">Dettagli episodio</string>
+    <string name="info_show_notes">Note dell\'episodio</string>
+    <string name="info_source_local">Scaricato (locale)</string>
+    <string name="info_source_streaming">In streaming</string>
+    <string name="info_genre">Genere</string>
+    <string name="info_quality">Qualità</string>
+    <string name="info_stream_url">URL dello stream</string>
+    <string name="info_no_notes">Nessuna descrizione disponibile.</string>
+
+    <!-- Status / Snackbar messages -->
+    <string name="msg_added_to_queue">Aggiunto alla coda</string>
+    <string name="msg_playing_next">In riproduzione successiva</string>
+    <string name="msg_download_started">Download avviato</string>
+    <string name="msg_download_deleted">Download eliminato</string>
+    <string name="msg_played_downloads_deleted">%1$d episodi ascoltati rimossi</string>
+    <string name="msg_no_played_downloads">Nessun download ascoltato</string>
+    <string name="msg_all_downloads_cleared">%1$d download eliminati</string>
+    <string name="msg_no_downloads_to_clear">Nessun download da svuotare</string>
+    <string name="msg_subscription_added">Iscrizione aggiunta</string>
+    <string name="msg_already_subscribed">Già iscritto</string>
+    <string name="msg_rss_error">Errore nell\'aggiunta del feed RSS</string>
+    <string name="msg_radio_added">Stazione aggiunta</string>
+    <string name="msg_radio_already_subscribed">Sei già iscritto a questa stazione</string>
+    <string name="msg_radio_subscribed">Stazione aggiunta alle iscrizioni</string>
+    <string name="msg_radio_unsubscribed">Stazione rimossa dalle iscrizioni</string>
+    <string name="msg_feed_updated">Feed aggiornato</string>
+    <string name="msg_new_episodes_count">%1$d nuovi episodi</string>
+    <string name="msg_feed_refresh_error">Errore nell\'aggiornamento del feed</string>
+    <string name="msg_opml_open_error">Impossibile aprire il file OPML</string>
+    <string name="msg_opml_imported">%1$d iscrizioni importate</string>
+    <string name="msg_opml_saved">OPML salvato in %1$s</string>
+    <string name="msg_opml_save_error">Impossibile salvare il file OPML</string>
+    <string name="msg_opml_exported">Elenco OPML esportato</string>
+    <string name="msg_alarm_exported">Salvato in Sveglie (%1$s)</string>
+    <string name="msg_alarm_export_error">Impossibile salvare in Sveglie</string>
+    <string name="msg_playback_error">Errore di riproduzione (%1$s)</string>
+    <string name="msg_voice_no_match">Nessun podcast o radio trovato per «%1$s»</string>
+
+    <!-- MediaLibrary browser node titles -->
+    <string name="library_root_title">FreePodcast</string>
+    <string name="library_recent_title">Nuovi episodi</string>
+    <string name="library_podcasts_title">Podcast</string>
+    <string name="library_radios_title">Radio in diretta</string>
+    <string name="library_queue_title">Coda</string>
+</resources>
