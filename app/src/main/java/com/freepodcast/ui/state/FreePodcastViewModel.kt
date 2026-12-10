@@ -130,6 +130,8 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     ).apply { connect() }
 
     val playerState: StateFlow<PlayerUiState> = playerHolder.uiState
+    val playerPositionMs: StateFlow<Long> = playerHolder.positionMs
+    val playerTimerTick: StateFlow<Long> = playerHolder.timerTick
 
     val subscriptions: StateFlow<List<SubscriptionEntity>> = libraryRepo.observeSubscriptions()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -225,6 +227,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     private var podcastBrowseJob: Job? = null
     private var searchDirectoryJob: Job? = null
     private var lastSearchQuery: String = ""
+    private var hasLoadedInitialDirectory = false
 
     private val _searchResults = MutableStateFlow(UnifiedSearchResult(emptyList(), emptyList()))
     val searchResults: StateFlow<UnifiedSearchResult> = _searchResults.asStateFlow()
@@ -255,8 +258,13 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
                 _autoBackupStatus.value = backupManager.getAutoBackupStatus()
             }
         }
-        loadDefaultDirectory()
         loadRecentEpisodes(reset = true)
+    }
+
+    fun ensureDefaultDirectoryLoaded() {
+        if (hasLoadedInitialDirectory) return
+        hasLoadedInitialDirectory = true
+        loadDefaultDirectory()
     }
 
     fun setHomeFilter(filter: HomeFilter) {
@@ -738,6 +746,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun loadDefaultDirectory() {
+        hasLoadedInitialDirectory = true
         lastSearchQuery = ""
         _exploreQuery.value = ""
         _selectedPodcastFilter.value = PodcastQuickFilter.TOP
@@ -751,6 +760,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun searchDirectory(query: String) {
+        hasLoadedInitialDirectory = true
         val trimmed = query.trim()
         lastSearchQuery = trimmed
         _exploreQuery.value = query
@@ -787,6 +797,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun selectPodcastFilter(filter: PodcastQuickFilter) {
+        hasLoadedInitialDirectory = true
         _selectedPodcastFilter.value = filter
         podcastBrowseJob?.cancel()
         podcastBrowseJob = viewModelScope.launch {
@@ -814,6 +825,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun selectRadioFilter(filter: RadioQuickFilter) {
+        hasLoadedInitialDirectory = true
         _selectedRadioFilter.value = filter
         val (countryCode, tag) = when (filter) {
             RadioQuickFilter.TOP -> null to null

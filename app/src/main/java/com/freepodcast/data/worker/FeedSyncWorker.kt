@@ -138,6 +138,12 @@ class FeedSyncWorker(
 
         cleanupPlayedDownloads(db)
 
+        val episodeDao = db.episodeDao()
+        for (podcast in podcasts) {
+            episodeDao.pruneOldEpisodes(podcast.id, MAX_EPISODES_PER_PODCAST)
+        }
+        db.performMaintenance()
+
         if (anyTransientError) Result.retry() else Result.success()
     }
 
@@ -211,6 +217,7 @@ class FeedSyncWorker(
         private const val MAX_CONCURRENT_FEEDS = 4
         private const val FEED_CHUNK_SIZE = 8
         private const val EPISODE_INSERT_BATCH_SIZE = 250
+        private const val MAX_EPISODES_PER_PODCAST = 250
         private const val SQL_BATCH_LIMIT = 500
 
         fun schedulePeriodicSync(context: Context) {

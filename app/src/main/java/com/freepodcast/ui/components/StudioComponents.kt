@@ -17,20 +17,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -40,6 +40,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.size.Precision
 import com.freepodcast.R
 
 /**
@@ -270,9 +273,19 @@ fun StudioArtworkBox(
     contentDescription: String,
     cornerRadius: Dp = 12.dp,
     fallbackIconSize: Dp = 24.dp,
+    decodeSizePx: Int = 320,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(cornerRadius)
+    val context = LocalContext.current
+    val imageRequest = remember(artworkUrl, decodeSizePx, context) {
+        ImageRequest.Builder(context)
+            .data(artworkUrl)
+            .size(decodeSizePx, decodeSizePx)
+            .precision(Precision.INEXACT)
+            .crossfade(false)
+            .build()
+    }
     Box(
         modifier = modifier
             .clip(shape)
@@ -282,14 +295,14 @@ fun StudioArtworkBox(
     ) {
         if (!artworkUrl.isNullOrBlank()) {
             AsyncImage(
-                model = artworkUrl,
+                model = imageRequest,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
             Icon(
-                imageVector = Icons.Outlined.Radio,
+                imageVector = StudioIcons.Radio,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(fallbackIconSize),

@@ -42,6 +42,13 @@ abstract class FreePodcastDatabase : RoomDatabase() {
     abstract fun listeningHistoryDao(): ListeningHistoryDao
     abstract fun bookmarkDao(): BookmarkDao
 
+    fun performMaintenance() {
+        runCatching {
+            openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").close()
+            openHelper.writableDatabase.execSQL("PRAGMA optimize")
+        }
+    }
+
     companion object {
         private const val DB_NAME = "freepodcast.db"
 
@@ -129,6 +136,17 @@ abstract class FreePodcastDatabase : RoomDatabase() {
                 )
                     .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
+                    .addCallback(
+                        object : Callback() {
+                            override fun onOpen(db: SupportSQLiteDatabase) {
+                                super.onOpen(db)
+                                runCatching {
+                                    db.execSQL("PRAGMA temp_store = MEMORY")
+                                    db.execSQL("PRAGMA cache_size = -2000")
+                                }
+                            }
+                        },
+                    )
                     .build()
                     .also { instance = it }
             }

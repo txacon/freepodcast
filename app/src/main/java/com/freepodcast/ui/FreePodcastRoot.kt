@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
@@ -59,6 +58,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.freepodcast.R
 import com.freepodcast.ui.components.StudioHairlineDivider
+import com.freepodcast.ui.components.StudioIcons
 import com.freepodcast.ui.screens.ExploreScreen
 import com.freepodcast.ui.screens.FullPlayerScreen
 import com.freepodcast.ui.screens.HomeScreen
@@ -129,6 +129,12 @@ fun FreePodcastRoot(
     val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
     val shortcutNavigation by viewModel.shortcutNavigation.collectAsStateWithLifecycle()
 
+    LaunchedEffect(activeTab) {
+        if (activeTab == RootTab.EXPLORE) {
+            viewModel.ensureDefaultDirectoryLoaded()
+        }
+    }
+
     LaunchedEffect(shortcutNavigation) {
         when (shortcutNavigation) {
             ShortcutNavigationAction.RESUME -> activeTab = RootTab.PLAYER
@@ -177,6 +183,7 @@ fun FreePodcastRoot(
                 if (activeTab != RootTab.PLAYER) {
                     MiniPlayerBar(
                         state = playerState,
+                        positionMsFlow = viewModel.playerPositionMs,
                         onExpand = { activeTab = RootTab.PLAYER },
                         onTogglePlayPause = viewModel.playerHolder::togglePlayPause,
                     )
@@ -213,7 +220,7 @@ fun FreePodcastRoot(
                             )
                             StudioBottomNavItem(
                                 label = stringResource(R.string.nav_player),
-                                icon = Icons.Outlined.GraphicEq,
+                                icon = StudioIcons.GraphicEq,
                                 selected = activeTab == RootTab.PLAYER,
                                 isLandscape = isLandscape,
                                 onClick = { activeTab = RootTab.PLAYER },
@@ -320,6 +327,8 @@ fun FreePodcastRoot(
                 )
                 RootTab.PLAYER -> FullPlayerScreen(
                     state = playerState,
+                    positionMsFlow = viewModel.playerPositionMs,
+                    timerTickFlow = viewModel.playerTimerTick,
                     activeTab = playerSubTab,
                     onActiveTabChange = viewModel::setPlayerSubTab,
                     queueItems = queueItems,

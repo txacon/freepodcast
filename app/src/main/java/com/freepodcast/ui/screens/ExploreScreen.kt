@@ -38,12 +38,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.RssFeed
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -83,6 +80,7 @@ import com.freepodcast.domain.model.RadioStationResult
 import com.freepodcast.ui.components.StudioArtworkBox
 import com.freepodcast.ui.components.StudioCircularIconButton
 import com.freepodcast.ui.components.StudioHairlineDivider
+import com.freepodcast.ui.components.StudioIcons
 import com.freepodcast.ui.components.StudioPillChip
 import com.freepodcast.ui.components.StudioSectionLabel
 import com.freepodcast.ui.components.StudioUtilityPill
@@ -578,6 +576,7 @@ private fun PodcastPreviewSheet(
                         artworkUrl = feed?.artworkUrl ?: podcast.artworkUrl,
                         contentDescription = podcast.title,
                         cornerRadius = 12.dp,
+                        decodeSizePx = 220,
                         modifier = Modifier.size(60.dp),
                     )
                     Spacer(modifier = Modifier.width(12.dp))
@@ -930,17 +929,17 @@ private fun ExploreUtilityPillsRow(
     ) {
         StudioUtilityPill(
             label = stringResource(R.string.action_add_url),
-            leadingIcon = Icons.Outlined.RssFeed,
+            leadingIcon = StudioIcons.RssFeed,
             onClick = onAddUrl,
         )
         StudioUtilityPill(
             label = stringResource(R.string.action_import),
-            leadingIcon = Icons.Outlined.Download,
+            leadingIcon = StudioIcons.Download,
             onClick = onImport,
         )
         StudioUtilityPill(
             label = stringResource(R.string.action_export),
-            leadingIcon = Icons.Outlined.Upload,
+            leadingIcon = StudioIcons.Upload,
             onClick = onExport,
         )
     }
@@ -1197,6 +1196,7 @@ private fun PodcastDirectoryRow(
             artworkUrl = podcast.artworkUrl,
             contentDescription = podcast.title,
             cornerRadius = 10.dp,
+            decodeSizePx = 160,
             modifier = Modifier.size(48.dp),
         )
         Spacer(modifier = Modifier.width(12.dp))
@@ -1246,6 +1246,7 @@ private fun RadioDirectoryRow(
             artworkUrl = station.artworkUrl,
             contentDescription = station.title,
             cornerRadius = 10.dp,
+            decodeSizePx = 160,
             modifier = Modifier.size(48.dp),
         )
         Spacer(modifier = Modifier.width(12.dp))

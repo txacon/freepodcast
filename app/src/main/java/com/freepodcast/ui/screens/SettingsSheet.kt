@@ -20,12 +20,8 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.CloudUpload
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -56,6 +52,7 @@ import com.freepodcast.core.stats.ListeningStats
 import com.freepodcast.ui.components.StudioBrandWordmark
 import com.freepodcast.ui.components.StudioCircularIconButton
 import com.freepodcast.ui.components.StudioHairlineDivider
+import com.freepodcast.ui.components.StudioIcons
 import com.freepodcast.ui.components.StudioPillChip
 import com.freepodcast.ui.components.StudioSectionLabel
 import com.freepodcast.ui.components.StudioUtilityPill
@@ -284,7 +281,7 @@ private fun SettingsHeroCalloutCard() {
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.Outlined.BatterySaver,
+                            imageVector = StudioIcons.BatterySaver,
                             contentDescription = null,
                             tint = StudioColors.Amber,
                             modifier = Modifier.size(17.dp),
@@ -633,7 +630,7 @@ private fun BackupSectionCard(
                     if (!isBackupBusy) {
                         StudioUtilityPill(
                             label = stringResource(R.string.settings_auto_backup_now),
-                            leadingIcon = Icons.Outlined.CloudUpload,
+                            leadingIcon = StudioIcons.CloudUpload,
                             highlighted = !autoBackupStatus.exists,
                             onClick = onUpdateCloudBackupNow,
                         )
@@ -659,13 +656,13 @@ private fun BackupSectionCard(
             SettingsChipWrapRow {
                 StudioUtilityPill(
                     label = stringResource(R.string.settings_backup_export),
-                    leadingIcon = Icons.Outlined.Upload,
+                    leadingIcon = StudioIcons.Upload,
                     highlighted = true,
                     onClick = onExportBackup,
                 )
                 StudioUtilityPill(
                     label = stringResource(R.string.settings_backup_import),
-                    leadingIcon = Icons.Outlined.Download,
+                    leadingIcon = StudioIcons.Download,
                     onClick = onRestoreBackup,
                 )
             }

@@ -58,7 +58,6 @@ data class PlayerUiState(
     val durationMs: Long = 0L,
     val playbackSpeed: Float = 1.0f,
     val sleepTimerMode: SleepTimerMode = SleepTimerMode.Off,
-    val timerTick: Long = 0L,
     val liveMetadata: LiveStreamMetadata = LiveStreamMetadata(),
     val errorMessage: String? = null,
 )
@@ -82,6 +81,12 @@ class PlayerControllerHolder(
 
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
+
+    private val _positionMs = MutableStateFlow(0L)
+    val positionMs: StateFlow<Long> = _positionMs.asStateFlow()
+
+    private val _timerTick = MutableStateFlow(0L)
+    val timerTick: StateFlow<Long> = _timerTick.asStateFlow()
 
     private val controllerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = syncFromPlayer()
@@ -477,7 +482,7 @@ class PlayerControllerHolder(
         }
     }
 
-    private fun syncFromPlayer(incrementTimerTick: Boolean = false) {
+    private fun syncFromPlayer() {
         val mc = controller ?: return
         val item = mc.currentMediaItem
         val meta = item?.mediaMetadata
@@ -495,6 +500,8 @@ class PlayerControllerHolder(
             )
         val streamUrl = extras?.getString(FreePodcastMediaService.EXTRA_STREAM_URL).orEmpty()
             .ifBlank { itemUri?.toString().orEmpty() }
+        val posMs = if (isLive) 0L else mc.currentPosition.coerceAtLeast(0L)
+        _positionMs.value = posMs
 
         _uiState.update { current ->
             val updatedLiveMetadata = when {
@@ -517,10 +524,9 @@ class PlayerControllerHolder(
                 isLocalFile = isLocal,
                 isPlaying = mc.isPlaying,
                 isBuffering = mc.playbackState == Player.STATE_BUFFERING,
-                positionMs = if (isLive) 0L else mc.currentPosition.coerceAtLeast(0L),
+                positionMs = posMs,
                 durationMs = if (isLive) 0L else mc.duration.coerceAtLeast(0L),
                 playbackSpeed = mc.playbackParameters.speed,
-                timerTick = if (incrementTimerTick) current.timerTick + 1L else current.timerTick,
                 liveMetadata = updatedLiveMetadata,
             )
         }
@@ -535,9 +541,13 @@ class PlayerControllerHolder(
             progressJob = scope.launch {
                 var ticks = 0
                 while (true) {
-                    syncFromPlayer(incrementTimerTick = true)
-                    if (++ticks % 10 == 0) persistCurrentPosition()
                     delay(1_000L)
+                    _positionMs.value = mc.currentPosition.coerceAtLeast(0L)
+                    ticks++
+                    if (ticks % 10 == 0) persistCurrentPosition()
+                    if (ticks % 15 == 0 && _uiState.value.sleepTimerMode is SleepTimerMode.Countdown) {
+                        _timerTick.value = _timerTick.value + 1L
+                    }
                 }
             }
         } else if (_uiState.value.sleepTimerMode is SleepTimerMode.Countdown) {
@@ -545,7 +555,7 @@ class PlayerControllerHolder(
                 while (_uiState.value.sleepTimerMode is SleepTimerMode.Countdown) {
                     delay(15_000L)
                     if (_uiState.value.sleepTimerMode is SleepTimerMode.Countdown) {
-                        _uiState.update { it.copy(timerTick = it.timerTick + 1L) }
+                        _timerTick.value = _timerTick.value + 1L
                     }
                 }
             }
@@ -556,7 +566,7 @@ class PlayerControllerHolder(
         val state = _uiState.value
         val epId = state.episodeId ?: return
         if (!state.isLiveRadio && state.durationMs > 0L) {
-            onPersistProgress(epId, state.positionMs, state.durationMs)
+            onPersistProgress(epId, _positionMs.value, state.durationMs)
         }
     }
 }

@@ -32,16 +32,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AlarmAdd
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -77,6 +72,7 @@ import com.freepodcast.data.local.db.entity.SubscriptionEntity
 import com.freepodcast.ui.components.StudioArtworkBox
 import com.freepodcast.ui.components.StudioCircularIconButton
 import com.freepodcast.ui.components.StudioHairlineDivider
+import com.freepodcast.ui.components.StudioIcons
 import com.freepodcast.ui.components.StudioLiveBadge
 import com.freepodcast.ui.components.StudioPillChip
 import com.freepodcast.ui.components.StudioUtilityPill
@@ -313,7 +309,7 @@ fun HomeScreen(
                         onClick = onRefreshSelectedFeed,
                     )
                     StudioCircularIconButton(
-                        icon = Icons.Outlined.DeleteOutline,
+                        icon = StudioIcons.DeleteOutline,
                         contentDescription = stringResource(R.string.action_unsubscribe),
                         onClick = { pendingUnsubscribe = selectedSubscription },
                     )
@@ -704,6 +700,7 @@ private fun HistoryItemRow(
             contentDescription = item.title,
             cornerRadius = 10.dp,
             fallbackIconSize = 20.dp,
+            decodeSizePx = 160,
             modifier = Modifier.size(44.dp),
         )
         Spacer(modifier = Modifier.width(12.dp))
@@ -824,6 +821,7 @@ private fun SubscriptionTile(
                 contentDescription = subscription.title,
                 cornerRadius = corner,
                 fallbackIconSize = if (isLandscape) 28.dp else 36.dp,
+                decodeSizePx = 420,
                 modifier = Modifier.fillMaxSize(),
             )
             Box(
@@ -837,7 +835,7 @@ private fun SubscriptionTile(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = if (subscription.isFavorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                    imageVector = if (subscription.isFavorite) Icons.Outlined.Star else StudioIcons.StarBorder,
                     contentDescription = stringResource(
                         if (subscription.isFavorite) R.string.action_favorite_remove else R.string.action_favorite_add,
                     ),
@@ -1020,7 +1018,7 @@ private fun EpisodeRow(
                 }
                 isDownloaded -> {
                     StudioCircularIconButton(
-                        icon = Icons.Outlined.DownloadDone,
+                        icon = StudioIcons.DownloadDone,
                         contentDescription = stringResource(R.string.action_delete_download),
                         onClick = onDeleteDownload,
                         active = true,
@@ -1028,7 +1026,7 @@ private fun EpisodeRow(
                 }
                 else -> {
                     StudioCircularIconButton(
-                        icon = Icons.Outlined.Download,
+                        icon = StudioIcons.Download,
                         contentDescription = stringResource(R.string.action_download),
                         onClick = onDownload,
                     )
@@ -1113,14 +1111,14 @@ private fun DownloadedEpisodeRow(
                 onClick = onPlay,
             )
             StudioCircularIconButton(
-                icon = Icons.Outlined.AlarmAdd,
+                icon = StudioIcons.AlarmAdd,
                 contentDescription = stringResource(R.string.action_use_as_alarm),
                 onClick = onExportAsAlarm,
                 size = 34.dp,
                 iconSize = 16.dp,
             )
             StudioCircularIconButton(
-                icon = Icons.Outlined.DeleteOutline,
+                icon = StudioIcons.DeleteOutline,
                 contentDescription = stringResource(R.string.action_delete_download),
                 onClick = onDelete,
             )
