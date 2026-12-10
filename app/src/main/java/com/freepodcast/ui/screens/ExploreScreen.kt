@@ -2,6 +2,7 @@ package com.freepodcast.ui.screens
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -17,8 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,20 +28,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Radio
-import androidx.compose.material.icons.outlined.RssFeed
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,15 +52,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.freepodcast.data.remote.directory.UnifiedSearchResult
 import com.freepodcast.domain.model.PodcastSearchResult
 import com.freepodcast.domain.model.RadioStationResult
+import com.freepodcast.ui.components.StudioArtworkBox
+import com.freepodcast.ui.components.StudioCircularIconButton
+import com.freepodcast.ui.components.StudioHairlineDivider
+import com.freepodcast.ui.components.StudioPillChip
+import com.freepodcast.ui.components.StudioSectionLabel
+import com.freepodcast.ui.components.StudioUtilityPill
+import com.freepodcast.ui.theme.StudioColors
 
 private enum class ExploreFilter {
     ALL,
@@ -114,29 +121,50 @@ fun ExploreScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 16.dp),
     ) {
         Spacer(modifier = Modifier.height(12.dp))
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("Buscar podcasts o radios...") },
+            placeholder = {
+                Text(
+                    text = "Buscar podcasts o radios...",
+                    color = StudioColors.TextSecondary,
+                )
+            },
             singleLine = true,
-            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            shape = RoundedCornerShape(50),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = StudioColors.Surface,
+                unfocusedContainerColor = StudioColors.Surface,
+                focusedBorderColor = StudioColors.Amber,
+                unfocusedBorderColor = StudioColors.Border,
+                cursorColor = StudioColors.Amber,
+                focusedTextColor = StudioColors.TextPrimary,
+                unfocusedTextColor = StudioColors.TextPrimary,
+            ),
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Outlined.Search,
+                    contentDescription = null,
+                    tint = StudioColors.TextSecondary,
+                )
+            },
             trailingIcon = if (query.isNotEmpty()) {
                 {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = {
-                                query = ""
-                                onClearSearch()
-                            },
-                        ) {
-                            Icon(Icons.Outlined.Close, contentDescription = "Limpiar búsqueda")
-                        }
-                        IconButton(onClick = { onSearch(query) }) {
-                            Icon(Icons.Outlined.PlayArrow, contentDescription = "Buscar")
-                        }
+                    IconButton(
+                        onClick = {
+                            query = ""
+                            onClearSearch()
+                        },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = "Limpiar búsqueda",
+                            tint = StudioColors.TextSecondary,
+                        )
                     }
                 }
             } else {
@@ -147,6 +175,31 @@ fun ExploreScreen(
             modifier = Modifier.fillMaxWidth(),
         )
 
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StudioPillChip(
+                label = "Todo",
+                selected = filter == ExploreFilter.ALL,
+                onClick = { filter = ExploreFilter.ALL },
+            )
+            StudioPillChip(
+                label = "Podcasts",
+                selected = filter == ExploreFilter.PODCASTS,
+                onClick = { filter = ExploreFilter.PODCASTS },
+            )
+            StudioPillChip(
+                label = "Radios",
+                selected = filter == ExploreFilter.RADIO,
+                onClick = { filter = ExploreFilter.RADIO },
+            )
+        }
+
         Spacer(modifier = Modifier.height(8.dp))
         Row(
             modifier = Modifier
@@ -155,57 +208,35 @@ fun ExploreScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilterChip(
-                selected = filter == ExploreFilter.ALL,
-                onClick = { filter = ExploreFilter.ALL },
-                label = { Text("Todo") },
+            StudioUtilityPill(
+                label = "+ URL",
+                leadingIcon = Icons.Outlined.Add,
+                onClick = { showAddSourceDialog = true },
             )
-            FilterChip(
-                selected = filter == ExploreFilter.PODCASTS,
-                onClick = { filter = ExploreFilter.PODCASTS },
-                label = { Text("Podcasts") },
+            StudioUtilityPill(
+                label = "Importar",
+                leadingIcon = Icons.Outlined.Download,
+                onClick = { importOpmlLauncher.launch(arrayOf("*/*")) },
             )
-            FilterChip(
-                selected = filter == ExploreFilter.RADIO,
-                onClick = { filter = ExploreFilter.RADIO },
-                label = { Text("Radios") },
+            StudioUtilityPill(
+                label = "Exportar",
+                leadingIcon = Icons.Outlined.Upload,
+                onClick = { showExportDialog = true },
             )
         }
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedButton(
-                onClick = { showAddSourceDialog = true },
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-            ) {
-                Icon(Icons.Outlined.RssFeed, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Añadir URL", style = MaterialTheme.typography.labelMedium)
-            }
-            OutlinedButton(
-                onClick = { importOpmlLauncher.launch(arrayOf("*/*")) },
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-            ) {
-                Text("Importar OPML", style = MaterialTheme.typography.labelMedium)
-            }
-            OutlinedButton(
-                onClick = { showExportDialog = true },
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-            ) {
-                Text("Exportar", style = MaterialTheme.typography.labelMedium)
-            }
-        }
+        Spacer(modifier = Modifier.height(12.dp))
+        StudioHairlineDivider()
 
         if (isSearching || isSubscribing) {
-            Spacer(modifier = Modifier.height(6.dp))
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(
+                color = StudioColors.Amber,
+                trackColor = StudioColors.Divider,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp),
+            )
         }
-
-        Spacer(modifier = Modifier.height(8.dp))
 
         if (!isSearching && visiblePodcasts.isEmpty() && visibleStations.isEmpty()) {
             Box(
@@ -219,52 +250,59 @@ fun ExploreScreen(
                     Text(
                         text = "No se encontraron resultados.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = StudioColors.TextSecondary,
                     )
-                    OutlinedButton(onClick = onRetry) {
-                        Text("Reintentar")
-                    }
+                    StudioUtilityPill(
+                        label = "Reintentar",
+                        leadingIcon = Icons.Outlined.Refresh,
+                        onClick = onRetry,
+                    )
                 }
             }
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 20.dp),
             ) {
                 if (visiblePodcasts.isNotEmpty()) {
                     item(key = "hdr_podcasts") {
-                        Text(
+                        StudioSectionLabel(
                             text = if (query.isBlank()) "Podcasts recomendados" else "Podcasts",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
                         )
                     }
-                    items(visiblePodcasts, key = { "pod_${it.feedUrl}" }) { podcast ->
+                    itemsIndexed(visiblePodcasts, key = { _, it -> "pod_${it.feedUrl}" }) { index, podcast ->
                         PodcastDirectoryRow(
                             podcast = podcast,
                             isSubscribed = podcast.feedUrl in subscribedUrls,
                             onSubscribe = { onSubscribePodcast(podcast) },
                         )
+                        if (index < visiblePodcasts.lastIndex) {
+                            StudioHairlineDivider()
+                        }
                     }
                 }
 
                 if (visibleStations.isNotEmpty()) {
                     item(key = "hdr_radios") {
-                        Text(
+                        StudioSectionLabel(
                             text = if (query.isBlank()) "Radios populares" else "Radio en vivo",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 6.dp),
+                            modifier = Modifier.padding(
+                                top = if (visiblePodcasts.isNotEmpty()) 14.dp else 4.dp,
+                                bottom = 4.dp,
+                            ),
                         )
                     }
-                    items(visibleStations, key = { "rad_${it.streamUrl}" }) { station ->
+                    itemsIndexed(visibleStations, key = { _, it -> "rad_${it.streamUrl}" }) { index, station ->
                         RadioDirectoryRow(
                             station = station,
                             isSubscribed = station.streamUrl in subscribedUrls,
                             onPlay = { onPlayRadio(station) },
                             onToggleSubscription = { onToggleRadioSubscription(station) },
                         )
+                        if (index < visibleStations.lastIndex) {
+                            StudioHairlineDivider()
+                        }
                     }
                 }
             }
@@ -316,27 +354,52 @@ private fun AddSourceDialog(
     var nameInput by remember { mutableStateOf("") }
     var urlError by remember { mutableStateOf<String?>(null) }
 
+    val dialogFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = StudioColors.SurfaceElevated,
+        unfocusedContainerColor = StudioColors.OledBlack,
+        focusedBorderColor = StudioColors.Amber,
+        unfocusedBorderColor = StudioColors.Border,
+        cursorColor = StudioColors.Amber,
+        focusedTextColor = StudioColors.TextPrimary,
+        unfocusedTextColor = StudioColors.TextPrimary,
+        focusedLabelColor = StudioColors.Amber,
+        unfocusedLabelColor = StudioColors.TextSecondary,
+        errorBorderColor = StudioColors.ErrorText,
+        errorSupportingTextColor = StudioColors.ErrorText,
+    )
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Añadir fuente") },
+        containerColor = StudioColors.Surface,
+        titleContentColor = StudioColors.TextPrimary,
+        textContentColor = StudioColors.TextPrimary,
+        title = {
+            Text(
+                text = "Añadir fuente",
+                style = MaterialTheme.typography.titleMedium,
+            )
+        },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    StudioPillChip(
+                        label = "Podcast (RSS)",
                         selected = sourceType == AddSourceType.PODCAST,
                         onClick = {
                             sourceType = AddSourceType.PODCAST
                             urlError = null
                         },
-                        label = { Text("Podcast (RSS)") },
                     )
-                    FilterChip(
+                    StudioPillChip(
+                        label = "Radio (Stream)",
                         selected = sourceType == AddSourceType.RADIO,
                         onClick = {
                             sourceType = AddSourceType.RADIO
                             urlError = null
                         },
-                        label = { Text("Radio (Stream)") },
                     )
                 }
 
@@ -346,8 +409,15 @@ private fun AddSourceDialog(
                         urlInput = it
                         if (urlError != null) urlError = null
                     },
-                    placeholder = { Text("https://...") },
+                    placeholder = {
+                        Text(
+                            text = "https://...",
+                            color = StudioColors.TextSecondary,
+                        )
+                    },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = dialogFieldColors,
                     isError = urlError != null,
                     supportingText = urlError?.let { error -> { Text(error) } },
                     modifier = Modifier.fillMaxWidth(),
@@ -359,6 +429,8 @@ private fun AddSourceDialog(
                         onValueChange = { nameInput = it },
                         label = { Text("Nombre (opcional)") },
                         singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = dialogFieldColors,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -379,12 +451,16 @@ private fun AddSourceDialog(
                         AddSourceType.RADIO -> onAddRadio(nameInput.trim(), trimmedUrl)
                     }
                 },
+                colors = ButtonDefaults.textButtonColors(contentColor = StudioColors.Amber),
             ) {
                 Text("Añadir")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = onDismiss,
+                colors = ButtonDefaults.textButtonColors(contentColor = StudioColors.TextSecondary),
+            ) {
                 Text("Cancelar")
             }
         },
@@ -401,46 +477,90 @@ private fun ExportOpmlDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Exportar OPML") },
+        containerColor = StudioColors.Surface,
+        titleContentColor = StudioColors.TextPrimary,
+        textContentColor = StudioColors.TextPrimary,
+        title = {
+            Text(
+                text = "Exportar OPML",
+                style = MaterialTheme.typography.titleMedium,
+            )
+        },
         text = {
             if (!hasSubscriptionsToExport) {
-                Text("No tienes podcasts suscritos para exportar.")
+                Text(
+                    text = "No tienes podcasts suscritos para exportar.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = StudioColors.TextSecondary,
+                )
             } else {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    FilledTonalButton(
+                    Button(
                         onClick = onExportToDownloads,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = StudioColors.Amber,
+                            contentColor = StudioColors.OnAmber,
+                        ),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Guardar en Descargas")
+                        Text(
+                            text = "Guardar en Descargas",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
                     }
                     OutlinedButton(
                         onClick = onShareOpml,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, StudioColors.Border),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = StudioColors.SurfaceElevated,
+                            contentColor = StudioColors.TextPrimary,
+                        ),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Compartir archivo OPML")
+                        Text(
+                            text = "Compartir archivo OPML",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
                     }
-                    TextButton(
+                    OutlinedButton(
                         onClick = onChooseFolder,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, StudioColors.Border),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = StudioColors.SurfaceElevated,
+                            contentColor = StudioColors.TextPrimary,
+                        ),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Elegir carpeta manualmente")
+                        Text(
+                            text = "Elegir carpeta manualmente",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
                     }
                 }
             }
         },
         confirmButton = {
             if (!hasSubscriptionsToExport) {
-                TextButton(onClick = onDismiss) {
+                TextButton(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.textButtonColors(contentColor = StudioColors.Amber),
+                ) {
                     Text("Cerrar")
                 }
             }
         },
         dismissButton = if (hasSubscriptionsToExport) {
             {
-                TextButton(onClick = onDismiss) {
+                TextButton(
+                    onClick = onDismiss,
+                    colors = ButtonDefaults.textButtonColors(contentColor = StudioColors.TextSecondary),
+                ) {
                     Text("Cancelar")
                 }
             }
@@ -459,36 +579,40 @@ private fun PodcastDirectoryRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DirectoryArtwork(artworkUrl = podcast.artworkUrl, contentDescription = podcast.title)
+        StudioArtworkBox(
+            artworkUrl = podcast.artworkUrl,
+            contentDescription = podcast.title,
+            cornerRadius = 10.dp,
+            modifier = Modifier.size(48.dp),
+        )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = podcast.title,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
+                color = StudioColors.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = "${podcast.subtitle} · ${podcast.provider.name}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelMedium,
+                color = StudioColors.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(
+        Spacer(modifier = Modifier.width(10.dp))
+        StudioCircularIconButton(
+            icon = if (isSubscribed) Icons.Outlined.Check else Icons.Outlined.Add,
+            contentDescription = if (isSubscribed) "Suscrito" else "Suscribirse",
             onClick = onSubscribe,
+            active = isSubscribed,
             enabled = !isSubscribed,
-        ) {
-            Icon(
-                imageVector = if (isSubscribed) Icons.Outlined.Check else Icons.Outlined.Add,
-                contentDescription = if (isSubscribed) "Suscrito" else "Suscribirse",
-                tint = if (isSubscribed) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-            )
-        }
+        )
     }
 }
 
@@ -502,60 +626,48 @@ private fun RadioDirectoryRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        DirectoryArtwork(artworkUrl = station.artworkUrl, contentDescription = station.title)
+        StudioArtworkBox(
+            artworkUrl = station.artworkUrl,
+            contentDescription = station.title,
+            cornerRadius = 10.dp,
+            modifier = Modifier.size(48.dp),
+        )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = station.title,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
+                color = StudioColors.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = station.subtitle.ifBlank { "Stream en vivo" },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelMedium,
+                color = StudioColors.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onPlay) {
-            Icon(Icons.Outlined.PlayArrow, contentDescription = "Escuchar")
-        }
-        IconButton(onClick = onToggleSubscription) {
-            Icon(
-                imageVector = if (isSubscribed) Icons.Outlined.Check else Icons.Outlined.Add,
+        Spacer(modifier = Modifier.width(10.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StudioCircularIconButton(
+                icon = Icons.Outlined.PlayArrow,
+                contentDescription = "Escuchar",
+                onClick = onPlay,
+            )
+            StudioCircularIconButton(
+                icon = if (isSubscribed) Icons.Outlined.Check else Icons.Outlined.Add,
                 contentDescription = if (isSubscribed) "Quitar de suscripciones" else "Suscribirse",
-                tint = if (isSubscribed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                onClick = onToggleSubscription,
+                active = isSubscribed,
             )
-        }
-    }
-}
-
-@Composable
-private fun DirectoryArtwork(
-    artworkUrl: String?,
-    contentDescription: String,
-) {
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (!artworkUrl.isNullOrBlank()) {
-            AsyncImage(
-                model = artworkUrl,
-                contentDescription = contentDescription,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Icon(Icons.Outlined.Radio, contentDescription = null, modifier = Modifier.size(22.dp))
         }
     }
 }

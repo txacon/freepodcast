@@ -1,5 +1,6 @@
 package com.freepodcast.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,21 +29,17 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Radio
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,17 +51,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
+import androidx.compose.ui.unit.sp
 import com.freepodcast.data.local.db.dao.QueueEpisodeItem
 import com.freepodcast.playback.PlayerUiState
 import com.freepodcast.playback.SleepTimerMode
+import com.freepodcast.ui.components.StudioArtworkBox
+import com.freepodcast.ui.components.StudioCircularIconButton
+import com.freepodcast.ui.components.StudioHairlineDivider
+import com.freepodcast.ui.components.StudioLiveBadge
+import com.freepodcast.ui.components.StudioSegmentedControl
+import com.freepodcast.ui.components.StudioUtilityPill
+import com.freepodcast.ui.theme.StudioColors
 import java.util.Locale
 
 @Composable
@@ -75,66 +81,74 @@ fun MiniPlayerBar(
 ) {
     if (!state.hasMedia) return
 
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onExpand),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        Column {
-            if (state.isBuffering) {
-                LinearProgressIndicator(
+        Surface(
+            onClick = onExpand,
+            color = StudioColors.Surface,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, StudioColors.Border),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(2.dp),
-                )
-            } else {
-                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center,
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (!state.artworkUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = state.artworkUrl,
-                            contentDescription = state.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
+                    StudioArtworkBox(
+                        artworkUrl = state.artworkUrl,
+                        contentDescription = state.title,
+                        cornerRadius = 8.dp,
+                        fallbackIconSize = 20.dp,
+                        modifier = Modifier.size(40.dp),
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = state.title,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = StudioColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                    } else {
-                        Icon(Icons.Outlined.Radio, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text(
+                            text = if (state.isLiveRadio) "EN VIVO · ${state.subtitle}" else state.subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (state.isLiveRadio) StudioColors.Amber else StudioColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(onClick = onTogglePlayPause) {
+                        Icon(
+                            imageVector = if (state.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                            contentDescription = if (state.isPlaying) "Pausar" else "Reproducir",
+                            tint = StudioColors.TextPrimary,
+                        )
                     }
                 }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = state.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                if (state.isBuffering) {
+                    LinearProgressIndicator(
+                        color = StudioColors.Amber,
+                        trackColor = Color.Transparent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp),
                     )
-                    Text(
-                        text = if (state.isLiveRadio) "EN VIVO · ${state.subtitle}" else state.subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                IconButton(onClick = onTogglePlayPause) {
-                    Icon(
-                        imageVector = if (state.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                        contentDescription = if (state.isPlaying) "Pausar" else "Reproducir",
+                } else if (!state.isLiveRadio && state.durationMs > 0L) {
+                    val progress = (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        color = StudioColors.Amber,
+                        trackColor = Color.Transparent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp),
                     )
                 }
             }
@@ -164,12 +178,17 @@ fun FullPlayerScreen(
 ) {
     var activeTab by remember { mutableIntStateOf(0) }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = activeTab) {
-            Tab(selected = activeTab == 0, onClick = { activeTab = 0 }, text = { Text("Reproductor") })
-            Tab(selected = activeTab == 1, onClick = { activeTab = 1 }, text = { Text("Cola (${queueItems.size})") })
-            Tab(selected = activeTab == 2, onClick = { activeTab = 2 }, text = { Text("Notas") })
-        }
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(StudioColors.OledBlack),
+    ) {
+        StudioSegmentedControl(
+            labels = listOf("Reproductor", "Cola (${queueItems.size})", "Notas"),
+            selectedIndex = activeTab,
+            onSelect = { activeTab = it },
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+        )
 
         when (activeTab) {
             0 -> PlayerControlsPane(
@@ -242,13 +261,15 @@ private fun PlayerControlsPane(
             Text(
                 text = "Nada en reproducción",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = StudioColors.TextSecondary,
             )
             if (queueCount > 0) {
                 Spacer(modifier = Modifier.height(16.dp))
-                FilledTonalButton(onClick = onResumeQueue) {
-                    Text("Reanudar cola ($queueCount)")
-                }
+                StudioUtilityPill(
+                    label = "Reanudar cola ($queueCount)",
+                    onClick = onResumeQueue,
+                    highlighted = true,
+                )
             }
         }
         return
@@ -261,7 +282,7 @@ private fun PlayerControlsPane(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -276,40 +297,54 @@ private fun PlayerControlsPane(
             )
         }
 
-        val artWidthFraction = if (state.errorMessage != null) 0.56f else 0.72f
+        val artWidthFraction = if (state.errorMessage != null) 0.56f else 0.70f
         Box(
             modifier = Modifier
                 .fillMaxWidth(artWidthFraction)
                 .aspectRatio(1f)
-                .clip(RoundedCornerShape(14.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .drawBehind {
+                    val glowRadius = size.maxDimension * 0.72f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                StudioColors.Amber.copy(alpha = 0.14f),
+                                Color.Transparent,
+                            ),
+                            center = center,
+                            radius = glowRadius,
+                        ),
+                        radius = glowRadius,
+                        center = center,
+                    )
+                },
             contentAlignment = Alignment.Center,
         ) {
-            if (!state.artworkUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = state.artworkUrl,
-                    contentDescription = state.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(Icons.Outlined.Radio, contentDescription = null, modifier = Modifier.size(64.dp))
-            }
+            StudioArtworkBox(
+                artworkUrl = state.artworkUrl,
+                contentDescription = state.title,
+                cornerRadius = 18.dp,
+                fallbackIconSize = 56.dp,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
 
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 8.dp),
+        ) {
             Text(
                 text = state.title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.headlineSmall,
+                color = StudioColors.TextPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = state.subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = StudioColors.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -317,17 +352,9 @@ private fun PlayerControlsPane(
         }
 
         if (state.isLiveRadio) {
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
-                shape = RoundedCornerShape(6.dp),
-            ) {
-                Text(
-                    text = if (state.isBuffering) "CONECTANDO…" else "EMISIÓN EN VIVO",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                )
-            }
+            StudioLiveBadge(
+                text = if (state.isBuffering) "CONECTANDO…" else "EMISIÓN EN VIVO",
+            )
         } else {
             val maxDur = state.durationMs.coerceAtLeast(1L).toFloat()
             val displayedPositionMs = if (isDragging) {
@@ -347,81 +374,132 @@ private fun PlayerControlsPane(
                         onSeekTo(dragPositionMs)
                     },
                     valueRange = 0f..maxDur,
+                    colors = SliderDefaults.colors(
+                        thumbColor = StudioColors.Amber,
+                        activeTrackColor = StudioColors.Amber,
+                        inactiveTrackColor = StudioColors.Border,
+                    ),
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(formatDuration(displayedPositionMs), style = MaterialTheme.typography.labelSmall)
-                    Text(formatDuration(state.durationMs), style = MaterialTheme.typography.labelSmall)
+                    Text(
+                        text = formatDuration(displayedPositionMs),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = StudioColors.TextSecondary,
+                    )
+                    Text(
+                        text = formatDuration(state.durationMs),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        color = StudioColors.TextSecondary,
+                    )
                 }
             }
         }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (!state.isLiveRadio) {
-                TextButton(onClick = onSeekBack) {
-                    Text("-15s", style = MaterialTheme.typography.titleMedium)
+                Surface(
+                    onClick = onSeekBack,
+                    shape = CircleShape,
+                    color = StudioColors.Surface,
+                    contentColor = StudioColors.TextPrimary,
+                    border = BorderStroke(1.dp, StudioColors.Border),
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "-15s",
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
                 }
             }
-            FilledIconButton(
+
+            Surface(
                 onClick = onTogglePlayPause,
-                modifier = Modifier.size(64.dp),
+                shape = CircleShape,
+                color = StudioColors.Amber,
+                contentColor = StudioColors.OnAmber,
+                modifier = Modifier.size(68.dp),
             ) {
-                if (state.isBuffering) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(26.dp),
-                        strokeWidth = 2.5.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                } else {
-                    Icon(
-                        imageVector = if (state.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                        contentDescription = if (state.isPlaying) "Pausar" else "Reproducir",
-                        modifier = Modifier.size(32.dp),
-                    )
+                Box(contentAlignment = Alignment.Center) {
+                    if (state.isBuffering) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(26.dp),
+                            strokeWidth = 2.5.dp,
+                            color = StudioColors.OnAmber,
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (state.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                            contentDescription = if (state.isPlaying) "Pausar" else "Reproducir",
+                            tint = StudioColors.OnAmber,
+                            modifier = Modifier.size(32.dp),
+                        )
+                    }
                 }
             }
+
             if (!state.isLiveRadio) {
-                TextButton(onClick = onSeekForward) {
-                    Text("+30s", style = MaterialTheme.typography.titleMedium)
+                Surface(
+                    onClick = onSeekForward,
+                    shape = CircleShape,
+                    color = StudioColors.Surface,
+                    contentColor = StudioColors.TextPrimary,
+                    border = BorderStroke(1.dp, StudioColors.Border),
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "+30s",
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
                 }
             }
         }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (!state.isLiveRadio) {
-                TextButton(onClick = onCycleSpeed) {
-                    Text("${String.format(Locale.US, "%.2g", state.playbackSpeed)}x")
-                }
+                val formattedSpeed = String.format(Locale.US, "%.2g", state.playbackSpeed)
+                StudioUtilityPill(
+                    label = "${formattedSpeed}x",
+                    leadingIcon = Icons.Outlined.Speed,
+                    highlighted = state.playbackSpeed != 1.0f,
+                    onClick = onCycleSpeed,
+                )
             }
 
             Box {
-                TextButton(onClick = { showTimerMenu = true }) {
-                    Icon(Icons.Outlined.Bedtime, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    val label = when (val mode = state.sleepTimerMode) {
-                        SleepTimerMode.Off -> "Temporizador"
-                        SleepTimerMode.EndOfEpisode -> "Fin del episodio"
-                        is SleepTimerMode.Countdown -> "${(mode.remainingSeconds() / 60L).coerceAtLeast(1L)} min"
-                    }
-                    Text(label)
+                val timerLabel = when (val mode = state.sleepTimerMode) {
+                    SleepTimerMode.Off -> "Temporizador"
+                    SleepTimerMode.EndOfEpisode -> "Fin del episodio"
+                    is SleepTimerMode.Countdown -> "${(mode.remainingSeconds() / 60L).coerceAtLeast(1L)} min"
                 }
+                StudioUtilityPill(
+                    label = timerLabel,
+                    leadingIcon = Icons.Outlined.Bedtime,
+                    highlighted = state.sleepTimerMode != SleepTimerMode.Off,
+                    onClick = { showTimerMenu = true },
+                )
                 DropdownMenu(
                     expanded = showTimerMenu,
                     onDismissRequest = { showTimerMenu = false },
+                    containerColor = StudioColors.SurfaceElevated,
                 ) {
                     listOf(15, 30, 45, 60).forEach { mins ->
                         DropdownMenuItem(
-                            text = { Text("$mins minutos") },
+                            text = { Text("$mins minutos", color = StudioColors.TextPrimary) },
                             onClick = {
                                 onSetSleepTimerMinutes(mins)
                                 showTimerMenu = false
@@ -430,7 +508,7 @@ private fun PlayerControlsPane(
                     }
                     if (!state.isLiveRadio) {
                         DropdownMenuItem(
-                            text = { Text("Fin del episodio") },
+                            text = { Text("Fin del episodio", color = StudioColors.TextPrimary) },
                             onClick = {
                                 onSetSleepTimerEndOfEpisode()
                                 showTimerMenu = false
@@ -439,7 +517,7 @@ private fun PlayerControlsPane(
                     }
                     if (state.sleepTimerMode != SleepTimerMode.Off) {
                         DropdownMenuItem(
-                            text = { Text("Cancelar temporizador") },
+                            text = { Text("Cancelar temporizador", color = StudioColors.Amber) },
                             onClick = {
                                 onCancelSleepTimer()
                                 showTimerMenu = false
@@ -460,15 +538,15 @@ private fun PlaybackErrorBanner(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.errorContainer,
-        shape = RoundedCornerShape(8.dp),
+        color = StudioColors.ErrorBg,
+        shape = RoundedCornerShape(10.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
+                color = StudioColors.ErrorText,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -479,13 +557,13 @@ private fun PlaybackErrorBanner(
                 TextButton(onClick = onDismiss) {
                     Text(
                         text = "Cerrar",
-                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        color = StudioColors.ErrorText,
                     )
                 }
                 TextButton(onClick = onRetry) {
                     Text(
                         text = "Reintentar",
-                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        color = StudioColors.ErrorText,
                     )
                 }
             }
@@ -503,11 +581,16 @@ private fun PlaybackQueuePane(
     onRemoveQueueItem: (Long, Int) -> Unit,
     onClearQueue: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(StudioColors.OledBlack),
+    ) {
         if (state.isLiveRadio && queueItems.isNotEmpty()) {
             Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(10.dp),
+                color = StudioColors.Surface,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, StudioColors.Border),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -522,14 +605,16 @@ private fun PlaybackQueuePane(
                     Text(
                         text = "Radio en vivo activa · Tu cola está pausada",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = StudioColors.TextPrimary,
                         modifier = Modifier
                             .weight(1f)
                             .padding(end = 8.dp),
                     )
-                    FilledTonalButton(onClick = onResumeQueue) {
-                        Text("Reanudar cola")
-                    }
+                    StudioUtilityPill(
+                        label = "Reanudar cola",
+                        onClick = onResumeQueue,
+                        highlighted = true,
+                    )
                 }
             }
         }
@@ -543,11 +628,15 @@ private fun PlaybackQueuePane(
         ) {
             Text(
                 text = "Cola de episodios",
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleMedium,
+                color = StudioColors.TextPrimary,
             )
             if (queueItems.isNotEmpty()) {
                 TextButton(onClick = onClearQueue) {
-                    Text("Vaciar")
+                    Text(
+                        text = "Vaciar",
+                        color = StudioColors.Amber,
+                    )
                 }
             }
         }
@@ -562,7 +651,7 @@ private fun PlaybackQueuePane(
                 Text(
                     text = "La cola está vacía.\nAñade episodios desde Inicio.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = StudioColors.TextSecondary,
                     textAlign = TextAlign.Center,
                 )
             }
@@ -583,6 +672,11 @@ private fun PlaybackQueuePane(
                         onMoveDown = { onMoveQueueItem(index, index + 1) },
                         onRemove = { onRemoveQueueItem(item.episode.id, index) },
                     )
+                    if (index < queueItems.lastIndex) {
+                        StudioHairlineDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
                 }
             }
         }
@@ -600,22 +694,14 @@ private fun QueueEpisodeRow(
     onMoveDown: () -> Unit,
     onRemove: () -> Unit,
 ) {
-    val titleColor = if (isCurrent) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-    val metaColor = if (isCurrent) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
+    val titleColor = if (isCurrent) StudioColors.Amber else StudioColors.TextPrimary
+    val metaColor = if (isCurrent) StudioColors.Amber else StudioColors.TextSecondary
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onPlay)
-            .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -640,33 +726,33 @@ private fun QueueEpisodeRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(
-            onClick = onMoveUp,
-            enabled = canMoveUp,
-            modifier = Modifier.size(36.dp),
+        Spacer(modifier = Modifier.width(8.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Outlined.KeyboardArrowUp,
+            StudioCircularIconButton(
+                icon = Icons.Outlined.KeyboardArrowUp,
                 contentDescription = "Subir",
+                onClick = onMoveUp,
+                size = 32.dp,
+                iconSize = 16.dp,
+                enabled = canMoveUp,
             )
-        }
-        IconButton(
-            onClick = onMoveDown,
-            enabled = canMoveDown,
-            modifier = Modifier.size(36.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.KeyboardArrowDown,
+            StudioCircularIconButton(
+                icon = Icons.Outlined.KeyboardArrowDown,
                 contentDescription = "Bajar",
+                onClick = onMoveDown,
+                size = 32.dp,
+                iconSize = 16.dp,
+                enabled = canMoveDown,
             )
-        }
-        IconButton(
-            onClick = onRemove,
-            modifier = Modifier.size(36.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Close,
+            StudioCircularIconButton(
+                icon = Icons.Outlined.Close,
                 contentDescription = "Quitar de la cola",
+                onClick = onRemove,
+                size = 32.dp,
+                iconSize = 16.dp,
             )
         }
     }
@@ -678,11 +764,16 @@ private fun EpisodeNotesPane(
     descriptionHtml: String,
 ) {
     if (!hasMedia) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(StudioColors.OledBlack),
+            contentAlignment = Alignment.Center,
+        ) {
             Text(
                 text = "Sin notas activas.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = StudioColors.TextSecondary,
             )
         }
         return
@@ -699,11 +790,13 @@ private fun EpisodeNotesPane(
 
     Text(
         text = parsedText,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 23.sp),
+        color = StudioColors.TextPrimary,
         modifier = Modifier
             .fillMaxSize()
+            .background(StudioColors.OledBlack)
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
     )
 }
 

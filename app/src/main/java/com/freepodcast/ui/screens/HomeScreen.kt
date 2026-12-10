@@ -21,7 +21,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,9 +30,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
@@ -41,15 +39,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,16 +54,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.freepodcast.data.local.db.dao.DownloadedEpisodeItem
 import com.freepodcast.data.local.db.dao.EpisodeSortOrder
 import com.freepodcast.data.local.db.dao.EpisodeSummary
 import com.freepodcast.data.local.db.dao.RecentEpisodeItem
 import com.freepodcast.data.local.db.entity.SourceType
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
+import com.freepodcast.ui.components.StudioArtworkBox
+import com.freepodcast.ui.components.StudioCircularIconButton
+import com.freepodcast.ui.components.StudioHairlineDivider
+import com.freepodcast.ui.components.StudioLiveBadge
+import com.freepodcast.ui.components.StudioPillChip
+import com.freepodcast.ui.components.StudioUtilityPill
+import com.freepodcast.ui.theme.StudioColors
 import java.util.Locale
 
 private enum class HomeQuickSheet {
@@ -86,8 +84,7 @@ private enum class HomeFilter {
     RADIOS,
 }
 
-private val TileActionScrim = Color.Black.copy(alpha = 0.55f)
-private val FavoriteStarTint = Color(0xFFFFD54F)
+private val TileActionScrim = Color.Black.copy(alpha = 0.65f)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -140,38 +137,46 @@ fun HomeScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
             .padding(horizontal = 16.dp),
     ) {
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(14.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilledTonalButton(
-                onClick = {
-                    onOpenRecentEpisodes()
-                    quickSheet = HomeQuickSheet.NEW_EPISODES
-                },
-                modifier = Modifier.weight(1f),
+            Text(
+                text = "Inicio",
+                style = MaterialTheme.typography.headlineSmall,
+                color = StudioColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Outlined.NewReleases, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Episodios nuevos", maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            FilledTonalButton(
-                onClick = {
-                    onOpenDownloads()
-                    quickSheet = HomeQuickSheet.DOWNLOADS
-                },
-                modifier = Modifier.weight(1f),
-            ) {
-                Icon(Icons.Outlined.DownloadDone, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Descargas (${downloadedItems.size})", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                StudioUtilityPill(
+                    label = "Nuevos",
+                    onClick = {
+                        onOpenRecentEpisodes()
+                        quickSheet = HomeQuickSheet.NEW_EPISODES
+                    },
+                    highlighted = quickSheet == HomeQuickSheet.NEW_EPISODES,
+                )
+                StudioUtilityPill(
+                    label = "Descargas (${downloadedItems.size})",
+                    onClick = {
+                        onOpenDownloads()
+                        quickSheet = HomeQuickSheet.DOWNLOADS
+                    },
+                    highlighted = quickSheet == HomeQuickSheet.DOWNLOADS,
+                )
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         Row(
             modifier = Modifier
@@ -179,32 +184,29 @@ fun HomeScreen(
                 .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            FilterChip(
+            StudioPillChip(
+                label = "Todas",
                 selected = filter == HomeFilter.ALL,
                 onClick = { filter = HomeFilter.ALL },
-                label = { Text("Todas") },
             )
-            FilterChip(
+            StudioPillChip(
+                label = "Favoritas",
                 selected = filter == HomeFilter.FAVORITES,
                 onClick = { filter = HomeFilter.FAVORITES },
-                leadingIcon = {
-                    Icon(Icons.Outlined.Star, contentDescription = null, modifier = Modifier.size(16.dp))
-                },
-                label = { Text("Favoritas") },
             )
-            FilterChip(
+            StudioPillChip(
+                label = "Radios",
                 selected = filter == HomeFilter.RADIOS,
                 onClick = { filter = HomeFilter.RADIOS },
-                label = { Text("Radios") },
             )
-            FilterChip(
+            StudioPillChip(
+                label = "Podcasts",
                 selected = filter == HomeFilter.PODCASTS,
                 onClick = { filter = HomeFilter.PODCASTS },
-                label = { Text("Podcasts") },
             )
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
         if (filteredSubscriptions.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -220,10 +222,10 @@ fun HomeScreen(
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 140.dp),
+                columns = GridCells.Fixed(2),
                 contentPadding = PaddingValues(bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(filteredSubscriptions, key = { it.id }) { sub ->
@@ -239,7 +241,10 @@ fun HomeScreen(
     }
 
     if (selectedSubscription != null) {
-        ModalBottomSheet(onDismissRequest = onDismissSubscription) {
+        ModalBottomSheet(
+            onDismissRequest = onDismissSubscription,
+            containerColor = StudioColors.Surface,
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -248,35 +253,43 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
                         text = selectedSubscription.title,
                         style = MaterialTheme.typography.titleMedium,
+                        color = StudioColors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(onClick = onRefreshSelectedFeed) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = "Actualizar feed")
-                    }
-                    FilterChip(
+                    StudioCircularIconButton(
+                        icon = Icons.Outlined.Refresh,
+                        contentDescription = "Actualizar feed",
+                        onClick = onRefreshSelectedFeed,
+                    )
+                    StudioPillChip(
+                        label = "Auto-limpieza",
                         selected = selectedSubscription.autoCleanupPlayed,
                         onClick = onToggleAutoCleanup,
-                        label = { Text("Auto-limpieza", style = MaterialTheme.typography.labelSmall) },
                     )
-                    IconButton(onClick = { pendingUnsubscribe = selectedSubscription }) {
-                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Eliminar suscripción")
-                    }
+                    StudioCircularIconButton(
+                        icon = Icons.Outlined.DeleteOutline,
+                        contentDescription = "Eliminar suscripción",
+                        onClick = { pendingUnsubscribe = selectedSubscription },
+                    )
                 }
                 if (isRefreshingFeed) {
+                    Spacer(modifier = Modifier.height(8.dp))
                     LinearProgressIndicator(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(2.dp),
+                        color = StudioColors.Amber,
+                        trackColor = StudioColors.Border,
                     )
                 }
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -284,19 +297,22 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     EpisodeSortOrder.entries.forEach { order ->
-                        FilterChip(
+                        StudioPillChip(
+                            label = order.displayLabel(),
                             selected = episodeSortOrder == order,
                             onClick = { onSelectSortOrder(order) },
-                            label = { Text(order.displayLabel()) },
                         )
                     }
                 }
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                StudioHairlineDivider(modifier = Modifier.padding(vertical = 10.dp))
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
-                    items(selectedEpisodes, key = { it.id }) { episode ->
+                    itemsIndexed(selectedEpisodes, key = { _, ep -> ep.id }) { index, episode ->
+                        if (index > 0) {
+                            StudioHairlineDivider()
+                        }
                         EpisodeRow(
                             episode = episode,
                             isDownloaded = episode.id in downloadedEpisodeIds,
@@ -323,10 +339,21 @@ fun HomeScreen(
     }
 
     if (quickSheet == HomeQuickSheet.NEW_EPISODES) {
-        ModalBottomSheet(onDismissRequest = { quickSheet = HomeQuickSheet.NONE }) {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                Text(text = "Episodios nuevos", style = MaterialTheme.typography.titleMedium)
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+        ModalBottomSheet(
+            onDismissRequest = { quickSheet = HomeQuickSheet.NONE },
+            containerColor = StudioColors.Surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            ) {
+                Text(
+                    text = "Episodios nuevos",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = StudioColors.TextPrimary,
+                )
+                StudioHairlineDivider(modifier = Modifier.padding(vertical = 10.dp))
                 if (recentEpisodes.isEmpty()) {
                     Text(
                         text = "No hay episodios pendientes.",
@@ -336,7 +363,10 @@ fun HomeScreen(
                     )
                 } else {
                     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                        items(recentEpisodes, key = { it.episode.id }) { item ->
+                        itemsIndexed(recentEpisodes, key = { _, item -> item.episode.id }) { index, item ->
+                            if (index > 0) {
+                                StudioHairlineDivider()
+                            }
                             EpisodeRow(
                                 episode = item.episode,
                                 showTitle = item.showTitle,
@@ -368,15 +398,26 @@ fun HomeScreen(
         val totalBytes = remember(downloadedItems) {
             downloadedItems.sumOf { it.bytesTotal.coerceAtLeast(0L) }
         }
-        ModalBottomSheet(onDismissRequest = { quickSheet = HomeQuickSheet.NONE }) {
-            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        ModalBottomSheet(
+            onDismissRequest = { quickSheet = HomeQuickSheet.NONE },
+            containerColor = StudioColors.Surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column {
-                        Text(text = "Descargas", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = "Descargas",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = StudioColors.TextPrimary,
+                        )
                         Text(
                             text = "${downloadedItems.size} archivos · ${formatBytes(totalBytes)}",
                             style = MaterialTheme.typography.labelSmall,
@@ -394,7 +435,7 @@ fun HomeScreen(
                         }
                     }
                 }
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                StudioHairlineDivider(modifier = Modifier.padding(vertical = 10.dp))
                 if (downloadedItems.isEmpty()) {
                     Text(
                         text = "No hay episodios descargados.",
@@ -404,7 +445,10 @@ fun HomeScreen(
                     )
                 } else {
                     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                        items(downloadedItems, key = { it.episode.id }) { item ->
+                        itemsIndexed(downloadedItems, key = { _, item -> item.episode.id }) { index, item ->
+                            if (index > 0) {
+                                StudioHairlineDivider()
+                            }
                             DownloadedEpisodeRow(
                                 item = item,
                                 onPlay = {
@@ -423,6 +467,7 @@ fun HomeScreen(
     pendingUnsubscribe?.let { sub ->
         AlertDialog(
             onDismissRequest = { pendingUnsubscribe = null },
+            containerColor = StudioColors.Surface,
             title = { Text("¿Eliminar suscripción?") },
             text = { Text("Se quitará «${sub.title}» de tu biblioteca.") },
             confirmButton = {
@@ -446,6 +491,7 @@ fun HomeScreen(
     if (showConfirmClearDownloads) {
         AlertDialog(
             onDismissRequest = { showConfirmClearDownloads = false },
+            containerColor = StudioColors.Surface,
             title = { Text("¿Vaciar todas las descargas?") },
             text = { Text("Se borrarán los archivos locales descargados.") },
             confirmButton = {
@@ -497,86 +543,74 @@ private fun SubscriptionTile(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center,
+                .aspectRatio(1f),
         ) {
-            if (!subscription.artworkUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = subscription.artworkUrl,
-                    contentDescription = subscription.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Outlined.Radio,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(36.dp),
-                )
-            }
-            IconButton(
-                onClick = onToggleFavorite,
+            StudioArtworkBox(
+                artworkUrl = subscription.artworkUrl,
+                contentDescription = subscription.title,
+                cornerRadius = 14.dp,
+                fallbackIconSize = 36.dp,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(6.dp)
-                    .size(36.dp)
+                    .padding(8.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
-                    .background(TileActionScrim),
+                    .background(TileActionScrim)
+                    .clickable(onClick = onToggleFavorite),
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = if (subscription.isFavorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
                     contentDescription = if (subscription.isFavorite) "Quitar de favoritas" else "Marcar favorita",
-                    tint = if (subscription.isFavorite) FavoriteStarTint else Color.White,
-                    modifier = Modifier.size(18.dp),
+                    tint = if (subscription.isFavorite) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        StudioColors.TextPrimary
+                    },
+                    modifier = Modifier.size(16.dp),
                 )
             }
             if (subscription.sourceType == SourceType.RADIO) {
-                Surface(
-                    color = MaterialTheme.colorScheme.primary,
-                    shape = RoundedCornerShape(4.dp),
+                StudioLiveBadge(
+                    text = "EN VIVO",
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(6.dp),
-                ) {
-                    Text(
-                        text = "RADIO",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                    )
-                }
+                        .padding(8.dp),
+                )
             }
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(6.dp),
+                    .padding(8.dp),
             ) {
-                IconButton(
-                    onClick = { menuExpanded = true },
+                Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(32.dp)
                         .clip(CircleShape)
-                        .background(TileActionScrim),
+                        .background(TileActionScrim)
+                        .clickable { menuExpanded = true },
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.MoreVert,
                         contentDescription = "Opciones de suscripción",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp),
+                        tint = StudioColors.TextPrimary,
+                        modifier = Modifier.size(16.dp),
                     )
                 }
                 DropdownMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
+                    containerColor = StudioColors.SurfaceElevated,
                 ) {
                     DropdownMenuItem(
                         text = {
@@ -597,11 +631,21 @@ private fun SubscriptionTile(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = subscription.title,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 2,
+            style = MaterialTheme.typography.bodyLarge,
+            color = StudioColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = subscription.author.ifBlank {
+                if (subscription.sourceType == SourceType.RADIO) "Radio en vivo" else "Podcast"
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -629,13 +673,14 @@ private fun EpisodeRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onPlay)
-            .padding(vertical = 8.dp),
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = episode.title,
                 style = MaterialTheme.typography.bodyMedium,
+                color = StudioColors.TextPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -660,65 +705,85 @@ private fun EpisodeRow(
             if (hasActiveProgress) {
                 val progress = (episode.playbackPositionMs.toFloat() / episode.durationMs.toFloat())
                     .coerceIn(0f, 1f)
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 LinearProgressIndicator(
                     progress = { progress },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp)),
+                        .height(2.dp)
+                        .clip(RoundedCornerShape(1.dp)),
+                    color = StudioColors.Amber,
+                    trackColor = StudioColors.Border,
                 )
             }
         }
-        when {
-            isDownloading -> {
-                Box(
-                    modifier = Modifier.size(48.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
+        Spacer(modifier = Modifier.width(10.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            when {
+                isDownloading -> {
+                    Box(
+                        modifier = Modifier.size(36.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = StudioColors.Amber,
+                            trackColor = StudioColors.Border,
+                        )
+                    }
+                }
+                isDownloaded -> {
+                    StudioCircularIconButton(
+                        icon = Icons.Outlined.DownloadDone,
+                        contentDescription = "Eliminar descarga",
+                        onClick = onDeleteDownload,
+                        active = true,
+                    )
+                }
+                else -> {
+                    StudioCircularIconButton(
+                        icon = Icons.Outlined.Download,
+                        contentDescription = "Descargar",
+                        onClick = onDownload,
                     )
                 }
             }
-            isDownloaded -> {
-                IconButton(onClick = onDeleteDownload) {
-                    Icon(Icons.Outlined.DownloadDone, contentDescription = "Eliminar descarga")
+            Box {
+                StudioCircularIconButton(
+                    icon = Icons.Outlined.MoreVert,
+                    contentDescription = "Opciones de cola",
+                    onClick = { queueMenuExpanded = true },
+                )
+                DropdownMenu(
+                    expanded = queueMenuExpanded,
+                    onDismissRequest = { queueMenuExpanded = false },
+                    containerColor = StudioColors.SurfaceElevated,
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Reproducir siguiente") },
+                        onClick = {
+                            queueMenuExpanded = false
+                            onPlayNext()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Añadir a la cola") },
+                        onClick = {
+                            queueMenuExpanded = false
+                            onAddToQueue()
+                        },
+                    )
                 }
             }
-            else -> {
-                IconButton(onClick = onDownload) {
-                    Icon(Icons.Outlined.Download, contentDescription = "Descargar")
-                }
-            }
-        }
-        Box {
-            IconButton(onClick = { queueMenuExpanded = true }) {
-                Icon(Icons.Outlined.MoreVert, contentDescription = "Opciones de cola")
-            }
-            DropdownMenu(
-                expanded = queueMenuExpanded,
-                onDismissRequest = { queueMenuExpanded = false },
-            ) {
-                DropdownMenuItem(
-                    text = { Text("Reproducir siguiente") },
-                    onClick = {
-                        queueMenuExpanded = false
-                        onPlayNext()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text("Añadir a la cola") },
-                    onClick = {
-                        queueMenuExpanded = false
-                        onAddToQueue()
-                    },
-                )
-            }
-        }
-        IconButton(onClick = onPlay) {
-            Icon(Icons.Outlined.PlayArrow, contentDescription = "Reproducir")
+            StudioCircularIconButton(
+                icon = Icons.Outlined.PlayArrow,
+                contentDescription = "Reproducir",
+                onClick = onPlay,
+            )
         }
     }
 }
@@ -733,13 +798,14 @@ private fun DownloadedEpisodeRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onPlay)
-            .padding(vertical = 8.dp),
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = item.episode.title,
                 style = MaterialTheme.typography.bodyMedium,
+                color = StudioColors.TextPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -752,11 +818,21 @@ private fun DownloadedEpisodeRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onPlay) {
-            Icon(Icons.Outlined.PlayArrow, contentDescription = "Reproducir")
-        }
-        IconButton(onClick = onDelete) {
-            Icon(Icons.Outlined.DeleteOutline, contentDescription = "Borrar archivo")
+        Spacer(modifier = Modifier.width(10.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StudioCircularIconButton(
+                icon = Icons.Outlined.PlayArrow,
+                contentDescription = "Reproducir",
+                onClick = onPlay,
+            )
+            StudioCircularIconButton(
+                icon = Icons.Outlined.DeleteOutline,
+                contentDescription = "Borrar archivo",
+                onClick = onDelete,
+            )
         }
     }
 }
