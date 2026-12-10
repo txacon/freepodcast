@@ -3,6 +3,7 @@
     <cloud-backup>
         <include domain="file" path="auto_backup/" />
         <include domain="sharedpref" path="freepodcast_settings.xml" />
+        <include domain="sharedpref" path="freepodcast_stats.xml" />
         <exclude domain="sharedpref" path="freepodcast_local_state.xml" />
         <exclude domain="sharedpref" path="freepodcast_widget_state.xml" />
         <exclude domain="database" path="." />
@@ -11,6 +12,7 @@
     <device-transfer>
         <include domain="file" path="auto_backup/" />
         <include domain="sharedpref" path="freepodcast_settings.xml" />
+        <include domain="sharedpref" path="freepodcast_stats.xml" />
         <exclude domain="sharedpref" path="freepodcast_local_state.xml" />
         <exclude domain="sharedpref" path="freepodcast_widget_state.xml" />
         <exclude domain="database" path="." />

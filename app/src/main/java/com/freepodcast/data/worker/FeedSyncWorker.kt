@@ -85,6 +85,7 @@ class FeedSyncWorker(
                             durationMs = ep.durationMs,
                             publishedAt = ep.publishedAt,
                             artworkUrl = ep.artworkUrl,
+                            chaptersUrl = ep.chaptersUrl,
                         )
                     }
                 }

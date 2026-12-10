@@ -55,6 +55,9 @@ data class EpisodeEntity(
     @ColumnInfo(name = "artwork_url")
     val artworkUrl: String? = null,
 
+    @ColumnInfo(name = "chapters_url")
+    val chaptersUrl: String? = null,
+
     @ColumnInfo(name = "playback_position_ms")
     val playbackPositionMs: Long = 0L,
 

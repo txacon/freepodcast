@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_resume"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_play"
+        android:shortcutShortLabel="@string/shortcut_resume_short"
+        android:shortcutLongLabel="@string/shortcut_resume_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.freepodcast"
+            android:targetClass="com.freepodcast.MainActivity"
+            android:data="freepodcast://shortcut/resume" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_new"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_new"
+        android:shortcutShortLabel="@string/shortcut_new_short"
+        android:shortcutLongLabel="@string/shortcut_new_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.freepodcast"
+            android:targetClass="com.freepodcast.MainActivity"
+            android:data="freepodcast://shortcut/new" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="shortcut_explore"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_explore"
+        android:shortcutShortLabel="@string/shortcut_explore_short"
+        android:shortcutLongLabel="@string/shortcut_explore_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.freepodcast"
+            android:targetClass="com.freepodcast.MainActivity"
+            android:data="freepodcast://shortcut/explore" />
+    </shortcut>
+</shortcuts>

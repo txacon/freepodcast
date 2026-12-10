@@ -79,6 +79,9 @@ interface SubscriptionDao {
     @Query("UPDATE subscriptions SET auto_download_new = :enabled WHERE id = :id")
     suspend fun setAutoDownloadNew(id: Long, enabled: Boolean)
 
+    @Query("UPDATE subscriptions SET preferred_speed = :speed WHERE id = :id")
+    suspend fun setPreferredSpeed(id: Long, speed: Float?)
+
     @Query("DELETE FROM subscriptions WHERE id = :id")
     suspend fun deleteById(id: Long)
 }

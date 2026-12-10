@@ -75,6 +75,9 @@ data class SubscriptionEntity(
     @ColumnInfo(name = "is_favorite")
     val isFavorite: Boolean = false,
 
+    @ColumnInfo(name = "preferred_speed")
+    val preferredSpeed: Float? = null,
+
     @ColumnInfo(name = "created_at")
     val createdAt: Long = System.currentTimeMillis(),
 )

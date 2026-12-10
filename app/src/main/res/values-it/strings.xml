@@ -270,4 +270,21 @@
     <!-- Home screen widget -->
     <string name="widget_empty_title">FreePodcast</string>
     <string name="widget_empty_subtitle">Tocca per aprire il player</string>
+
+    <!-- Opzioni audio, capitoli, scorciatoie e statistiche locali -->
+    <string name="player_audio_options">Audio</string>
+    <string name="player_speed_saved_for_show">Salvata per questo podcast</string>
+    <string name="info_chapters">Capitoli</string>
+    <string name="info_chapter_now">Attuale</string>
+    <string name="player_timer_shake_hint">Scuoti piano negli ultimi 30 s per aggiungere +10 min</string>
+    <string name="shortcut_resume_short">Riprendi</string>
+    <string name="shortcut_resume_long">Riprendi riproduzione</string>
+    <string name="shortcut_new_short">Nuovi</string>
+    <string name="shortcut_new_long">Nuovi episodi</string>
+    <string name="shortcut_explore_short">Esplora</string>
+    <string name="shortcut_explore_long">Esplora podcast e radio</string>
+    <string name="settings_section_stats">Riepilogo ascolto locale</string>
+    <string name="settings_stats_listened">Ascoltato: %1$s</string>
+    <string name="settings_stats_saved">Tempo risparmiato: %1$s</string>
+    <string name="settings_stats_help">Calcolato al 100% sul tuo dispositivo con zero tracciamento. Il tempo risparmiato deriva dalla velocità di riproduzione e dal taglio dei silenzi.</string>
 </resources>

@@ -85,6 +85,7 @@ data class BackupSubscription(
     val autoCleanupPlayed: Boolean = true,
     val autoDownloadNew: Boolean = false,
     val isFavorite: Boolean = false,
+    val preferredSpeed: Float? = null,
 )
 
 @Serializable
@@ -322,6 +323,7 @@ class FullBackupManager(context: Context) {
                 autoCleanupPlayed = sub.autoCleanupPlayed,
                 autoDownloadNew = sub.autoDownloadNew,
                 isFavorite = sub.isFavorite,
+                preferredSpeed = sub.preferredSpeed,
             )
         }
 
@@ -401,6 +403,7 @@ class FullBackupManager(context: Context) {
                         autoCleanupPlayed = sub.autoCleanupPlayed,
                         autoDownloadNew = sub.autoDownloadNew,
                         isFavorite = sub.isFavorite,
+                        preferredSpeed = sub.preferredSpeed,
                     ),
                 )
             } else {
@@ -412,6 +415,9 @@ class FullBackupManager(context: Context) {
                 }
                 if (existing.autoDownloadNew != sub.autoDownloadNew) {
                     subscriptionDao.setAutoDownloadNew(existing.id, sub.autoDownloadNew)
+                }
+                if (existing.preferredSpeed != sub.preferredSpeed) {
+                    subscriptionDao.setPreferredSpeed(existing.id, sub.preferredSpeed)
                 }
             }
         }

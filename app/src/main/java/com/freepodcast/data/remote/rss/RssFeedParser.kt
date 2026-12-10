@@ -21,6 +21,7 @@ object RssFeedParser {
 
     private const val NS_ITUNES = "http://www.itunes.com/dtds/podcast-1.0.dtd"
     private const val NS_CONTENT = "http://purl.org/rss/1.0/modules/content/"
+    private const val NS_PODCAST = "https://podcastindex.org/namespace/1.0"
 
     private val fallbackDateFormatters = listOf(
         DateTimeFormatter.RFC_1123_DATE_TIME,
@@ -134,6 +135,7 @@ object RssFeedParser {
         var durationMs = 0L
         var publishedAt = 0L
         var artworkUrl: String? = null
+        var chaptersUrl: String? = null
 
         while (parser.next() != XmlPullParser.END_TAG) {
             if (parser.eventType != XmlPullParser.START_TAG) continue
@@ -162,6 +164,19 @@ object RssFeedParser {
                     }
                     skip(parser)
                 }
+                "chapters" -> {
+                    if (ns == NS_PODCAST) {
+                        val url = parser.getAttributeValue(null, "url")?.trim()
+                        val type = parser.getAttributeValue(null, "type")
+                        if (url != null &&
+                            (url.startsWith("http://") || url.startsWith("https://")) &&
+                            (type.isNullOrBlank() || type.contains("json", ignoreCase = true))
+                        ) {
+                            chaptersUrl = url
+                        }
+                    }
+                    skip(parser)
+                }
                 else -> skip(parser)
             }
         }
@@ -178,6 +193,7 @@ object RssFeedParser {
             durationMs = durationMs,
             publishedAt = publishedAt,
             artworkUrl = artworkUrl,
+            chaptersUrl = chaptersUrl,
         )
     }
 

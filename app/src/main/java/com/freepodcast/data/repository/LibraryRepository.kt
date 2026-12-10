@@ -399,6 +399,14 @@ class LibraryRepository(context: Context) {
         subscriptionDao.setAutoDownloadNew(subscriptionId, enabled)
     }
 
+    suspend fun setPreferredSpeed(subscriptionId: Long, speed: Float?) = withContext(Dispatchers.IO) {
+        subscriptionDao.setPreferredSpeed(subscriptionId, speed)
+    }
+
+    suspend fun getPreferredSpeed(subscriptionId: Long): Float? = withContext(Dispatchers.IO) {
+        subscriptionDao.getById(subscriptionId)?.preferredSpeed
+    }
+
     fun observeHistory(limit: Int = 30): Flow<List<ListeningHistoryEntity>> =
         listeningHistoryDao.observeRecent(limit)
 
@@ -836,6 +844,7 @@ class LibraryRepository(context: Context) {
                 durationMs = ep.durationMs,
                 publishedAt = ep.publishedAt,
                 artworkUrl = ep.artworkUrl,
+                chaptersUrl = ep.chaptersUrl,
             )
         }
     }

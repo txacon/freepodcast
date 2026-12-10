@@ -18,4 +18,5 @@ data class ParsedEpisode(
     val durationMs: Long,
     val publishedAt: Long,
     val artworkUrl: String?,
+    val chaptersUrl: String? = null,
 )
