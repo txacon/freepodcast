@@ -10,13 +10,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -147,6 +152,7 @@ fun HomeScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
             .padding(horizontal = 16.dp),
     ) {
         if (isLandscape) {
@@ -238,18 +244,19 @@ fun HomeScreen(
         } else {
             LazyVerticalGrid(
                 columns = if (isLandscape) {
-                    GridCells.Adaptive(minSize = 152.dp)
+                    GridCells.Adaptive(minSize = 114.dp)
                 } else {
                     GridCells.Fixed(2)
                 },
-                contentPadding = PaddingValues(bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(if (isLandscape) 14.dp else 18.dp),
+                contentPadding = PaddingValues(bottom = if (isLandscape) 8.dp else 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (isLandscape) 12.dp else 14.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isLandscape) 12.dp else 18.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 items(filteredSubscriptions, key = { it.id }) { sub ->
                     SubscriptionTile(
                         subscription = sub,
+                        isLandscape = isLandscape,
                         onClick = { onSubscriptionClick(sub) },
                         onToggleFavorite = { onToggleFavorite(sub) },
                         onRequestUnsubscribe = { pendingUnsubscribe = sub },
@@ -629,11 +636,15 @@ private fun LazyListScope.loadMoreFooter(
 @Composable
 private fun SubscriptionTile(
     subscription: SubscriptionEntity,
+    isLandscape: Boolean,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
     onRequestUnsubscribe: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    val overlayPad = if (isLandscape) 6.dp else 8.dp
+    val scrimSize = if (isLandscape) 28.dp else 32.dp
+    val corner = if (isLandscape) 12.dp else 14.dp
 
     Column(
         modifier = Modifier
@@ -648,15 +659,15 @@ private fun SubscriptionTile(
             StudioArtworkBox(
                 artworkUrl = subscription.artworkUrl,
                 contentDescription = subscription.title,
-                cornerRadius = 14.dp,
-                fallbackIconSize = 36.dp,
+                cornerRadius = corner,
+                fallbackIconSize = if (isLandscape) 28.dp else 36.dp,
                 modifier = Modifier.fillMaxSize(),
             )
             Box(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(8.dp)
-                    .size(32.dp)
+                    .padding(overlayPad)
+                    .size(scrimSize)
                     .clip(CircleShape)
                     .background(TileActionScrim)
                     .clickable(onClick = onToggleFavorite),
@@ -672,7 +683,7 @@ private fun SubscriptionTile(
                     } else {
                         StudioColors.TextPrimary
                     },
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(if (isLandscape) 14.dp else 16.dp),
                 )
             }
             if (subscription.sourceType == SourceType.RADIO) {
@@ -680,17 +691,17 @@ private fun SubscriptionTile(
                     text = stringResource(R.string.badge_live),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(8.dp),
+                        .padding(overlayPad),
                 )
             }
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(8.dp),
+                    .padding(overlayPad),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(scrimSize)
                         .clip(CircleShape)
                         .background(TileActionScrim)
                         .clickable { menuExpanded = true },
@@ -700,7 +711,7 @@ private fun SubscriptionTile(
                         imageVector = Icons.Outlined.MoreVert,
                         contentDescription = stringResource(R.string.action_more_options),
                         tint = StudioColors.TextPrimary,
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(if (isLandscape) 14.dp else 16.dp),
                     )
                 }
                 DropdownMenu(

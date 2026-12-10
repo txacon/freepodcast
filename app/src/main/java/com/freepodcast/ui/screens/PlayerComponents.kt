@@ -11,14 +11,20 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -95,12 +101,16 @@ fun MiniPlayerBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = if (isLandscape) 4.dp else 8.dp),
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+            .padding(
+                horizontal = if (isLandscape) 16.dp else 12.dp,
+                vertical = if (isLandscape) 3.dp else 8.dp,
+            ),
     ) {
         Surface(
             onClick = onExpand,
             color = StudioColors.Surface,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(if (isLandscape) 12.dp else 14.dp),
             border = BorderStroke(1.dp, StudioColors.Border),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -108,15 +118,18 @@ fun MiniPlayerBar(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = if (isLandscape) 4.dp else 10.dp),
+                        .padding(
+                            horizontal = if (isLandscape) 10.dp else 12.dp,
+                            vertical = if (isLandscape) 3.dp else 10.dp,
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     StudioArtworkBox(
                         artworkUrl = state.artworkUrl,
                         contentDescription = state.title,
                         cornerRadius = 8.dp,
-                        fallbackIconSize = if (isLandscape) 18.dp else 20.dp,
-                        modifier = Modifier.size(if (isLandscape) 36.dp else 40.dp),
+                        fallbackIconSize = if (isLandscape) 16.dp else 20.dp,
+                        modifier = Modifier.size(if (isLandscape) 32.dp else 40.dp),
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -205,21 +218,29 @@ fun FullPlayerScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(StudioColors.OledBlack),
+            .background(StudioColors.OledBlack)
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
     ) {
-        StudioSegmentedControl(
-            labels = listOf(
-                stringResource(R.string.tab_player),
-                stringResource(R.string.tab_queue, queueItems.size),
-                stringResource(R.string.tab_info),
-            ),
-            selectedIndex = activeTab,
-            onSelect = { activeTab = it },
-            modifier = Modifier.padding(
-                horizontal = 20.dp,
-                vertical = if (isLandscape) 8.dp else 12.dp,
-            ),
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    horizontal = 20.dp,
+                    vertical = if (isLandscape) 6.dp else 12.dp,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            StudioSegmentedControl(
+                labels = listOf(
+                    stringResource(R.string.tab_player),
+                    stringResource(R.string.tab_queue, queueItems.size),
+                    stringResource(R.string.tab_info),
+                ),
+                selectedIndex = activeTab,
+                onSelect = { activeTab = it },
+                modifier = if (isLandscape) Modifier.widthIn(max = 520.dp) else Modifier.fillMaxWidth(),
+            )
+        }
 
         when (activeTab) {
             0 -> PlayerControlsPane(
