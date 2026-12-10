@@ -9,6 +9,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.freepodcast.R
+import com.freepodcast.core.backup.FullBackupManager
 import com.freepodcast.core.settings.AppSettings
 import com.freepodcast.core.settings.AppSettingsRepository
 import com.freepodcast.core.settings.AppThemeMode
@@ -19,6 +20,8 @@ import com.freepodcast.data.local.db.dao.EpisodeSortOrder
 import com.freepodcast.data.local.db.dao.EpisodeSummary
 import com.freepodcast.data.local.db.dao.QueueEpisodeItem
 import com.freepodcast.data.local.db.dao.RecentEpisodeItem
+import com.freepodcast.data.local.db.entity.BookmarkEntity
+import com.freepodcast.data.local.db.entity.ListeningHistoryEntity
 import com.freepodcast.data.local.db.entity.SourceType
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
 import com.freepodcast.data.remote.directory.UnifiedDirectoryRepository
@@ -32,12 +35,16 @@ import com.freepodcast.playback.PlayerControllerHolder
 import com.freepodcast.playback.PlayerUiState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -48,6 +55,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     private val libraryRepo = LibraryRepository(application)
     private val directoryRepo = UnifiedDirectoryRepository(application)
     private val settingsRepo = AppSettingsRepository.getInstance(application)
+    private val backupManager = FullBackupManager(application)
 
     val settings: StateFlow<AppSettings> = settingsRepo.settings
 
@@ -82,6 +90,18 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     val queueItems: StateFlow<List<QueueEpisodeItem>> = libraryRepo.observeQueue()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val historyItems: StateFlow<List<ListeningHistoryEntity>> = libraryRepo.observeHistory(limit = 30)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val currentEpisodeBookmarks: StateFlow<List<BookmarkEntity>> = playerState
+        .map { if (it.isLiveRadio) null else it.episodeId }
+        .distinctUntilChanged()
+        .flatMapLatest { episodeId ->
+            if (episodeId == null) flowOf(emptyList()) else libraryRepo.observeBookmarks(episodeId)
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _recentEpisodes = MutableStateFlow<List<RecentEpisodeItem>>(emptyList())
@@ -267,6 +287,16 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         if (subscription.sourceType == SourceType.RADIO) {
             if (isMobileStreamingBlocked(isLocalUri = false)) return
             playerHolder.playSubscriptionRadio(subscription)
+            val streamUrl = subscription.streamUrl ?: subscription.feedUrl
+            recordHistoryAsync(
+                itemKey = "radio:$streamUrl",
+                isLiveRadio = true,
+                subscriptionId = subscription.id,
+                title = subscription.title,
+                subtitle = subscription.author,
+                streamOrAudioUrl = streamUrl,
+                artworkUrl = subscription.artworkUrl,
+            )
         } else {
             selectSubscription(subscription)
         }
@@ -287,19 +317,32 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun playEpisode(episode: EpisodeSummary, showTitle: String? = null) {
+    fun toggleSelectedAutoDownload() {
+        val current = _selectedSubscription.value ?: return
+        val next = !current.autoDownloadNew
+        _selectedSubscription.value = current.copy(autoDownloadNew = next)
         viewModelScope.launch {
-            val singlePayload = libraryRepo.getPlayableEpisodePayload(episode.id, showTitle) ?: return@launch
+            libraryRepo.setAutoDownloadNew(current.id, next)
+        }
+    }
+
+    fun playEpisode(episode: EpisodeSummary, showTitle: String? = null) {
+        playEpisodeById(episode.id, showTitle)
+    }
+
+    private fun playEpisodeById(episodeId: Long, showTitle: String? = null) {
+        viewModelScope.launch {
+            val singlePayload = libraryRepo.getPlayableEpisodePayload(episodeId, showTitle) ?: return@launch
             val isLocal = singlePayload.playableUri.startsWith("file:") ||
                 singlePayload.playableUri.startsWith("content:")
             if (isMobileStreamingBlocked(isLocalUri = isLocal)) return@launch
 
             var allPayloads = libraryRepo.getQueuePayloads()
-            var targetIndex = allPayloads.indexOfFirst { it.episode.id == episode.id }
+            var targetIndex = allPayloads.indexOfFirst { it.episode.id == episodeId }
             if (targetIndex < 0) {
-                libraryRepo.insertNextInQueue(episode.id, afterEpisodeId = null)
+                libraryRepo.insertNextInQueue(episodeId, afterEpisodeId = null)
                 allPayloads = libraryRepo.getQueuePayloads()
-                targetIndex = allPayloads.indexOfFirst { it.episode.id == episode.id }.coerceAtLeast(0)
+                targetIndex = allPayloads.indexOfFirst { it.episode.id == episodeId }.coerceAtLeast(0)
             }
             val shouldApplyDefaultSpeed = !playerState.value.hasMedia || playerState.value.isLiveRadio
             if (allPayloads.isNotEmpty()) {
@@ -310,6 +353,135 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
             if (shouldApplyDefaultSpeed) {
                 playerHolder.setPlaybackSpeed(settings.value.defaultPlaybackSpeed)
             }
+            recordHistoryAsync(
+                itemKey = "ep:${singlePayload.episode.id}",
+                isLiveRadio = false,
+                episodeId = singlePayload.episode.id,
+                subscriptionId = singlePayload.episode.subscriptionId,
+                title = singlePayload.episode.title,
+                subtitle = singlePayload.showTitle,
+                streamOrAudioUrl = singlePayload.episode.audioUrl,
+                artworkUrl = singlePayload.episode.artworkUrl,
+            )
+        }
+    }
+
+    fun playHistoryItem(item: ListeningHistoryEntity) {
+        if (item.isLiveRadio) {
+            if (isMobileStreamingBlocked(isLocalUri = false)) return
+            playerHolder.playRadioResult(
+                RadioStationResult(
+                    title = item.title,
+                    subtitle = item.subtitle,
+                    artworkUrl = item.artworkUrl,
+                    streamUrl = item.streamOrAudioUrl,
+                    codec = "",
+                    bitrateKbps = 0,
+                    isHls = item.streamOrAudioUrl.contains(".m3u8", ignoreCase = true),
+                    countryCode = "",
+                ),
+            )
+            recordHistoryAsync(
+                itemKey = item.itemKey,
+                isLiveRadio = true,
+                subscriptionId = item.subscriptionId,
+                title = item.title,
+                subtitle = item.subtitle,
+                streamOrAudioUrl = item.streamOrAudioUrl,
+                artworkUrl = item.artworkUrl,
+            )
+            return
+        }
+
+        val epId = item.episodeId
+        if (epId != null) {
+            viewModelScope.launch {
+                val payload = libraryRepo.getPlayableEpisodePayload(epId, item.subtitle)
+                if (payload != null) {
+                    playEpisodeById(epId, item.subtitle)
+                } else {
+                    if (isMobileStreamingBlocked(isLocalUri = false)) return@launch
+                    playerHolder.playPreviewEpisode(
+                        title = item.title,
+                        showTitle = item.subtitle,
+                        audioUrl = item.streamOrAudioUrl,
+                        artworkUrl = item.artworkUrl,
+                        descriptionHtml = "",
+                        defaultSpeed = settings.value.defaultPlaybackSpeed,
+                    )
+                    recordHistoryAsync(
+                        itemKey = item.itemKey,
+                        isLiveRadio = false,
+                        title = item.title,
+                        subtitle = item.subtitle,
+                        streamOrAudioUrl = item.streamOrAudioUrl,
+                        artworkUrl = item.artworkUrl,
+                    )
+                }
+            }
+        } else {
+            if (isMobileStreamingBlocked(isLocalUri = false)) return
+            playerHolder.playPreviewEpisode(
+                title = item.title,
+                showTitle = item.subtitle,
+                audioUrl = item.streamOrAudioUrl,
+                artworkUrl = item.artworkUrl,
+                descriptionHtml = "",
+                defaultSpeed = settings.value.defaultPlaybackSpeed,
+            )
+            recordHistoryAsync(
+                itemKey = item.itemKey,
+                isLiveRadio = false,
+                title = item.title,
+                subtitle = item.subtitle,
+                streamOrAudioUrl = item.streamOrAudioUrl,
+                artworkUrl = item.artworkUrl,
+            )
+        }
+    }
+
+    fun clearHistory() {
+        viewModelScope.launch {
+            libraryRepo.clearHistory()
+        }
+    }
+
+    fun addBookmark(positionMs: Long, note: String) {
+        val episodeId = playerState.value.takeIf { !it.isLiveRadio }?.episodeId ?: return
+        viewModelScope.launch {
+            libraryRepo.addBookmark(episodeId = episodeId, positionMs = positionMs, note = note)
+            _statusMessage.value = getApplication<Application>().getString(R.string.msg_bookmark_saved)
+        }
+    }
+
+    fun deleteBookmark(bookmarkId: Long) {
+        viewModelScope.launch {
+            libraryRepo.deleteBookmark(bookmarkId)
+            _statusMessage.value = getApplication<Application>().getString(R.string.msg_bookmark_deleted)
+        }
+    }
+
+    private fun recordHistoryAsync(
+        itemKey: String,
+        isLiveRadio: Boolean,
+        episodeId: Long? = null,
+        subscriptionId: Long? = null,
+        title: String,
+        subtitle: String = "",
+        streamOrAudioUrl: String,
+        artworkUrl: String? = null,
+    ) {
+        viewModelScope.launch {
+            libraryRepo.recordListeningHistory(
+                itemKey = itemKey,
+                isLiveRadio = isLiveRadio,
+                episodeId = episodeId,
+                subscriptionId = subscriptionId,
+                title = title,
+                subtitle = subtitle,
+                streamOrAudioUrl = streamOrAudioUrl,
+                artworkUrl = artworkUrl,
+            )
         }
     }
 
@@ -528,13 +700,22 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         fallbackArtworkUrl: String?,
     ) {
         if (isMobileStreamingBlocked(isLocalUri = false)) return
+        val artwork = episode.artworkUrl ?: fallbackArtworkUrl
         playerHolder.playPreviewEpisode(
             title = episode.title,
             showTitle = showTitle,
             audioUrl = episode.audioUrl,
-            artworkUrl = episode.artworkUrl ?: fallbackArtworkUrl,
+            artworkUrl = artwork,
             descriptionHtml = episode.descriptionHtml,
             defaultSpeed = settings.value.defaultPlaybackSpeed,
+        )
+        recordHistoryAsync(
+            itemKey = "preview:${episode.audioUrl}",
+            isLiveRadio = false,
+            title = episode.title,
+            subtitle = showTitle,
+            streamOrAudioUrl = episode.audioUrl,
+            artworkUrl = artwork,
         )
         _statusMessage.value = getApplication<Application>().getString(R.string.preview_playing_notice)
     }
@@ -585,6 +766,45 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     fun playRadioStation(station: RadioStationResult) {
         if (isMobileStreamingBlocked(isLocalUri = false)) return
         playerHolder.playRadioResult(station)
+        recordHistoryAsync(
+            itemKey = "radio:${station.streamUrl}",
+            isLiveRadio = true,
+            title = station.title,
+            subtitle = station.subtitle,
+            streamOrAudioUrl = station.streamUrl,
+            artworkUrl = station.artworkUrl,
+        )
+    }
+
+    fun exportFullBackup() {
+        viewModelScope.launch {
+            backupManager.exportBackupToDownloads()
+                .onSuccess { fileName ->
+                    _statusMessage.value = getApplication<Application>().getString(
+                        R.string.msg_backup_saved,
+                        fileName,
+                    )
+                }
+                .onFailure {
+                    _statusMessage.value = getApplication<Application>().getString(R.string.msg_backup_error)
+                }
+        }
+    }
+
+    fun restoreFullBackup(uri: Uri) {
+        viewModelScope.launch {
+            backupManager.restoreBackupFromUri(uri)
+                .onSuccess { restoredCount ->
+                    loadRecentEpisodes(reset = true)
+                    _statusMessage.value = getApplication<Application>().getString(
+                        R.string.msg_backup_restored,
+                        restoredCount,
+                    )
+                }
+                .onFailure {
+                    _statusMessage.value = getApplication<Application>().getString(R.string.msg_backup_error)
+                }
+        }
     }
 
     fun setWifiOnlyDownloadsAndSync(enabled: Boolean) = settingsRepo.setWifiOnlyDownloadsAndSync(enabled)

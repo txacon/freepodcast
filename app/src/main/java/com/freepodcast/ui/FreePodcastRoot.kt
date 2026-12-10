@@ -5,6 +5,8 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -86,6 +88,8 @@ fun FreePodcastRoot(
     val hasPodcastSubscriptions by viewModel.hasPodcastSubscriptions.collectAsStateWithLifecycle()
     val subscribedUrls by viewModel.subscribedUrls.collectAsStateWithLifecycle()
     val queueItems by viewModel.queueItems.collectAsStateWithLifecycle()
+    val historyItems by viewModel.historyItems.collectAsStateWithLifecycle()
+    val currentEpisodeBookmarks by viewModel.currentEpisodeBookmarks.collectAsStateWithLifecycle()
     val recentEpisodes by viewModel.recentEpisodes.collectAsStateWithLifecycle()
     val hasMoreRecentEpisodes by viewModel.hasMoreRecentEpisodes.collectAsStateWithLifecycle()
     val downloadedItems by viewModel.downloadedItems.collectAsStateWithLifecycle()
@@ -107,6 +111,10 @@ fun FreePodcastRoot(
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val cacheSizeBytes by viewModel.cacheSizeBytes.collectAsStateWithLifecycle()
+
+    val restoreBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri -> uri?.let(viewModel::restoreFullBackup) }
 
     LifecycleStartEffect(Unit) {
         viewModel.setUiVisible(true)
@@ -192,6 +200,7 @@ fun FreePodcastRoot(
                 subscriptions = subscriptions,
                 recentEpisodes = recentEpisodes,
                 hasMoreRecentEpisodes = hasMoreRecentEpisodes,
+                historyItems = historyItems,
                 downloadedItems = downloadedItems,
                 downloadedEpisodeIds = downloadedEpisodeIds,
                 activeDownloadEpisodeIds = activeDownloadEpisodeIds,
@@ -203,11 +212,14 @@ fun FreePodcastRoot(
                 onSubscriptionClick = viewModel::onSubscriptionTap,
                 onToggleFavorite = viewModel::toggleSubscriptionFavorite,
                 onToggleAutoCleanup = viewModel::toggleSelectedAutoCleanup,
+                onToggleAutoDownload = viewModel::toggleSelectedAutoDownload,
                 onRefreshSelectedFeed = viewModel::refreshSelectedFeed,
                 onSelectSortOrder = viewModel::setEpisodeSortOrder,
                 onLoadMoreSelectedEpisodes = viewModel::loadMoreSelectedEpisodes,
                 onOpenRecentEpisodes = { viewModel.loadRecentEpisodes(reset = true) },
                 onLoadMoreRecentEpisodes = { viewModel.loadRecentEpisodes(reset = false) },
+                onPlayHistoryItem = viewModel::playHistoryItem,
+                onClearHistory = viewModel::clearHistory,
                 onDismissSubscription = { viewModel.selectSubscription(null) },
                 onUnsubscribe = viewModel::unsubscribe,
                 onPlayEpisode = viewModel::playEpisode,
@@ -266,6 +278,7 @@ fun FreePodcastRoot(
             RootTab.PLAYER -> FullPlayerScreen(
                 state = playerState,
                 queueItems = queueItems,
+                bookmarks = currentEpisodeBookmarks,
                 onTogglePlayPause = viewModel.playerHolder::togglePlayPause,
                 onSeekBack = viewModel.playerHolder::seekBack,
                 onSeekForward = viewModel.playerHolder::seekForward,
@@ -279,6 +292,8 @@ fun FreePodcastRoot(
                 onMoveQueueItem = viewModel::moveQueueItem,
                 onRemoveQueueItem = viewModel::removeFromQueue,
                 onClearQueue = viewModel::clearQueue,
+                onAddBookmark = viewModel::addBookmark,
+                onDeleteBookmark = viewModel::deleteBookmark,
                 onClearError = viewModel::clearPlaybackError,
                 seekBackSeconds = settings.seekBackSeconds,
                 seekForwardSeconds = settings.seekForwardSeconds,
@@ -309,6 +324,10 @@ fun FreePodcastRoot(
             onSetGlobalAutoCleanup = viewModel::setGlobalAutoCleanup,
             onSetThemeMode = viewModel::setThemeMode,
             onClearCache = viewModel::clearTemporaryCache,
+            onExportBackup = viewModel::exportFullBackup,
+            onRestoreBackup = {
+                restoreBackupLauncher.launch(arrayOf("application/json", "*/*"))
+            },
             onOpenLanguageSettings = {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     val intent = Intent(Settings.ACTION_APP_LOCALE_SETTINGS).apply {

@@ -18,6 +18,7 @@ import com.freepodcast.data.local.db.entity.SourceType
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
 import com.freepodcast.data.remote.rss.ParsedFeed
 import com.freepodcast.data.remote.rss.RssFeedParser
+import com.freepodcast.data.repository.LibraryRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -49,6 +50,7 @@ class FeedSyncWorker(
         val now = System.currentTimeMillis()
         val syncDispatcher = Dispatchers.IO.limitedParallelism(MAX_CONCURRENT_FEEDS)
         var anyTransientError = false
+        val autoDownloadEpisodeIds = ArrayList<Long>()
 
         for (feedChunk in podcasts.chunked(FEED_CHUNK_SIZE)) {
             val fetchResults = coroutineScope {
@@ -65,6 +67,12 @@ class FeedSyncWorker(
 
             val updatedFeeds = fetchResults.filterIsInstance<FetchResult.Updated>()
             if (updatedFeeds.isNotEmpty()) {
+                val autoDownloadSubIds = updatedFeeds
+                    .asSequence()
+                    .filter { it.subscription.autoDownloadNew }
+                    .map { it.subscription.id }
+                    .toHashSet()
+
                 val chunkEpisodes = updatedFeeds.flatMap { result ->
                     result.parsed.episodes.map { ep ->
                         EpisodeEntity(
@@ -81,10 +89,24 @@ class FeedSyncWorker(
                     }
                 }
 
-                db.withTransaction {
+                val chunkAutoDownloadIds = db.withTransaction {
                     val episodeDao = db.episodeDao()
+                    val newestInsertedBySub = HashMap<Long, Pair<Long, Long>>()
                     chunkEpisodes.chunked(EPISODE_INSERT_BATCH_SIZE).forEach { batch ->
-                        episodeDao.insertNewEpisodes(batch)
+                        val insertedRowIds = episodeDao.insertNewEpisodes(batch)
+                        if (autoDownloadSubIds.isNotEmpty()) {
+                            insertedRowIds.forEachIndexed { index, rowId ->
+                                if (rowId > 0L) {
+                                    val ep = batch[index]
+                                    if (ep.subscriptionId in autoDownloadSubIds) {
+                                        val currentBest = newestInsertedBySub[ep.subscriptionId]
+                                        if (currentBest == null || ep.publishedAt > currentBest.first) {
+                                            newestInsertedBySub[ep.subscriptionId] = ep.publishedAt to rowId
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                     val subDao = db.subscriptionDao()
                     for (item in updatedFeeds) {
@@ -100,7 +122,16 @@ class FeedSyncWorker(
                             syncedAt = now,
                         )
                     }
+                    newestInsertedBySub.values.map { it.second }
                 }
+                autoDownloadEpisodeIds.addAll(chunkAutoDownloadIds)
+            }
+        }
+
+        if (autoDownloadEpisodeIds.isNotEmpty()) {
+            val repo = LibraryRepository(applicationContext)
+            for (episodeId in autoDownloadEpisodeIds) {
+                runCatching { repo.enqueueDownloadById(episodeId) }
             }
         }
 

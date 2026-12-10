@@ -71,6 +71,7 @@ import com.freepodcast.data.local.db.dao.DownloadedEpisodeItem
 import com.freepodcast.data.local.db.dao.EpisodeSortOrder
 import com.freepodcast.data.local.db.dao.EpisodeSummary
 import com.freepodcast.data.local.db.dao.RecentEpisodeItem
+import com.freepodcast.data.local.db.entity.ListeningHistoryEntity
 import com.freepodcast.data.local.db.entity.SourceType
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
 import com.freepodcast.ui.components.StudioArtworkBox
@@ -85,6 +86,7 @@ import java.util.Locale
 private enum class HomeQuickSheet {
     NONE,
     NEW_EPISODES,
+    HISTORY,
     DOWNLOADS,
 }
 
@@ -103,6 +105,7 @@ fun HomeScreen(
     subscriptions: List<SubscriptionEntity>,
     recentEpisodes: List<RecentEpisodeItem>,
     hasMoreRecentEpisodes: Boolean,
+    historyItems: List<ListeningHistoryEntity>,
     downloadedItems: List<DownloadedEpisodeItem>,
     downloadedEpisodeIds: Set<Long>,
     activeDownloadEpisodeIds: Set<Long>,
@@ -114,11 +117,14 @@ fun HomeScreen(
     onSubscriptionClick: (SubscriptionEntity) -> Unit,
     onToggleFavorite: (SubscriptionEntity) -> Unit,
     onToggleAutoCleanup: () -> Unit,
+    onToggleAutoDownload: () -> Unit,
     onRefreshSelectedFeed: () -> Unit,
     onSelectSortOrder: (EpisodeSortOrder) -> Unit,
     onLoadMoreSelectedEpisodes: () -> Unit,
     onOpenRecentEpisodes: () -> Unit,
     onLoadMoreRecentEpisodes: () -> Unit,
+    onPlayHistoryItem: (ListeningHistoryEntity) -> Unit,
+    onClearHistory: () -> Unit,
     onDismissSubscription: () -> Unit,
     onUnsubscribe: (Long) -> Unit,
     onPlayEpisode: (EpisodeSummary, String?) -> Unit,
@@ -181,6 +187,7 @@ fun HomeScreen(
                         onOpenRecentEpisodes()
                         quickSheet = HomeQuickSheet.NEW_EPISODES
                     },
+                    onOpenHistory = { quickSheet = HomeQuickSheet.HISTORY },
                     onOpenDownloads = {
                         onOpenDownloads()
                         quickSheet = HomeQuickSheet.DOWNLOADS
@@ -193,7 +200,7 @@ fun HomeScreen(
             Spacer(modifier = Modifier.height(14.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -210,11 +217,13 @@ fun HomeScreen(
                         onOpenRecentEpisodes()
                         quickSheet = HomeQuickSheet.NEW_EPISODES
                     },
+                    onOpenHistory = { quickSheet = HomeQuickSheet.HISTORY },
                     onOpenDownloads = {
                         onOpenDownloads()
                         quickSheet = HomeQuickSheet.DOWNLOADS
                     },
                     onOpenSettings = onOpenSettings,
+                    modifier = Modifier.weight(1f),
                 )
             }
 
@@ -294,15 +303,28 @@ fun HomeScreen(
                         contentDescription = stringResource(R.string.action_refresh_feed),
                         onClick = onRefreshSelectedFeed,
                     )
+                    StudioCircularIconButton(
+                        icon = Icons.Outlined.DeleteOutline,
+                        contentDescription = stringResource(R.string.action_unsubscribe),
+                        onClick = { pendingUnsubscribe = selectedSubscription },
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     StudioPillChip(
                         label = stringResource(R.string.label_auto_cleanup),
                         selected = selectedSubscription.autoCleanupPlayed,
                         onClick = onToggleAutoCleanup,
                     )
-                    StudioCircularIconButton(
-                        icon = Icons.Outlined.DeleteOutline,
-                        contentDescription = stringResource(R.string.action_unsubscribe),
-                        onClick = { pendingUnsubscribe = selectedSubscription },
+                    StudioPillChip(
+                        label = stringResource(R.string.label_auto_download),
+                        selected = selectedSubscription.autoDownloadNew,
+                        onClick = onToggleAutoDownload,
                     )
                 }
                 if (isRefreshingFeed) {
@@ -412,6 +434,64 @@ fun HomeScreen(
                             loadMoreFooter(
                                 key = "load_more_recent",
                                 onLoadMore = onLoadMoreRecentEpisodes,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (quickSheet == HomeQuickSheet.HISTORY) {
+        ModalBottomSheet(
+            onDismissRequest = { quickSheet = HomeQuickSheet.NONE },
+            containerColor = StudioColors.Surface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.home_history),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = StudioColors.TextPrimary,
+                    )
+                    if (historyItems.isNotEmpty()) {
+                        TextButton(onClick = onClearHistory) {
+                            Text(
+                                text = stringResource(R.string.label_clear),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = StudioColors.Amber,
+                            )
+                        }
+                    }
+                }
+                StudioHairlineDivider(modifier = Modifier.padding(vertical = 10.dp))
+                if (historyItems.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.empty_history),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 24.dp),
+                    )
+                } else {
+                    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                        itemsIndexed(historyItems, key = { _, item -> item.id }) { index, item ->
+                            if (index > 0) {
+                                StudioHairlineDivider()
+                            }
+                            HistoryItemRow(
+                                item = item,
+                                onPlay = {
+                                    onPlayHistoryItem(item)
+                                    quickSheet = HomeQuickSheet.NONE
+                                },
                             )
                         }
                     }
@@ -555,29 +635,103 @@ private fun HomeUtilityPillsRow(
     downloadedCount: Int,
     quickSheet: HomeQuickSheet,
     onOpenNewEpisodes: () -> Unit,
+    onOpenHistory: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StudioUtilityPill(
-            label = stringResource(R.string.home_new_episodes),
-            onClick = onOpenNewEpisodes,
-            highlighted = quickSheet == HomeQuickSheet.NEW_EPISODES,
-        )
-        StudioUtilityPill(
-            label = stringResource(R.string.home_downloads_count, downloadedCount),
-            onClick = onOpenDownloads,
-            highlighted = quickSheet == HomeQuickSheet.DOWNLOADS,
-        )
+        Row(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StudioUtilityPill(
+                label = stringResource(R.string.home_new_episodes),
+                onClick = onOpenNewEpisodes,
+                highlighted = quickSheet == HomeQuickSheet.NEW_EPISODES,
+            )
+            StudioUtilityPill(
+                label = stringResource(R.string.home_history),
+                onClick = onOpenHistory,
+                highlighted = quickSheet == HomeQuickSheet.HISTORY,
+            )
+            StudioUtilityPill(
+                label = stringResource(R.string.home_downloads_count, downloadedCount),
+                onClick = onOpenDownloads,
+                highlighted = quickSheet == HomeQuickSheet.DOWNLOADS,
+            )
+        }
         StudioCircularIconButton(
             icon = Icons.Outlined.Settings,
             contentDescription = stringResource(R.string.action_settings),
             onClick = onOpenSettings,
             size = 34.dp,
             iconSize = 17.dp,
+        )
+    }
+}
+
+@Composable
+private fun HistoryItemRow(
+    item: ListeningHistoryEntity,
+    onPlay: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onPlay)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StudioArtworkBox(
+            artworkUrl = item.artworkUrl,
+            contentDescription = item.title,
+            cornerRadius = 10.dp,
+            fallbackIconSize = 20.dp,
+            modifier = Modifier.size(44.dp),
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = StudioColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (item.isLiveRadio) {
+                    StudioLiveBadge(text = stringResource(R.string.badge_live))
+                }
+                val metaText = item.subtitle.ifBlank {
+                    stringResource(if (item.isLiveRadio) R.string.label_live_radio else R.string.label_podcast)
+                }
+                Text(
+                    text = metaText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = StudioColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        StudioCircularIconButton(
+            icon = Icons.Outlined.PlayArrow,
+            contentDescription = stringResource(R.string.action_play),
+            onClick = onPlay,
+            active = true,
         )
     }
 }

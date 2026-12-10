@@ -7,12 +7,16 @@ import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.freepodcast.data.local.db.dao.BookmarkDao
 import com.freepodcast.data.local.db.dao.DownloadDao
 import com.freepodcast.data.local.db.dao.EpisodeDao
+import com.freepodcast.data.local.db.dao.ListeningHistoryDao
 import com.freepodcast.data.local.db.dao.PlaybackQueueDao
 import com.freepodcast.data.local.db.dao.SubscriptionDao
+import com.freepodcast.data.local.db.entity.BookmarkEntity
 import com.freepodcast.data.local.db.entity.DownloadEntity
 import com.freepodcast.data.local.db.entity.EpisodeEntity
+import com.freepodcast.data.local.db.entity.ListeningHistoryEntity
 import com.freepodcast.data.local.db.entity.PlaybackQueueEntity
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
 
@@ -22,8 +26,10 @@ import com.freepodcast.data.local.db.entity.SubscriptionEntity
         EpisodeEntity::class,
         DownloadEntity::class,
         PlaybackQueueEntity::class,
+        ListeningHistoryEntity::class,
+        BookmarkEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -33,6 +39,8 @@ abstract class FreePodcastDatabase : RoomDatabase() {
     abstract fun episodeDao(): EpisodeDao
     abstract fun downloadDao(): DownloadDao
     abstract fun playbackQueueDao(): PlaybackQueueDao
+    abstract fun listeningHistoryDao(): ListeningHistoryDao
+    abstract fun bookmarkDao(): BookmarkDao
 
     companion object {
         private const val DB_NAME = "freepodcast.db"
@@ -81,6 +89,27 @@ abstract class FreePodcastDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE subscriptions ADD COLUMN auto_download_new INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS listening_history (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, item_key TEXT NOT NULL, is_live_radio INTEGER NOT NULL, episode_id INTEGER, subscription_id INTEGER, title TEXT NOT NULL, subtitle TEXT NOT NULL, stream_or_audio_url TEXT NOT NULL, artwork_url TEXT, played_at INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_listening_history_item_key ON listening_history (item_key)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_listening_history_played_at ON listening_history (played_at)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS bookmarks (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, episode_id INTEGER NOT NULL, position_ms INTEGER NOT NULL, note TEXT NOT NULL, created_at INTEGER NOT NULL, FOREIGN KEY(episode_id) REFERENCES episodes(id) ON UPDATE NO ACTION ON DELETE CASCADE)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_bookmarks_episode_id_position_ms ON bookmarks (episode_id, position_ms)",
+                )
+            }
+        }
+
         @Volatile
         private var instance: FreePodcastDatabase? = null
 
@@ -91,7 +120,7 @@ abstract class FreePodcastDatabase : RoomDatabase() {
                     FreePodcastDatabase::class.java,
                     DB_NAME,
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .build()
                     .also { instance = it }

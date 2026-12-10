@@ -14,6 +14,9 @@ interface SubscriptionDao {
     @Query("SELECT * FROM subscriptions ORDER BY title ASC")
     fun observeAll(): Flow<List<SubscriptionEntity>>
 
+    @Query("SELECT * FROM subscriptions ORDER BY title ASC")
+    suspend fun getAll(): List<SubscriptionEntity>
+
     @Query("SELECT * FROM subscriptions WHERE source_type = :type")
     suspend fun getByType(type: SourceType): List<SubscriptionEntity>
 
@@ -72,6 +75,9 @@ interface SubscriptionDao {
 
     @Query("UPDATE subscriptions SET auto_cleanup_played = :enabled WHERE id = :id")
     suspend fun setAutoCleanup(id: Long, enabled: Boolean)
+
+    @Query("UPDATE subscriptions SET auto_download_new = :enabled WHERE id = :id")
+    suspend fun setAutoDownloadNew(id: Long, enabled: Boolean)
 
     @Query("DELETE FROM subscriptions WHERE id = :id")
     suspend fun deleteById(id: Long)

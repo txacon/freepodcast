@@ -28,6 +28,7 @@ import androidx.media3.session.SessionResult
 import com.freepodcast.MainActivity
 import com.freepodcast.core.settings.AppSettingsRepository
 import com.freepodcast.data.local.db.FreePodcastDatabase
+import com.freepodcast.widget.FreePodcastWidgetProvider
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -117,6 +118,7 @@ class FreePodcastMediaService : MediaLibraryService() {
                 applySkipSilence()
                 applyVoiceBoost()
                 publishSessionExtras()
+                pushWidgetSnapshot()
                 return
             }
             val extras = mediaItem.mediaMetadata.extras
@@ -143,10 +145,12 @@ class FreePodcastMediaService : MediaLibraryService() {
             applySkipSilence()
             applyVoiceBoost()
             publishSessionExtras()
+            pushWidgetSnapshot()
         }
 
         override fun onMetadata(metadata: Metadata) {
             var changed = false
+            var icyTitleChanged = false
             for (i in 0 until metadata.length()) {
                 when (val entry = metadata.get(i)) {
                     is IcyInfo -> {
@@ -154,6 +158,7 @@ class FreePodcastMediaService : MediaLibraryService() {
                         if (title.isNotEmpty() && title != icyNowPlaying) {
                             icyNowPlaying = title
                             changed = true
+                            icyTitleChanged = true
                         }
                         val url = entry.url?.trim().orEmpty()
                         if (url.isNotEmpty() && url != icyUrl) {
@@ -187,6 +192,9 @@ class FreePodcastMediaService : MediaLibraryService() {
             }
             if (changed) {
                 publishSessionExtras()
+            }
+            if (icyTitleChanged) {
+                pushWidgetSnapshot()
             }
         }
 
@@ -234,6 +242,7 @@ class FreePodcastMediaService : MediaLibraryService() {
                 persistLastTrackedProgress()
             }
             updateWakeMode(isPlaying = isPlaying, playbackState = player.playbackState)
+            pushWidgetSnapshot(isPlayingOverride = isPlaying)
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -499,6 +508,46 @@ class FreePodcastMediaService : MediaLibraryService() {
         }
     }
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            FreePodcastWidgetProvider.ACTION_TOGGLE_PLAY -> {
+                if (::player.isInitialized && player.mediaItemCount > 0) {
+                    if (player.isPlaying) {
+                        player.pause()
+                    } else {
+                        if (player.playbackState == Player.STATE_IDLE) {
+                            player.prepare()
+                        }
+                        player.play()
+                    }
+                }
+            }
+
+            FreePodcastWidgetProvider.ACTION_SEEK_BACK -> {
+                if (::player.isInitialized && !isCurrentLiveRadio() && player.mediaItemCount > 0) {
+                    val backMs = settingsRepository.settings.value.seekBackSeconds * 1_000L
+                    val target = (player.currentPosition - backMs).coerceAtLeast(0L)
+                    player.seekTo(target)
+                }
+            }
+
+            FreePodcastWidgetProvider.ACTION_SEEK_FORWARD -> {
+                if (::player.isInitialized && !isCurrentLiveRadio() && player.mediaItemCount > 0) {
+                    val forwardMs = settingsRepository.settings.value.seekForwardSeconds * 1_000L
+                    val duration = player.duration
+                    val rawTarget = player.currentPosition + forwardMs
+                    val target = if (duration != C.TIME_UNSET && duration > 0L) {
+                        rawTarget.coerceAtMost(duration)
+                    } else {
+                        rawTarget
+                    }
+                    player.seekTo(target)
+                }
+            }
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? {
         return mediaLibrarySession
     }
@@ -515,6 +564,7 @@ class FreePodcastMediaService : MediaLibraryService() {
     override fun onDestroy() {
         snapshotCurrentTrack()
         persistLastTrackedProgress()
+        pushWidgetSnapshot(isPlayingOverride = false)
         releaseLoudnessEnhancer()
         sleepTimerController.release()
         serviceScope.cancel()
@@ -540,6 +590,32 @@ class FreePodcastMediaService : MediaLibraryService() {
 
     private fun publishSessionExtras() {
         mediaLibrarySession?.setSessionExtras(buildSessionExtrasBundle())
+    }
+
+    private fun pushWidgetSnapshot(isPlayingOverride: Boolean? = null) {
+        if (!::player.isInitialized) return
+        val item = player.currentMediaItem
+        val hasMedia = player.mediaItemCount > 0 && item != null
+        val metadata = item?.mediaMetadata
+        val isLiveRadio = metadata?.extras?.getBoolean(EXTRA_IS_LIVE_RADIO, false) == true
+        val title = metadata?.title?.toString().orEmpty()
+        val baseSubtitle = metadata?.artist?.toString().orEmpty()
+            .ifBlank { metadata?.albumTitle?.toString().orEmpty() }
+        val subtitle = if (isLiveRadio && icyNowPlaying.isNotBlank()) {
+            icyNowPlaying
+        } else {
+            baseSubtitle
+        }
+        val isPlaying = isPlayingOverride ?: player.isPlaying
+
+        FreePodcastWidgetProvider.updateAllWidgets(
+            context = applicationContext,
+            title = title,
+            subtitle = subtitle,
+            isPlaying = isPlaying,
+            isLiveRadio = isLiveRadio,
+            hasMedia = hasMedia,
+        )
     }
 
     private fun buildSessionExtrasBundle(): Bundle = Bundle().apply {

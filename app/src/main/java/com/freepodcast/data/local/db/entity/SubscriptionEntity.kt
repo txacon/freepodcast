@@ -69,6 +69,9 @@ data class SubscriptionEntity(
     @ColumnInfo(name = "auto_cleanup_played")
     val autoCleanupPlayed: Boolean = true,
 
+    @ColumnInfo(name = "auto_download_new", defaultValue = "0")
+    val autoDownloadNew: Boolean = false,
+
     @ColumnInfo(name = "is_favorite")
     val isFavorite: Boolean = false,
 

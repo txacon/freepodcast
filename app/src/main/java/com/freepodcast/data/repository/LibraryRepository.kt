@@ -18,9 +18,11 @@ import com.freepodcast.data.local.db.dao.EpisodeSortOrder
 import com.freepodcast.data.local.db.dao.EpisodeSummary
 import com.freepodcast.data.local.db.dao.QueueEpisodeItem
 import com.freepodcast.data.local.db.dao.RecentEpisodeItem
+import com.freepodcast.data.local.db.entity.BookmarkEntity
 import com.freepodcast.data.local.db.entity.DownloadEntity
 import com.freepodcast.data.local.db.entity.DownloadStatus
 import com.freepodcast.data.local.db.entity.EpisodeEntity
+import com.freepodcast.data.local.db.entity.ListeningHistoryEntity
 import com.freepodcast.data.local.db.entity.PlaybackQueueEntity
 import com.freepodcast.data.local.db.entity.SourceType
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
@@ -61,6 +63,8 @@ class LibraryRepository(context: Context) {
     private val episodeDao = db.episodeDao()
     private val downloadDao = db.downloadDao()
     private val playbackQueueDao = db.playbackQueueDao()
+    private val listeningHistoryDao = db.listeningHistoryDao()
+    private val bookmarkDao = db.bookmarkDao()
     private val httpClient = OkHttpFactory.getClient(appContext)
     private val downloadManager = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
 
@@ -391,6 +395,65 @@ class LibraryRepository(context: Context) {
         subscriptionDao.setAutoCleanup(subscriptionId, enabled)
     }
 
+    suspend fun setAutoDownloadNew(subscriptionId: Long, enabled: Boolean) = withContext(Dispatchers.IO) {
+        subscriptionDao.setAutoDownloadNew(subscriptionId, enabled)
+    }
+
+    fun observeHistory(limit: Int = 30): Flow<List<ListeningHistoryEntity>> =
+        listeningHistoryDao.observeRecent(limit)
+
+    suspend fun recordListeningHistory(
+        itemKey: String,
+        isLiveRadio: Boolean,
+        episodeId: Long? = null,
+        subscriptionId: Long? = null,
+        title: String,
+        subtitle: String = "",
+        streamOrAudioUrl: String,
+        artworkUrl: String? = null,
+    ) {
+        withContext(Dispatchers.IO) {
+            db.withTransaction {
+                listeningHistoryDao.upsert(
+                    ListeningHistoryEntity(
+                        itemKey = itemKey,
+                        isLiveRadio = isLiveRadio,
+                        episodeId = episodeId,
+                        subscriptionId = subscriptionId,
+                        title = title,
+                        subtitle = subtitle,
+                        streamOrAudioUrl = streamOrAudioUrl,
+                        artworkUrl = artworkUrl,
+                        playedAt = System.currentTimeMillis(),
+                    ),
+                )
+                listeningHistoryDao.pruneOld(MAX_HISTORY_ROWS)
+            }
+        }
+    }
+
+    suspend fun clearHistory() = withContext(Dispatchers.IO) {
+        listeningHistoryDao.clearAll()
+    }
+
+    fun observeBookmarks(episodeId: Long): Flow<List<BookmarkEntity>> =
+        bookmarkDao.observeForEpisode(episodeId)
+
+    suspend fun addBookmark(episodeId: Long, positionMs: Long, note: String): Long =
+        withContext(Dispatchers.IO) {
+            bookmarkDao.insert(
+                BookmarkEntity(
+                    episodeId = episodeId,
+                    positionMs = positionMs.coerceAtLeast(0L),
+                    note = note.trim(),
+                ),
+            )
+        }
+
+    suspend fun deleteBookmark(bookmarkId: Long) = withContext(Dispatchers.IO) {
+        bookmarkDao.deleteById(bookmarkId)
+    }
+
     suspend fun unsubscribe(subscriptionId: Long) = withContext(Dispatchers.IO) {
         subscriptionDao.deleteById(subscriptionId)
     }
@@ -411,19 +474,32 @@ class LibraryRepository(context: Context) {
     }
 
     suspend fun enqueueDownload(episode: EpisodeSummary) = withContext(Dispatchers.IO) {
-        val existing = downloadDao.getByEpisodeId(episode.id)
+        enqueueDownloadInternal(episode.id, episode.title, episode.audioUrl)
+    }
+
+    suspend fun enqueueDownloadById(episodeId: Long) = withContext(Dispatchers.IO) {
+        val episode = episodeDao.getById(episodeId) ?: return@withContext
+        enqueueDownloadInternal(episode.id, episode.title, episode.audioUrl)
+    }
+
+    private suspend fun enqueueDownloadInternal(
+        episodeId: Long,
+        title: String,
+        audioUrl: String,
+    ) {
+        val existing = downloadDao.getByEpisodeId(episodeId)
         if (existing?.status == DownloadStatus.COMPLETED || existing?.status == DownloadStatus.DOWNLOADING) {
-            return@withContext
+            return
         }
 
         val targetDir = appContext.getExternalFilesDir(Environment.DIRECTORY_PODCASTS)
             ?: File(appContext.filesDir, "podcasts").apply { mkdirs() }
-        val fileName = "ep_${episode.id}_${episode.audioUrl.hashCode().toUInt()}.mp3"
+        val fileName = "ep_${episodeId}_${audioUrl.hashCode().toUInt()}.mp3"
         val destFile = File(targetDir, fileName)
 
         val wifiOnly = AppSettingsRepository.getInstance(appContext).settings.value.wifiOnlyDownloadsAndSync
-        val request = DownloadManager.Request(Uri.parse(episode.audioUrl))
-            .setTitle(episode.title)
+        val request = DownloadManager.Request(Uri.parse(audioUrl))
+            .setTitle(title)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setAllowedOverMetered(!wifiOnly)
             .setAllowedOverRoaming(false)
@@ -432,7 +508,7 @@ class LibraryRepository(context: Context) {
         val downloadId = downloadManager.enqueue(request)
         downloadDao.upsert(
             DownloadEntity(
-                episodeId = episode.id,
+                episodeId = episodeId,
                 systemDownloadId = downloadId,
                 localFileUri = Uri.fromFile(destFile).toString(),
                 status = DownloadStatus.DOWNLOADING,
@@ -771,5 +847,6 @@ class LibraryRepository(context: Context) {
         private const val EPISODE_INSERT_BATCH_SIZE = 250
         private const val OPML_BUFFER_BYTES = 32 * 1024
         private const val DEFAULT_OPML_FILENAME = "freepodcast_subscriptions.opml"
+        private const val MAX_HISTORY_ROWS = 30
     }
 }

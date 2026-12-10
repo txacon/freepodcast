@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -83,6 +85,8 @@ fun SettingsModalSheet(
     onSetGlobalAutoCleanup: (Boolean) -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
     onClearCache: () -> Unit,
+    onExportBackup: () -> Unit,
+    onRestoreBackup: () -> Unit,
     onOpenLanguageSettings: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -156,6 +160,13 @@ fun SettingsModalSheet(
                         onSetSyncIntervalHours = onSetSyncIntervalHours,
                         onSetGlobalAutoCleanup = onSetGlobalAutoCleanup,
                         onClearCache = onClearCache,
+                    )
+                }
+
+                item(key = "backup") {
+                    BackupSectionCard(
+                        onExportBackup = onExportBackup,
+                        onRestoreBackup = onRestoreBackup,
                     )
                 }
 
@@ -412,6 +423,43 @@ private fun StorageSectionCard(
             actionLabel = stringResource(R.string.settings_clear_cache_action),
             onActionClick = onClearCache,
         )
+    }
+}
+
+@Composable
+private fun BackupSectionCard(
+    onExportBackup: () -> Unit,
+    onRestoreBackup: () -> Unit,
+) {
+    SettingsSectionBlock(title = stringResource(R.string.settings_section_backup)) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_backup_title),
+                style = MaterialTheme.typography.bodyLarge,
+                color = StudioColors.TextPrimary,
+            )
+            Text(
+                text = stringResource(R.string.settings_backup_help),
+                style = MaterialTheme.typography.bodySmall,
+                color = StudioColors.TextSecondary,
+            )
+            SettingsChipWrapRow {
+                StudioUtilityPill(
+                    label = stringResource(R.string.settings_backup_export),
+                    leadingIcon = Icons.Outlined.Upload,
+                    highlighted = true,
+                    onClick = onExportBackup,
+                )
+                StudioUtilityPill(
+                    label = stringResource(R.string.settings_backup_import),
+                    leadingIcon = Icons.Outlined.Download,
+                    onClick = onRestoreBackup,
+                )
+            }
+        }
     }
 }
 

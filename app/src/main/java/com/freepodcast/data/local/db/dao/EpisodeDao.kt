@@ -30,6 +30,16 @@ data class RecentEpisodeItem(
     @ColumnInfo(name = "show_title") val showTitle: String,
 )
 
+data class EpisodeProgressSnapshot(
+    @ColumnInfo(name = "id") val episodeId: Long,
+    @ColumnInfo(name = "subscription_id") val subscriptionId: Long,
+    @ColumnInfo(name = "guid") val guid: String,
+    @ColumnInfo(name = "position_ms") val positionMs: Long,
+    @ColumnInfo(name = "duration_ms") val durationMs: Long,
+    @ColumnInfo(name = "is_played") val isPlayed: Boolean,
+    @ColumnInfo(name = "last_played_at") val lastPlayedAt: Long?,
+)
+
 enum class EpisodeSortOrder {
     NEWEST,
     OLDEST,
@@ -176,5 +186,37 @@ interface EpisodeDao {
         durationMs: Long,
         isPlayed: Boolean,
         playedAt: Long,
+    )
+
+    @Query(
+        """
+        SELECT id, subscription_id, guid, playback_position_ms AS position_ms,
+               duration_ms, is_played, last_played_at
+        FROM episodes
+        WHERE playback_position_ms > 0 OR is_played = 1
+        """,
+    )
+    suspend fun getProgressSnapshots(): List<EpisodeProgressSnapshot>
+
+    @Query("SELECT * FROM episodes WHERE subscription_id = :subscriptionId AND guid IN (:guids)")
+    suspend fun getBySubscriptionAndGuids(subscriptionId: Long, guids: List<String>): List<EpisodeEntity>
+
+    @Query(
+        """
+        UPDATE episodes
+        SET playback_position_ms = :positionMs,
+            duration_ms = CASE WHEN :durationMs > 0 THEN :durationMs ELSE duration_ms END,
+            is_played = :isPlayed,
+            last_played_at = COALESCE(:playedAt, last_played_at)
+        WHERE subscription_id = :subscriptionId AND guid = :guid
+        """,
+    )
+    suspend fun restoreProgress(
+        subscriptionId: Long,
+        guid: String,
+        positionMs: Long,
+        durationMs: Long,
+        isPlayed: Boolean,
+        playedAt: Long?,
     )
 }

@@ -33,12 +33,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.BookmarkAdd
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -46,6 +49,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -80,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.freepodcast.R
 import com.freepodcast.data.local.db.dao.QueueEpisodeItem
+import com.freepodcast.data.local.db.entity.BookmarkEntity
 import com.freepodcast.playback.LiveStreamMetadata
 import com.freepodcast.playback.PlayerUiState
 import com.freepodcast.playback.SleepTimerMode
@@ -200,6 +206,7 @@ fun MiniPlayerBar(
 fun FullPlayerScreen(
     state: PlayerUiState,
     queueItems: List<QueueEpisodeItem>,
+    bookmarks: List<BookmarkEntity>,
     onTogglePlayPause: () -> Unit,
     onSeekBack: () -> Unit,
     onSeekForward: () -> Unit,
@@ -213,6 +220,8 @@ fun FullPlayerScreen(
     onMoveQueueItem: (Int, Int) -> Unit,
     onRemoveQueueItem: (Long, Int) -> Unit,
     onClearQueue: () -> Unit,
+    onAddBookmark: (positionMs: Long, note: String) -> Unit,
+    onDeleteBookmark: (Long) -> Unit,
     onClearError: () -> Unit,
     seekBackSeconds: Int = 15,
     seekForwardSeconds: Int = 30,
@@ -276,7 +285,13 @@ fun FullPlayerScreen(
                 onClearQueue = onClearQueue,
             )
 
-            else -> UnifiedInfoPane(state = state, onSeekTo = onSeekTo)
+            else -> UnifiedInfoPane(
+                state = state,
+                bookmarks = bookmarks,
+                onSeekTo = onSeekTo,
+                onAddBookmark = onAddBookmark,
+                onDeleteBookmark = onDeleteBookmark,
+            )
         }
     }
 }
@@ -1028,7 +1043,10 @@ private fun QueueEpisodeRow(
 @Composable
 private fun UnifiedInfoPane(
     state: PlayerUiState,
+    bookmarks: List<BookmarkEntity>,
     onSeekTo: (Long) -> Unit,
+    onAddBookmark: (positionMs: Long, note: String) -> Unit,
+    onDeleteBookmark: (Long) -> Unit,
 ) {
     if (!state.hasMedia) {
         Box(
@@ -1045,6 +1063,10 @@ private fun UnifiedInfoPane(
         }
         return
     }
+
+    var showBookmarkDialog by remember { mutableStateOf(false) }
+    var bookmarkTargetMs by remember { mutableLongStateOf(0L) }
+    var bookmarkNoteInput by remember { mutableStateOf("") }
 
     val qualityText = remember(state.liveMetadata) {
         formatAudioQuality(state.liveMetadata)
@@ -1151,6 +1173,75 @@ private fun UnifiedInfoPane(
                 }
             }
 
+            if (state.episodeId != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    StudioSectionLabel(text = stringResource(R.string.info_bookmarks))
+                    StudioUtilityPill(
+                        label = stringResource(R.string.action_add_bookmark),
+                        leadingIcon = Icons.Outlined.BookmarkAdd,
+                        highlighted = true,
+                        onClick = {
+                            bookmarkTargetMs = state.positionMs.coerceAtLeast(0L)
+                            bookmarkNoteInput = ""
+                            showBookmarkDialog = true
+                        },
+                    )
+                }
+
+                if (bookmarks.isNotEmpty()) {
+                    InfoCard {
+                        bookmarks.forEachIndexed { index, bm ->
+                            if (index > 0) {
+                                StudioHairlineDivider()
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onSeekTo(bm.positionMs) }
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Surface(
+                                    color = StudioColors.AmberTint,
+                                    shape = CircleShape,
+                                    border = BorderStroke(1.dp, StudioColors.Amber.copy(alpha = 0.45f)),
+                                ) {
+                                    Text(
+                                        text = formatDuration(bm.positionMs),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFeatureSettings = "tnum",
+                                            fontWeight = FontWeight.SemiBold,
+                                        ),
+                                        color = StudioColors.Amber,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    )
+                                }
+                                Text(
+                                    text = bm.note.ifBlank { state.title },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (bm.note.isBlank()) StudioColors.TextSecondary else StudioColors.TextPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                StudioCircularIconButton(
+                                    icon = Icons.Outlined.Close,
+                                    contentDescription = stringResource(R.string.label_delete),
+                                    onClick = { onDeleteBookmark(bm.id) },
+                                    size = 28.dp,
+                                    iconSize = 14.dp,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             StudioHairlineDivider()
             StudioSectionLabel(text = stringResource(R.string.info_show_notes))
 
@@ -1194,6 +1285,64 @@ private fun UnifiedInfoPane(
                 modifier = Modifier.fillMaxWidth(),
             )
         }
+    }
+
+    if (showBookmarkDialog) {
+        AlertDialog(
+            onDismissRequest = { showBookmarkDialog = false },
+            containerColor = StudioColors.Surface,
+            titleContentColor = StudioColors.TextPrimary,
+            textContentColor = StudioColors.TextPrimary,
+            title = {
+                Text(
+                    text = stringResource(R.string.dialog_bookmark_title, formatDuration(bookmarkTargetMs)),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            },
+            text = {
+                OutlinedTextField(
+                    value = bookmarkNoteInput,
+                    onValueChange = { bookmarkNoteInput = it },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.hint_bookmark_note),
+                            color = StudioColors.TextSecondary,
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = StudioColors.SurfaceElevated,
+                        unfocusedContainerColor = StudioColors.OledBlack,
+                        focusedBorderColor = StudioColors.Amber,
+                        unfocusedBorderColor = StudioColors.Border,
+                        cursorColor = StudioColors.Amber,
+                        focusedTextColor = StudioColors.TextPrimary,
+                        unfocusedTextColor = StudioColors.TextPrimary,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onAddBookmark(bookmarkTargetMs, bookmarkNoteInput.trim())
+                        showBookmarkDialog = false
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = StudioColors.Amber),
+                ) {
+                    Text(stringResource(R.string.label_add))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showBookmarkDialog = false },
+                    colors = ButtonDefaults.textButtonColors(contentColor = StudioColors.TextSecondary),
+                ) {
+                    Text(stringResource(R.string.label_cancel))
+                }
+            },
+        )
     }
 }
 
