@@ -6,6 +6,7 @@ import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Metadata
 import androidx.media3.common.MimeTypes
@@ -24,6 +25,7 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.freepodcast.MainActivity
+import com.freepodcast.core.settings.AppSettingsRepository
 import com.freepodcast.data.local.db.FreePodcastDatabase
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
@@ -49,9 +51,14 @@ class FreePodcastMediaService : MediaLibraryService() {
     private lateinit var player: ExoPlayer
     private lateinit var loadControl: AdaptiveBatteryLoadControl
     private lateinit var libraryTreeProvider: MediaLibraryTreeProvider
+    private lateinit var settingsRepository: AppSettingsRepository
     private var activeProfile: PlaybackProfile = PlaybackProfile.LOCAL_FILE
     private var activeContentKind: AudioContentKind = AudioContentKind.PODCAST_SPEECH
     private var mediaLibrarySession: MediaLibrarySession? = null
+
+    private var hardwareOffloadEnabled: Boolean = true
+    private var seekBackMs: Long = 15_000L
+    private var seekForwardMs: Long = 30_000L
 
     private var lastEpisodeId: Long? = null
     private var lastPositionMs: Long = 0L
@@ -204,25 +211,7 @@ class FreePodcastMediaService : MediaLibraryService() {
         }
 
         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
-            // Avoid vendor HAL issues where audio offload locks speed at 1.0x during 1.25x..2.0x playback.
-            val targetOffloadMode = if (playbackParameters.speed == 1.0f) {
-                AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
-            } else {
-                AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
-            }
-            val currentMode = player.trackSelectionParameters.audioOffloadPreferences.audioOffloadMode
-            if (currentMode != targetOffloadMode) {
-                player.trackSelectionParameters = player.trackSelectionParameters
-                    .buildUpon()
-                    .setAudioOffloadPreferences(
-                        AudioOffloadPreferences.Builder()
-                            .setAudioOffloadMode(targetOffloadMode)
-                            .setIsGaplessSupportRequired(false)
-                            .setIsSpeedChangeSupportRequired(true)
-                            .build(),
-                    )
-                    .build()
-            }
+            updateAudioOffloadPreferences(playbackParameters.speed)
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -266,6 +255,7 @@ class FreePodcastMediaService : MediaLibraryService() {
                 .buildUpon()
                 .add(SessionCommand(CMD_SET_SLEEP_TIMER, Bundle.EMPTY))
                 .add(SessionCommand(CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY))
+                .add(SessionCommand(CMD_SEEK_BY_MS, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(sessionCommands)
@@ -293,6 +283,10 @@ class FreePodcastMediaService : MediaLibraryService() {
                     }
                 }
                 CMD_CANCEL_SLEEP_TIMER -> sleepTimerController.cancel()
+                CMD_SEEK_BY_MS -> {
+                    val deltaMs = args.getLong(ARG_DELTA_MS, 0L)
+                    seekByDeltaMs(deltaMs)
+                }
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
@@ -434,10 +428,18 @@ class FreePodcastMediaService : MediaLibraryService() {
         super.onCreate()
 
         libraryTreeProvider = MediaLibraryTreeProvider(applicationContext)
+        settingsRepository = AppSettingsRepository.getInstance(applicationContext)
 
         val bundle = PlaybackEngineFactory.createSinglePlayerBundle(this)
         player = bundle.player.apply { addListener(playerListener) }
         loadControl = bundle.loadControl
+
+        val sessionPlayer = object : ForwardingPlayer(player) {
+            override fun getSeekBackIncrement(): Long = seekBackMs
+            override fun getSeekForwardIncrement(): Long = seekForwardMs
+            override fun seekBack() = seekByDeltaMs(-seekBackMs)
+            override fun seekForward() = seekByDeltaMs(seekForwardMs)
+        }
 
         sleepTimerController = SleepTimerController(
             context = this,
@@ -458,9 +460,19 @@ class FreePodcastMediaService : MediaLibraryService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        mediaLibrarySession = MediaLibrarySession.Builder(this, player, librarySessionCallback)
+        mediaLibrarySession = MediaLibrarySession.Builder(this, sessionPlayer, librarySessionCallback)
             .setSessionActivity(sessionActivity)
             .build()
+
+        serviceScope.launch {
+            settingsRepository.settings.collect { settings ->
+                loadControl.bufferProfile = settings.bufferProfile
+                hardwareOffloadEnabled = settings.hardwareOffloadEnabled
+                seekBackMs = settings.seekBackSeconds * 1_000L
+                seekForwardMs = settings.seekForwardSeconds * 1_000L
+                updateAudioOffloadPreferences(player.playbackParameters.speed)
+            }
+        }
 
         serviceScope.launch {
             sleepTimerController.mode.collect {
@@ -487,10 +499,10 @@ class FreePodcastMediaService : MediaLibraryService() {
         persistLastTrackedProgress()
         sleepTimerController.release()
         serviceScope.cancel()
-        mediaLibrarySession?.run {
+        mediaLibrarySession?.let { session ->
             player.removeListener(playerListener)
             player.release()
-            release()
+            session.release()
         }
         mediaLibrarySession = null
         super.onDestroy()
@@ -664,6 +676,41 @@ class FreePodcastMediaService : MediaLibraryService() {
         updateWakeMode(isPlaying = player.isPlaying, playbackState = player.playbackState)
     }
 
+    private fun updateAudioOffloadPreferences(playbackSpeed: Float) {
+        // Avoid vendor HAL issues where audio offload locks speed at 1.0x during 1.25x..2.0x playback,
+        // and honor the user's hardware audio offload setting.
+        val targetOffloadMode = if (hardwareOffloadEnabled && playbackSpeed == 1.0f) {
+            AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
+        } else {
+            AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
+        }
+        val currentMode = player.trackSelectionParameters.audioOffloadPreferences.audioOffloadMode
+        if (currentMode != targetOffloadMode) {
+            player.trackSelectionParameters = player.trackSelectionParameters
+                .buildUpon()
+                .setAudioOffloadPreferences(
+                    AudioOffloadPreferences.Builder()
+                        .setAudioOffloadMode(targetOffloadMode)
+                        .setIsGaplessSupportRequired(false)
+                        .setIsSpeedChangeSupportRequired(true)
+                        .build(),
+                )
+                .build()
+        }
+    }
+
+    private fun seekByDeltaMs(deltaMs: Long) {
+        if (!::player.isInitialized || deltaMs == 0L || !player.isCurrentMediaItemSeekable) return
+        val duration = player.duration
+        val rawTarget = (player.currentPosition + deltaMs).coerceAtLeast(0L)
+        val clampedTarget = if (duration != C.TIME_UNSET && duration > 0L) {
+            rawTarget.coerceAtMost(duration)
+        } else {
+            rawTarget
+        }
+        player.seekTo(clampedTarget)
+    }
+
     private fun updateWakeMode(isPlaying: Boolean, playbackState: Int) {
         val shouldHoldWakeLock = isPlaying || (player.playWhenReady && playbackState == Player.STATE_BUFFERING)
         val wakeMode = if (!shouldHoldWakeLock) {
@@ -680,8 +727,10 @@ class FreePodcastMediaService : MediaLibraryService() {
     companion object {
         const val CMD_SET_SLEEP_TIMER = "com.freepodcast.CMD_SET_SLEEP_TIMER"
         const val CMD_CANCEL_SLEEP_TIMER = "com.freepodcast.CMD_CANCEL_SLEEP_TIMER"
+        const val CMD_SEEK_BY_MS = "com.freepodcast.CMD_SEEK_BY_MS"
         const val ARG_MINUTES = "minutes"
         const val ARG_END_OF_EPISODE = "end_of_episode"
+        const val ARG_DELTA_MS = "delta_ms"
         const val EXTRA_EPISODE_ID = "episode_id"
         const val EXTRA_DESCRIPTION_HTML = "description_html"
         const val EXTRA_IS_LIVE_RADIO = "is_live_radio"

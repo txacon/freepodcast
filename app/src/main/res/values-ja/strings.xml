@@ -167,4 +167,59 @@
     <string name="library_podcasts_title">ポッドキャスト</string>
     <string name="library_radios_title">ライブ配信</string>
     <string name="library_queue_title">キュー</string>
+
+    <!-- Settings & plain-language optimization help -->
+    <string name="action_settings">設定</string>
+    <string name="settings_title">設定</string>
+    <string name="settings_hero_title">電池とデータ通信を節約する設計</string>
+    <string name="settings_hero_body">FreePodcastは追跡や隠れたバックグラウンド動作なしで動きます。下の各項目では、電池持ちや通信量の節約、音切れ防止をわかりやすく調整できます。</string>
+
+    <string name="settings_section_network">ネットワークとモバイル通信</string>
+    <string name="settings_section_playback">バッテリーと再生</string>
+    <string name="settings_section_storage">更新とストレージ</string>
+    <string name="settings_section_appearance">言語と外観</string>
+
+    <string name="settings_wifi_only_title">Wi-Fi接続時のみダウンロード・更新</string>
+    <string name="settings_wifi_only_help">モバイル通信量を守ります。新着エピソードの取得やダウンロードはWi-Fi接続まで待機します。</string>
+    <string name="settings_block_mobile_stream_title">モバイル通信でのストリーミングを禁止</string>
+    <string name="settings_block_mobile_stream_help">オンにすると、Wi-Fiなしではダウンロード済みの番組のみ再生できます。データ容量が限られたプランに最適です。</string>
+    <string name="settings_buffer_title">先読みと通信の安定性</string>
+    <string name="settings_buffer_battery">電池節約</string>
+    <string name="settings_buffer_battery_help">推奨。音声をまとめて賢く先読みし、通信アンテナを休ませてバッテリーを節約します。</string>
+    <string name="settings_buffer_low_coverage">弱電波向け</string>
+    <string name="settings_buffer_low_coverage_help">トンネルや電波の弱い場所でもライブ配信や再生が途切れないよう、多めに音声を先読みします。</string>
+    <string name="settings_buffer_low_data">通信量節約</string>
+    <string name="settings_buffer_low_data_help">放送局の切り替えやスキップ時にギガを無駄にしないよう、再生に必要な分だけ音声を読み込みます。</string>
+
+    <string name="settings_offload_title">超省電力オーディオチップ</string>
+    <string name="settings_offload_help">メインCPUを休ませたまま専用オーディオチップで音声を再生します。特定のBluetoothイヤホンで不具合がある場合のみオフにしてください。</string>
+    <string name="settings_seek_back_title">早戻し</string>
+    <string name="settings_seek_forward_title">早送り</string>
+    <string name="settings_seek_help">画面やイヤホンのスキップボタンを押したときに移動する秒数です。</string>
+    <string name="settings_seconds_short">%1$d秒</string>
+    <string name="settings_default_speed_title">ポッドキャストの標準速度</string>
+    <string name="settings_default_speed_help">ポッドキャスト再生時の初期速度です。ライブラジオは常に通常の1x速度で再生されます。</string>
+
+    <string name="settings_sync_interval_title">ポッドキャストの自動更新</string>
+    <string name="settings_sync_interval_help">登録番組を一度に短時間でまとめて確認し、端末のスリープ時間を長く保ちます。間隔が長いほど節電になります。</string>
+    <string name="settings_sync_hours">%1$d時間ごと</string>
+    <string name="settings_sync_manual">手動のみ</string>
+    <string name="settings_auto_cleanup_title">再生済みダウンロードを自動削除</string>
+    <string name="settings_auto_cleanup_help">エピソードを聴き終えるとダウンロード済み音声ファイルを自動削除し、空き容量を保ちます。</string>
+    <string name="settings_clear_cache_title">一時キャッシュを削除</string>
+    <string name="settings_clear_cache_help">一時的な番組画像や通信キャッシュ（%1$s）を削除します。登録番組やダウンロード済みエピソードは消えません。</string>
+    <string name="settings_clear_cache_action">削除</string>
+
+    <string name="settings_theme_title">テーマ</string>
+    <string name="settings_theme_oled">OLED黒</string>
+    <string name="settings_theme_light">ライト</string>
+    <string name="settings_theme_system">システム</string>
+    <string name="settings_theme_help">完全なOLEDブラックはAMOLED画面の画素を消灯し、特に夜間のバッテリー消費を抑えます。</string>
+    <string name="settings_language_title">アプリの言語</string>
+    <string name="settings_language_help">端末のシステム言語とは別にFreePodcastの言語を選べます（Android 13以降）。</string>
+    <string name="settings_language_action">変更</string>
+
+    <string name="msg_mobile_streaming_blocked">設定によりモバイル通信でのストリーミングがブロックされています。Wi-Fiに接続するか、保存済みの番組を再生してください。</string>
+    <string name="msg_cache_cleared">一時キャッシュを削除しました</string>
+    <string name="msg_language_settings_hint">アプリの言語を変更するには、Androidの設定でシステム言語を変更してください。</string>
 </resources>

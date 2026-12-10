@@ -11,6 +11,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.freepodcast.core.network.OkHttpFactory
+import com.freepodcast.core.settings.AppSettingsRepository
 import com.freepodcast.data.local.db.FreePodcastDatabase
 import com.freepodcast.data.local.db.entity.EpisodeEntity
 import com.freepodcast.data.local.db.entity.SourceType
@@ -175,28 +176,57 @@ class FeedSyncWorker(
 
     companion object {
         private const val UNIQUE_WORK_NAME = "freepodcast_batched_feed_sync"
-        private const val SYNC_INTERVAL_HOURS = 12L
         private const val MAX_CONCURRENT_FEEDS = 4
         private const val FEED_CHUNK_SIZE = 8
         private const val EPISODE_INSERT_BATCH_SIZE = 250
         private const val SQL_BATCH_LIMIT = 500
 
         fun schedulePeriodicSync(context: Context) {
+            val current = AppSettingsRepository.getInstance(context).settings.value
+            applyScheduleInternal(
+                context = context,
+                intervalHours = current.syncIntervalHours,
+                wifiOnly = current.wifiOnlyDownloadsAndSync,
+                existingPolicy = ExistingPeriodicWorkPolicy.KEEP,
+            )
+        }
+
+        fun applySchedule(context: Context, intervalHours: Int, wifiOnly: Boolean) {
+            applyScheduleInternal(
+                context = context,
+                intervalHours = intervalHours,
+                wifiOnly = wifiOnly,
+                existingPolicy = ExistingPeriodicWorkPolicy.UPDATE,
+            )
+        }
+
+        private fun applyScheduleInternal(
+            context: Context,
+            intervalHours: Int,
+            wifiOnly: Boolean,
+            existingPolicy: ExistingPeriodicWorkPolicy,
+        ) {
+            val workManager = WorkManager.getInstance(context.applicationContext)
+            if (intervalHours <= 0) {
+                workManager.cancelUniqueWork(UNIQUE_WORK_NAME)
+                return
+            }
+
             val constraints = Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.UNMETERED)
+                .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
                 .setRequiresBatteryNotLow(true)
                 .build()
 
             val request = PeriodicWorkRequestBuilder<FeedSyncWorker>(
-                SYNC_INTERVAL_HOURS,
+                intervalHours.toLong(),
                 TimeUnit.HOURS,
             )
                 .setConstraints(constraints)
                 .build()
 
-            WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+            workManager.enqueueUniquePeriodicWork(
                 UNIQUE_WORK_NAME,
-                ExistingPeriodicWorkPolicy.KEEP,
+                existingPolicy,
                 request,
             )
         }

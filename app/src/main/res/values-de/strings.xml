@@ -123,7 +123,7 @@
     <string name="info_empty">Nichts wird abgespielt.</string>
     <string name="info_now_playing">Aktuelle Wiedergabe</string>
     <string name="info_station_details">Senderdetails</string>
-    <string name="info_episode_details">Folgdetails</string>
+    <string name="info_episode_details">Folgendetails</string>
     <string name="info_show_notes">Shownotes</string>
     <string name="info_source_local">Heruntergeladen (lokal)</string>
     <string name="info_source_streaming">Streaming</string>
@@ -156,8 +156,8 @@
     <string name="msg_opml_saved">OPML in %1$s gespeichert</string>
     <string name="msg_opml_save_error">OPML-Datei konnte nicht gespeichert werden</string>
     <string name="msg_opml_exported">OPML-Liste exportiert</string>
-    <string name="msg_alarm_exported">In Wecker gespeichert (%1$s)</string>
-    <string name="msg_alarm_export_error">Speichern in Wecker fehlgeschlagen</string>
+    <string name="msg_alarm_exported">Im Wecker gespeichert (%1$s)</string>
+    <string name="msg_alarm_export_error">Speichern im Wecker fehlgeschlagen</string>
     <string name="msg_playback_error">Wiedergabefehler (%1$s)</string>
     <string name="msg_voice_no_match">Kein Podcast oder Radio für „%1$s“ gefunden</string>
 
@@ -167,4 +167,59 @@
     <string name="library_podcasts_title">Podcasts</string>
     <string name="library_radios_title">Live-Radio</string>
     <string name="library_queue_title">Wiedergabeliste</string>
+
+    <!-- Settings & plain-language optimization help -->
+    <string name="action_settings">Einstellungen</string>
+    <string name="settings_title">Einstellungen</string>
+    <string name="settings_hero_title">Für Akku und Datensparsamkeit gebaut</string>
+    <string name="settings_hero_body">FreePodcast arbeitet ohne Tracking und ohne versteckte Hintergrundprozesse. Jede Option erklärt einfach, wie du Akku sparst, mobile Daten schützt und Aussetzer vermeidest.</string>
+
+    <string name="settings_section_network">Netzwerk &amp; mobile Daten</string>
+    <string name="settings_section_playback">Akku &amp; Wiedergabe</string>
+    <string name="settings_section_storage">Abruf &amp; Speicher</string>
+    <string name="settings_section_appearance">Sprache &amp; Darstellung</string>
+
+    <string name="settings_wifi_only_title">Downloads &amp; Updates nur über WLAN</string>
+    <string name="settings_wifi_only_help">Schont dein Datenvolumen. Neue Folgen und Downloads warten, bis du im WLAN bist.</string>
+    <string name="settings_block_mobile_stream_title">Streaming über Mobilfunk sperren</string>
+    <string name="settings_block_mobile_stream_help">Wenn aktiv, spielen ohne WLAN nur heruntergeladene Folgen. Ideal für kleine Datentarife.</string>
+    <string name="settings_buffer_title">Puffer &amp; Signalstabilität</string>
+    <string name="settings_buffer_battery">Akkusparmodus</string>
+    <string name="settings_buffer_battery_help">Empfohlen. Lädt Audio in kurzen Schüben, damit die Antenne zwischendurch ruhen und Akku sparen kann.</string>
+    <string name="settings_buffer_low_coverage">Schwaches Netz</string>
+    <string name="settings_buffer_low_coverage_help">Lädt mehr Audio im Voraus, damit Live-Radio und Streams in Tunneln oder Funklöchern nicht abbrechen.</string>
+    <string name="settings_buffer_low_data">Datensparmodus</string>
+    <string name="settings_buffer_low_data_help">Lädt nur so viel Audio wie nötig, damit beim Senderwechsel oder Überspringen kaum Megabytes verloren gehen.</string>
+
+    <string name="settings_offload_title">Stromsparender Audio-Chip</string>
+    <string name="settings_offload_help">Lässt den speziellen Audio-Chip des Smartphones abspielen, während der Hauptprozessor schläft. Nur ausschalten, falls ein Bluetooth-Kopfhörer Probleme macht.</string>
+    <string name="settings_seek_back_title">Zurückspringen</string>
+    <string name="settings_seek_forward_title">Vorspringen</string>
+    <string name="settings_seek_help">Sekunden pro Sprung beim Tippen auf die Sprungtasten am Bildschirm oder am Kopfhörer.</string>
+    <string name="settings_seconds_short">%1$d s</string>
+    <string name="settings_default_speed_title">Standard-Podcast-Tempo</string>
+    <string name="settings_default_speed_help">Startgeschwindigkeit für Podcast-Folgen. Live-Radio läuft immer in normalem 1x-Tempo.</string>
+
+    <string name="settings_sync_interval_title">Podcasts automatisch prüfen</string>
+    <string name="settings_sync_interval_help">Prüft alle Podcasts gebündelt in einem kurzen Schub, damit das Smartphone länger schläft. Längere Abstände sparen mehr Akku.</string>
+    <string name="settings_sync_hours">Alle %1$d Std.</string>
+    <string name="settings_sync_manual">Nur manuell</string>
+    <string name="settings_auto_cleanup_title">Gehörte Downloads automatisch löschen</string>
+    <string name="settings_auto_cleanup_help">Entfernt heruntergeladene Audiodateien automatisch nach dem Ende einer Folge, damit dein Speicher sauber bleibt.</string>
+    <string name="settings_clear_cache_title">Temporären Cache leeren</string>
+    <string name="settings_clear_cache_help">Löscht zwischengespeicherte Cover und Netzwerkdaten (%1$s). Deine Abos und Downloads bleiben unangetastet.</string>
+    <string name="settings_clear_cache_action">Leeren</string>
+
+    <string name="settings_theme_title">Design</string>
+    <string name="settings_theme_oled">OLED-Schwarz</string>
+    <string name="settings_theme_light">Hell</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_help">Echtes OLED-Schwarz schaltet Pixel auf AMOLED-Displays komplett ab und spart besonders nachts zusätzlich Akku.</string>
+    <string name="settings_language_title">App-Sprache</string>
+    <string name="settings_language_help">Wähle die Sprache von FreePodcast unabhängig von der Systemsprache deines Smartphones (Android 13+).</string>
+    <string name="settings_language_action">Ändern</string>
+
+    <string name="msg_mobile_streaming_blocked">Streaming über mobile Daten ist in den Einstellungen gesperrt. Verbinde dich mit dem WLAN oder spiele eine heruntergeladene Folge ab.</string>
+    <string name="msg_cache_cleared">Temporärer Cache geleert</string>
+    <string name="msg_language_settings_hint">Ändere die Systemsprache in den Android-Einstellungen, um die App-Sprache anzupassen.</string>
 </resources>

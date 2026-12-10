@@ -195,6 +195,8 @@ fun FullPlayerScreen(
     onRemoveQueueItem: (Long, Int) -> Unit,
     onClearQueue: () -> Unit,
     onClearError: () -> Unit,
+    seekBackSeconds: Int = 15,
+    seekForwardSeconds: Int = 30,
     modifier: Modifier = Modifier,
 ) {
     var activeTab by remember { mutableIntStateOf(0) }
@@ -233,6 +235,8 @@ fun FullPlayerScreen(
                 onCancelSleepTimer = onCancelSleepTimer,
                 onResumeQueue = onResumeQueue,
                 onClearError = onClearError,
+                seekBackSeconds = seekBackSeconds,
+                seekForwardSeconds = seekForwardSeconds,
             )
 
             1 -> PlaybackQueuePane(
@@ -264,6 +268,8 @@ private fun PlayerControlsPane(
     onCancelSleepTimer: () -> Unit,
     onResumeQueue: () -> Unit,
     onClearError: () -> Unit,
+    seekBackSeconds: Int,
+    seekForwardSeconds: Int,
 ) {
     if (!state.hasMedia) {
         Column(
@@ -373,6 +379,8 @@ private fun PlayerControlsPane(
                     onTogglePlayPause = onTogglePlayPause,
                     onSeekBack = onSeekBack,
                     onSeekForward = onSeekForward,
+                    seekBackSeconds = seekBackSeconds,
+                    seekForwardSeconds = seekForwardSeconds,
                 )
 
                 PlayerUtilityPills(
@@ -443,6 +451,8 @@ private fun PlayerControlsPane(
                 onTogglePlayPause = onTogglePlayPause,
                 onSeekBack = onSeekBack,
                 onSeekForward = onSeekForward,
+                seekBackSeconds = seekBackSeconds,
+                seekForwardSeconds = seekForwardSeconds,
             )
 
             PlayerUtilityPills(
@@ -595,6 +605,8 @@ private fun PlayerTransportControls(
     onTogglePlayPause: () -> Unit,
     onSeekBack: () -> Unit,
     onSeekForward: () -> Unit,
+    seekBackSeconds: Int,
+    seekForwardSeconds: Int,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -612,7 +624,7 @@ private fun PlayerTransportControls(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
-                        text = stringResource(R.string.player_seek_back),
+                        text = "-${seekBackSeconds}s",
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }
@@ -657,7 +669,7 @@ private fun PlayerTransportControls(
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
-                        text = stringResource(R.string.player_seek_forward),
+                        text = "+${seekForwardSeconds}s",
                         style = MaterialTheme.typography.labelMedium,
                     )
                 }

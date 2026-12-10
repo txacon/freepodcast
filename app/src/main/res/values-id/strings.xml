@@ -30,7 +30,7 @@
     <string name="badge_live">LIVE</string>
     <string name="label_podcast">Podcast</string>
     <string name="label_live_radio">Radio langsung</string>
-    <string name="label_auto_cleanup">Hapus otomatis</string>
+    <string name="label_auto_cleanup">Auto-hapus</string>
     <string name="label_load_more">Muat lagi</string>
     <string name="label_retry">Coba lagi</string>
     <string name="label_cancel">Batal</string>
@@ -38,7 +38,7 @@
     <string name="label_add">Tambah</string>
     <string name="label_delete">Hapus</string>
     <string name="label_clear">Kosongkan</string>
-    <string name="label_clean_played">Hapus yg diputar</string>
+    <string name="label_clean_played">Hapus diputar</string>
 
     <!-- Sort orders -->
     <string name="sort_newest">Terbaru</string>
@@ -167,4 +167,59 @@
     <string name="library_podcasts_title">Podcast</string>
     <string name="library_radios_title">Radio Langsung</string>
     <string name="library_queue_title">Antrean</string>
+
+    <!-- Settings & plain-language optimization help -->
+    <string name="action_settings">Pengaturan</string>
+    <string name="settings_title">Pengaturan</string>
+    <string name="settings_hero_title">Dibuat untuk hemat baterai &amp; kuota</string>
+    <string name="settings_hero_body">FreePodcast berjalan tanpa pelacak dan tanpa proses tersembunyi. Setiap pilihan di bawah ini menjelaskan cara menghemat baterai, menjaga kuota, dan mencegah putus-putus dengan bahasa sederhana.</string>
+
+    <string name="settings_section_network">Jaringan &amp; Data Seluler</string>
+    <string name="settings_section_playback">Baterai &amp; Pemutaran</string>
+    <string name="settings_section_storage">Sinkronisasi &amp; Penyimpanan</string>
+    <string name="settings_section_appearance">Bahasa &amp; Tampilan</string>
+
+    <string name="settings_wifi_only_title">Hanya Wi-Fi untuk unduhan &amp; pembaruan</string>
+    <string name="settings_wifi_only_help">Melindungi kuota seluler Anda. Episode baru dan unduhan akan menunggu hingga terhubung ke Wi-Fi.</string>
+    <string name="settings_block_mobile_stream_title">Blokir streaming di data seluler</string>
+    <string name="settings_block_mobile_stream_help">Jika aktif, hanya episode yang sudah diunduh yang bisa diputar tanpa Wi-Fi. Cocok untuk paket kuota terbatas.</string>
+    <string name="settings_buffer_title">Buffer &amp; kestabilan sinyal</string>
+    <string name="settings_buffer_battery">Hemat baterai</string>
+    <string name="settings_buffer_battery_help">Disarankan. Mengunduh audio secara bertahap agar antena ponsel bisa beristirahat dan menghemat baterai.</string>
+    <string name="settings_buffer_low_coverage">Sinyal lemah</string>
+    <string name="settings_buffer_low_coverage_help">Menyimpan lebih banyak cadangan audio agar radio langsung dan siaran tidak terputus di terowongan atau area susah sinyal.</string>
+    <string name="settings_buffer_low_data">Hemat kuota</string>
+    <string name="settings_buffer_low_data_help">Memuat audio secukupnya saja agar tidak membuang megabita saat berganti stasiun atau melewati episode.</string>
+
+    <string name="settings_offload_title">Chip audio ultra-hemat daya</string>
+    <string name="settings_offload_help">Membiarkan chip audio khusus di ponsel memutar suara saat prosesor utama beristirahat. Matikan hanya jika headset Bluetooth tertentu bermasalah.</string>
+    <string name="settings_seek_back_title">Mundur</string>
+    <string name="settings_seek_forward_title">Maju</string>
+    <string name="settings_seek_help">Jumlah detik lompatan saat mengetuk tombol lewati di layar atau di headset.</string>
+    <string name="settings_seconds_short">%1$d dtk</string>
+    <string name="settings_default_speed_title">Kecepatan bawaan podcast</string>
+    <string name="settings_default_speed_help">Kecepatan awal untuk episode podcast. Radio langsung selalu diputar pada kecepatan normal 1x.</string>
+
+    <string name="settings_sync_interval_title">Pembaruan podcast otomatis</string>
+    <string name="settings_sync_interval_help">Memeriksa semua podcast sekaligus dalam satu waktu singkat agar ponsel lebih lama beristirahat. Jeda lebih lama makin hemat baterai.</string>
+    <string name="settings_sync_hours">Tiap %1$d jam</string>
+    <string name="settings_sync_manual">Hanya manual</string>
+    <string name="settings_auto_cleanup_title">Hapus otomatis unduhan yang selesai</string>
+    <string name="settings_auto_cleanup_help">Otomatis menghapus file audio yang diunduh setelah episode selesai diputar agar penyimpanan tetap lega.</string>
+    <string name="settings_clear_cache_title">Bersihkan cache sementara</string>
+    <string name="settings_clear_cache_help">Menghapus gambar sampul sementara dan cache jaringan (%1$s). Langganan dan episode unduhan Anda tidak akan tersentuh.</string>
+    <string name="settings_clear_cache_action">Bersihkan</string>
+
+    <string name="settings_theme_title">Tema</string>
+    <string name="settings_theme_oled">Hitam OLED</string>
+    <string name="settings_theme_light">Terang</string>
+    <string name="settings_theme_system">Sistem</string>
+    <string name="settings_theme_help">Hitam OLED sejati mematikan piksel di layar AMOLED untuk menghemat baterai ekstra, terutama pada malam hari.</string>
+    <string name="settings_language_title">Bahasa aplikasi</string>
+    <string name="settings_language_help">Pilih bahasa FreePodcast secara terpisah dari bahasa sistem ponsel Anda (Android 13+).</string>
+    <string name="settings_language_action">Ubah</string>
+
+    <string name="msg_mobile_streaming_blocked">Streaming di data seluler diblokir di Pengaturan. Hubungkan ke Wi-Fi atau putar episode yang sudah diunduh.</string>
+    <string name="msg_cache_cleared">Cache sementara dibersihkan</string>
+    <string name="msg_language_settings_hint">Ubah bahasa sistem di Pengaturan Android untuk mengganti bahasa aplikasi.</string>
 </resources>

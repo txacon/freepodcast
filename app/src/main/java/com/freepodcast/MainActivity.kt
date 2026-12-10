@@ -11,10 +11,14 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.freepodcast.core.settings.AppThemeMode
 import com.freepodcast.ui.FreePodcastRoot
 import com.freepodcast.ui.state.FreePodcastViewModel
 import com.freepodcast.ui.theme.FreePodcastTheme
@@ -38,8 +42,27 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
         )
         setContent {
-            FreePodcastTheme {
-                val podcastViewModel: FreePodcastViewModel = viewModel()
+            val podcastViewModel: FreePodcastViewModel = viewModel()
+            val settings by podcastViewModel.settings.collectAsStateWithLifecycle()
+            val isDark = when (settings.themeMode) {
+                AppThemeMode.OLED_BLACK -> true
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+            }
+
+            LaunchedEffect(isDark) {
+                val barStyle = if (isDark) {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = barStyle)
+            }
+
+            FreePodcastTheme(
+                darkTheme = isDark,
+                followSystemTheme = false,
+            ) {
                 val extIntent = pendingExternalIntent.value
                 LaunchedEffect(extIntent) {
                     if (extIntent != null) {

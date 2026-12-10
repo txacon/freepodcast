@@ -99,7 +99,7 @@
     <string name="hint_stream_url">URL del stream (https://…)</string>
     <string name="error_invalid_http_url">La URL debe empezar por http:// o https://</string>
     <string name="dialog_export_title">Exportar OPML</string>
-    <string name="export_empty_message">No tienes podcasts suscritos para exportar.</string>
+    <string name="export_empty_message">No estás suscrito a ningún podcast para exportar.</string>
     <string name="export_choose_method">Elige cómo exportar tus suscripciones:</string>
     <string name="export_save_downloads">Guardar en Descargas</string>
     <string name="export_share_file">Compartir archivo OPML</string>
@@ -139,7 +139,7 @@
     <string name="msg_download_deleted">Descarga eliminada</string>
     <string name="msg_played_downloads_deleted">Eliminados %1$d episodios escuchados</string>
     <string name="msg_no_played_downloads">No hay descargas escuchadas</string>
-    <string name="msg_all_downloads_cleared">Liberadas %1$d descargas</string>
+    <string name="msg_all_downloads_cleared">%1$d descargas eliminadas</string>
     <string name="msg_no_downloads_to_clear">Sin descargas para eliminar</string>
     <string name="msg_subscription_added">Suscripción añadida</string>
     <string name="msg_already_subscribed">Ya estás suscrito</string>
@@ -167,4 +167,59 @@
     <string name="library_podcasts_title">Podcasts</string>
     <string name="library_radios_title">Radio en vivo</string>
     <string name="library_queue_title">Cola</string>
+
+    <!-- Settings & plain-language optimization help -->
+    <string name="action_settings">Ajustes</string>
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_hero_title">Pensada para ahorrar batería y datos</string>
+    <string name="settings_hero_body">FreePodcast funciona sin rastreadores ni procesos ocultos. Cada ajuste te explica de forma sencilla cómo ahorrar batería, cuidar tus datos móviles o evitar cortes.</string>
+
+    <string name="settings_section_network">Red y datos móviles</string>
+    <string name="settings_section_playback">Batería y reproducción</string>
+    <string name="settings_section_storage">Sincronización y almacenamiento</string>
+    <string name="settings_section_appearance">Idioma y aspecto</string>
+
+    <string name="settings_wifi_only_title">Solo Wi-Fi para descargas y actualizaciones</string>
+    <string name="settings_wifi_only_help">Protege tu tarifa móvil. Los episodios nuevos y las descargas esperarán hasta que tengas Wi-Fi.</string>
+    <string name="settings_block_mobile_stream_title">Bloquear reproducción con datos móviles</string>
+    <string name="settings_block_mobile_stream_help">Si lo activas, solo podrás escuchar episodios ya descargados cuando no tengas Wi-Fi. Ideal para tarifas con pocos datos.</string>
+    <string name="settings_buffer_title">Estabilidad de señal y búfer</string>
+    <string name="settings_buffer_battery">Ahorro batería</string>
+    <string name="settings_buffer_battery_help">Recomendado. Descarga el audio en ráfagas inteligentes para que la antena descanse y ahorres batería.</string>
+    <string name="settings_buffer_low_coverage">Poca cobertura</string>
+    <string name="settings_buffer_low_coverage_help">Guarda más audio por adelantado para evitar cortes en la radio o podcasts dentro de túneles o zonas con mala señal.</string>
+    <string name="settings_buffer_low_data">Ahorro datos</string>
+    <string name="settings_buffer_low_data_help">Carga justo el audio necesario para sonar sin gastar megas de más si cambias de emisora o saltas episodios.</string>
+
+    <string name="settings_offload_title">Chip de audio de bajo consumo</string>
+    <string name="settings_offload_help">Usa el chip de audio dedicado del teléfono para reproducir mientras el procesador principal descansa. Desactívalo solo si falla algún auricular Bluetooth.</string>
+    <string name="settings_seek_back_title">Retroceder</string>
+    <string name="settings_seek_forward_title">Avanzar</string>
+    <string name="settings_seek_help">Segundos que salta el audio al pulsar los botones de salto en pantalla o en tus auriculares.</string>
+    <string name="settings_seconds_short">%1$d s</string>
+    <string name="settings_default_speed_title">Velocidad por defecto en podcasts</string>
+    <string name="settings_default_speed_help">Velocidad inicial para los episodios de podcast. La radio en vivo siempre suena a velocidad normal 1x.</string>
+
+    <string name="settings_sync_interval_title">Actualización automática de podcasts</string>
+    <string name="settings_sync_interval_help">Revisa todos tus podcasts juntos en una sola ráfaga breve para que el móvil descanse más tiempo. Cuanto mayor sea el intervalo, más batería ahorras.</string>
+    <string name="settings_sync_hours">Cada %1$d h</string>
+    <string name="settings_sync_manual">Solo manual</string>
+    <string name="settings_auto_cleanup_title">Borrar descargas al terminar</string>
+    <string name="settings_auto_cleanup_help">Elimina automáticamente los archivos de audio descargados cuando terminas un episodio para mantener espacio libre.</string>
+    <string name="settings_clear_cache_title">Limpiar caché temporal</string>
+    <string name="settings_clear_cache_help">Borra portadas temporales y datos de red (%1$s). Nunca toca tus suscripciones ni tus episodios descargados.</string>
+    <string name="settings_clear_cache_action">Limpiar</string>
+
+    <string name="settings_theme_title">Tema</string>
+    <string name="settings_theme_oled">Negro OLED</string>
+    <string name="settings_theme_light">Claro</string>
+    <string name="settings_theme_system">Sistema</string>
+    <string name="settings_theme_help">El negro OLED puro apaga los píxeles en pantallas AMOLED para ahorrar aún más batería, sobre todo de noche.</string>
+    <string name="settings_language_title">Idioma de la app</string>
+    <string name="settings_language_help">Elige el idioma de FreePodcast de forma independiente al idioma del sistema (Android 13+).</string>
+    <string name="settings_language_action">Cambiar</string>
+
+    <string name="msg_mobile_streaming_blocked">La reproducción con datos móviles está bloqueada en Ajustes. Conéctate al Wi-Fi o reproduce un episodio descargado.</string>
+    <string name="msg_cache_cleared">Caché temporal limpiada</string>
+    <string name="msg_language_settings_hint">Cambia el idioma del sistema en los Ajustes de Android para actualizar el idioma de la app.</string>
 </resources>

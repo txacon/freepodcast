@@ -167,4 +167,59 @@
     <string name="library_podcasts_title">بودكاست</string>
     <string name="library_radios_title">راديو مباشر</string>
     <string name="library_queue_title">القائمة</string>
+
+    <!-- Settings & plain-language optimization help -->
+    <string name="action_settings">الإعدادات</string>
+    <string name="settings_title">الإعدادات</string>
+    <string name="settings_hero_title">مصمّم لتوفير البطارية والبيانات</string>
+    <string name="settings_hero_body">يعمل FreePodcast بدون أي تتبع أو مهام خفية في الخلفية. يشرح لك كل خيار أدناه ببساطة كيف توفّر البطارية وتحافظ على باقة الإنترنت وتمنع التقطّع.</string>
+
+    <string name="settings_section_network">الشبكة وبيانات الجوال</string>
+    <string name="settings_section_playback">البطارية والتشغيل</string>
+    <string name="settings_section_storage">المزامنة والتخزين</string>
+    <string name="settings_section_appearance">اللغة والمظهر</string>
+
+    <string name="settings_wifi_only_title">Wi-Fi فقط للتنزيلات والتحديثات</string>
+    <string name="settings_wifi_only_help">يحمي باقة الإنترنت لديك. ستنتظر الحلقات الجديدة والتنزيلات حتى تتصل بشبكة Wi-Fi.</string>
+    <string name="settings_block_mobile_stream_title">منع البث على بيانات الجوال</string>
+    <string name="settings_block_mobile_stream_help">عند تفعيله، تعمل الحلقات المنزّلة فقط بدون Wi-Fi. ممتاز للباقات المحدودة.</string>
+    <string name="settings_buffer_title">التخزين المؤقت وثبات الإشارة</string>
+    <string name="settings_buffer_battery">توفير البطارية</string>
+    <string name="settings_buffer_battery_help">موصى به. يحمّل الصوت على دفعات ذكية حتى يرتاح هوائي الهاتف وتوفّر البطارية.</string>
+    <string name="settings_buffer_low_coverage">إشارة ضعيفة</string>
+    <string name="settings_buffer_low_coverage_help">يحتفظ بصوت إضافي مسبقاً حتى لا ينقطع الراديو المباشر والبث في الأنفاق أو المناطق ضعيفة التغطية.</string>
+    <string name="settings_buffer_low_data">توفير البيانات</string>
+    <string name="settings_buffer_low_data_help">يحمّل القدر الكافي فقط للتشغيل دون إهدار الميجابايت عند تبديل المحطات أو تخطي الحلقات.</string>
+
+    <string name="settings_offload_title">شريحة صوت فائقة التوفير</string>
+    <string name="settings_offload_help">تسمح لشريحة الصوت المخصّصة بتشغيل الصوت بينما ينام المعالج الرئيسي. أوقفها فقط إذا واجهت مشكلة مع سماعة Bluetooth معينة.</string>
+    <string name="settings_seek_back_title">ترجيع</string>
+    <string name="settings_seek_forward_title">تقديم</string>
+    <string name="settings_seek_help">عدد الثواني عند الضغط على أزرار التخطي على الشاشة أو في السماعات.</string>
+    <string name="settings_seconds_short">%1$d ث</string>
+    <string name="settings_default_speed_title">سرعة البودكاست الافتراضية</string>
+    <string name="settings_default_speed_help">السرعة المبدئية لحلقات البودكاست. الراديو المباشر يعمل دائماً بالسرعة العادية 1x.</string>
+
+    <string name="settings_sync_interval_title">التحديث التلقائي للبودكاست</string>
+    <string name="settings_sync_interval_help">يتحقق من جميع برامجك معاً في دفعة قصيرة واحدة ليبقى الهاتف في وضع السكون أطول. الفترات الأطول توفّر بطارية أكثر.</string>
+    <string name="settings_sync_hours">كل %1$d س</string>
+    <string name="settings_sync_manual">يدوي فقط</string>
+    <string name="settings_auto_cleanup_title">حذف التنزيلات المسموعة تلقائياً</string>
+    <string name="settings_auto_cleanup_help">يزيل ملفات الصوت المنزّلة تلقائياً فور إنهاء الحلقة لتبقى مساحة التخزين نظيفة.</string>
+    <string name="settings_clear_cache_title">مسح الذاكرة المؤقتة</string>
+    <string name="settings_clear_cache_help">يحذف الصور المؤقتة وذاكرة الشبكة (%1$s). لا يمسّ اشتراكاتك أو حلقاتك المنزّلة أبداً.</string>
+    <string name="settings_clear_cache_action">مسح</string>
+
+    <string name="settings_theme_title">المظهر</string>
+    <string name="settings_theme_oled">أسود OLED</string>
+    <string name="settings_theme_light">فاتح</string>
+    <string name="settings_theme_system">النظام</string>
+    <string name="settings_theme_help">الأسود OLED الحقيقي يطفئ البكسلات في شاشات AMOLED لتوفير طاقة إضافية، خاصةً في الليل.</string>
+    <string name="settings_language_title">لغة التطبيق</string>
+    <string name="settings_language_help">اختر لغة FreePodcast بشكل مستقل عن لغة نظام هاتفك (Android 13+).</string>
+    <string name="settings_language_action">تغيير</string>
+
+    <string name="msg_mobile_streaming_blocked">البث عبر بيانات الجوال محظور في الإعدادات. اتصل بشبكة Wi-Fi أو شغّل حلقة منزّلة.</string>
+    <string name="msg_cache_cleared">تم مسح الذاكرة المؤقتة</string>
+    <string name="msg_language_settings_hint">غيّر لغة النظام من إعدادات Android لتحديث لغة التطبيق.</string>
 </resources>

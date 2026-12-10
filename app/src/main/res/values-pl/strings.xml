@@ -167,4 +167,59 @@
     <string name="library_podcasts_title">Podcasty</string>
     <string name="library_radios_title">Radio na żywo</string>
     <string name="library_queue_title">Kolejka</string>
+
+    <!-- Settings & plain-language optimization help -->
+    <string name="action_settings">Ustawienia</string>
+    <string name="settings_title">Ustawienia</string>
+    <string name="settings_hero_title">Stworzone dla baterii i danych</string>
+    <string name="settings_hero_body">FreePodcast działa bez śledzenia i ukrytych zadań w tle. Każda opcja poniżej prosto wyjaśnia, jak oszczędzać baterię, dane komórkowe i unikać przerw.</string>
+
+    <string name="settings_section_network">Sieć i dane komórkowe</string>
+    <string name="settings_section_playback">Bateria i odtwarzanie</string>
+    <string name="settings_section_storage">Odświeżanie i pamięć</string>
+    <string name="settings_section_appearance">Język i wygląd</string>
+
+    <string name="settings_wifi_only_title">Tylko Wi-Fi dla pobrań i aktualizacji</string>
+    <string name="settings_wifi_only_help">Chroni Twój pakiet danych. Nowe odcinki i pobieranie poczekają na połączenie Wi-Fi.</string>
+    <string name="settings_block_mobile_stream_title">Blokuj streaming w sieci komórkowej</string>
+    <string name="settings_block_mobile_stream_help">Gdy włączone, bez Wi-Fi odtworzysz tylko pobrane odcinki. Świetne przy małym pakiecie danych.</string>
+    <string name="settings_buffer_title">Bufor i stabilność sygnału</string>
+    <string name="settings_buffer_battery">Oszcz. baterii</string>
+    <string name="settings_buffer_battery_help">Zalecane. Pobiera dźwięk w krótkich seriach, aby antena telefonu mogła odpocząć i oszczędzać baterię.</string>
+    <string name="settings_buffer_low_coverage">Słaby zasięg</string>
+    <string name="settings_buffer_low_coverage_help">Trzyma więcej dźwięku w zapasie, by radio na żywo i transmisje nie przerywały w tunelach ani przy słabym zasięgu.</string>
+    <string name="settings_buffer_low_data">Oszcz. danych</string>
+    <string name="settings_buffer_low_data_help">Ładuje tylko tyle dźwięku, ile potrzeba, by nie marnować megabajtów przy zmianie stacji lub pomijaniu odcinków.</string>
+
+    <string name="settings_offload_title">Energooszczędny układ audio</string>
+    <string name="settings_offload_help">Pozwala dedykowanemu układowi audio odtwarzać dźwięk, gdy główny procesor śpi. Wyłącz tylko, jeśli słuchawki Bluetooth sprawiają kłopot.</string>
+    <string name="settings_seek_back_title">Przewiń wstecz</string>
+    <string name="settings_seek_forward_title">Przewiń naprzód</string>
+    <string name="settings_seek_help">Liczba sekund przeskoku po dotknięciu przycisków na ekranie lub na słuchawkach.</string>
+    <string name="settings_seconds_short">%1$d s</string>
+    <string name="settings_default_speed_title">Domyślna prędkość podcastów</string>
+    <string name="settings_default_speed_help">Początkowa prędkość odtwarzania odcinków podcastów. Radio na żywo zawsze gra z normalną prędkością 1x.</string>
+
+    <string name="settings_sync_interval_title">Automatyczne odświeżanie podcastów</string>
+    <string name="settings_sync_interval_help">Sprawdza wszystkie podcasty naraz w jednym krótkim cyklu, dzięki czemu telefon dłużej śpi. Dłuższy odstęp oszczędza więcej baterii.</string>
+    <string name="settings_sync_hours">Co %1$d godz.</string>
+    <string name="settings_sync_manual">Tylko ręcznie</string>
+    <string name="settings_auto_cleanup_title">Usuwaj odtworzone pobrania</string>
+    <string name="settings_auto_cleanup_help">Automatycznie usuwa pobrane pliki audio po ukończeniu odcinka, aby nie zapełniać pamięci.</string>
+    <string name="settings_clear_cache_title">Wyczyść pamięć podręczną</string>
+    <string name="settings_clear_cache_help">Usuwa tymczasowe okładki i pamięć sieci (%1$s). Twoje subskrypcje i pobrane odcinki pozostają nietknięte.</string>
+    <string name="settings_clear_cache_action">Wyczyść</string>
+
+    <string name="settings_theme_title">Motyw</string>
+    <string name="settings_theme_oled">Czerń OLED</string>
+    <string name="settings_theme_light">Jasny</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_help">Prawdziwa czerń OLED wyłącza piksele na ekranach AMOLED, co dodatkowo oszczędza baterię, zwłaszcza nocą.</string>
+    <string name="settings_language_title">Język aplikacji</string>
+    <string name="settings_language_help">Wybierz język FreePodcast niezależnie od języka systemu w telefonie (Android 13+).</string>
+    <string name="settings_language_action">Zmień</string>
+
+    <string name="msg_mobile_streaming_blocked">Streaming w sieci komórkowej jest zablokowany w Ustawieniach. Połącz się z Wi-Fi lub odtwórz pobrany odcinek.</string>
+    <string name="msg_cache_cleared">Wyczyszczono pamięć podręczną</string>
+    <string name="msg_language_settings_hint">Zmień język systemu w Ustawieniach Androida, aby zmienić język aplikacji.</string>
 </resources>

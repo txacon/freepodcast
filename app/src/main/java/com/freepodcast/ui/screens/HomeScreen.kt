@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
@@ -124,6 +125,7 @@ fun HomeScreen(
     onDeleteAllDownloads: () -> Unit,
     onExportDownloadAsAlarm: (DownloadedEpisodeItem) -> Unit,
     onOpenDownloads: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var quickSheet by remember { mutableStateOf(HomeQuickSheet.NONE) }
@@ -177,6 +179,7 @@ fun HomeScreen(
                         onOpenDownloads()
                         quickSheet = HomeQuickSheet.DOWNLOADS
                     },
+                    onOpenSettings = onOpenSettings,
                 )
             }
             Spacer(modifier = Modifier.height(10.dp))
@@ -205,6 +208,7 @@ fun HomeScreen(
                         onOpenDownloads()
                         quickSheet = HomeQuickSheet.DOWNLOADS
                     },
+                    onOpenSettings = onOpenSettings,
                 )
             }
 
@@ -545,6 +549,7 @@ private fun HomeUtilityPillsRow(
     quickSheet: HomeQuickSheet,
     onOpenNewEpisodes: () -> Unit,
     onOpenDownloads: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -559,6 +564,13 @@ private fun HomeUtilityPillsRow(
             label = stringResource(R.string.home_downloads_count, downloadedCount),
             onClick = onOpenDownloads,
             highlighted = quickSheet == HomeQuickSheet.DOWNLOADS,
+        )
+        StudioCircularIconButton(
+            icon = Icons.Outlined.Settings,
+            contentDescription = stringResource(R.string.action_settings),
+            onClick = onOpenSettings,
+            size = 34.dp,
+            iconSize = 17.dp,
         )
     }
 }

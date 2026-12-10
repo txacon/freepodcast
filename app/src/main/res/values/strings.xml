@@ -167,4 +167,59 @@
     <string name="library_podcasts_title">Podcasts</string>
     <string name="library_radios_title">Live Radio</string>
     <string name="library_queue_title">Queue</string>
+
+    <!-- Settings & plain-language optimization help -->
+    <string name="action_settings">Settings</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_hero_title">Built for battery &amp; data efficiency</string>
+    <string name="settings_hero_body">FreePodcast runs with zero tracking and zero hidden background work. Every option below lets you tune battery life, mobile data usage, and signal stability in plain terms.</string>
+
+    <string name="settings_section_network">Network &amp; Mobile Data</string>
+    <string name="settings_section_playback">Battery &amp; Playback</string>
+    <string name="settings_section_storage">Sync &amp; Storage</string>
+    <string name="settings_section_appearance">Language &amp; Appearance</string>
+
+    <string name="settings_wifi_only_title">Wi-Fi only for downloads &amp; updates</string>
+    <string name="settings_wifi_only_help">Protects your mobile plan. New episodes and downloads will wait until you are on Wi-Fi.</string>
+    <string name="settings_block_mobile_stream_title">Block streaming on mobile data</string>
+    <string name="settings_block_mobile_stream_help">When on, only downloaded episodes can play without Wi-Fi. Great for limited mobile data plans.</string>
+    <string name="settings_buffer_title">Buffer &amp; signal stability</string>
+    <string name="settings_buffer_battery">Battery saver</string>
+    <string name="settings_buffer_battery_help">Recommended. Downloads audio in smart bursts so your phone\'s antenna can rest and save battery.</string>
+    <string name="settings_buffer_low_coverage">Weak signal</string>
+    <string name="settings_buffer_low_coverage_help">Keeps more audio ready ahead of time so live radio and streams don\'t cut out in tunnels or areas with poor coverage.</string>
+    <string name="settings_buffer_low_data">Data saver</string>
+    <string name="settings_buffer_low_data_help">Loads just enough audio to play without wasting megabytes when switching stations or skipping episodes.</string>
+
+    <string name="settings_offload_title">Ultra-low-power audio chip</string>
+    <string name="settings_offload_help">Lets your phone\'s dedicated audio chip play sound while the main processor sleeps. Turn off only if a specific Bluetooth headset acts up.</string>
+    <string name="settings_seek_back_title">Skip back</string>
+    <string name="settings_seek_forward_title">Skip forward</string>
+    <string name="settings_seek_help">Seconds jumped when tapping skip buttons on screen or on your headphones.</string>
+    <string name="settings_seconds_short">%1$ds</string>
+    <string name="settings_default_speed_title">Default podcast speed</string>
+    <string name="settings_default_speed_help">Starting speed for podcast episodes. Live radio always plays at normal 1x speed.</string>
+
+    <string name="settings_sync_interval_title">Automatic podcast refresh</string>
+    <string name="settings_sync_interval_help">Checks all your podcasts together in one short burst so the phone stays asleep longer. Longer intervals save more battery.</string>
+    <string name="settings_sync_hours">Every %1$dh</string>
+    <string name="settings_sync_manual">Manual only</string>
+    <string name="settings_auto_cleanup_title">Auto-delete played downloads</string>
+    <string name="settings_auto_cleanup_help">Automatically removes downloaded audio files once you finish an episode so storage stays clean.</string>
+    <string name="settings_clear_cache_title">Clear temporary cache</string>
+    <string name="settings_clear_cache_help">Deletes temporary cover images and network cache (%1$s). Your subscriptions and downloaded episodes are never touched.</string>
+    <string name="settings_clear_cache_action">Clear</string>
+
+    <string name="settings_theme_title">Theme</string>
+    <string name="settings_theme_oled">OLED Black</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_help">True OLED black turns off pixels on AMOLED screens to save extra battery, especially at night.</string>
+    <string name="settings_language_title">App language</string>
+    <string name="settings_language_help">Choose FreePodcast\'s language independently from your phone\'s system language (Android 13+).</string>
+    <string name="settings_language_action">Change</string>
+
+    <string name="msg_mobile_streaming_blocked">Streaming on mobile data is blocked in Settings. Connect to Wi-Fi or play a downloaded episode.</string>
+    <string name="msg_cache_cleared">Temporary cache cleared</string>
+    <string name="msg_language_settings_hint">Change your system language in Android Settings to update the app language.</string>
 </resources>

@@ -167,4 +167,59 @@
     <string name="library_podcasts_title">पॉडकास्ट</string>
     <string name="library_radios_title">लाइव रेडियो</string>
     <string name="library_queue_title">कतार</string>
+
+    <!-- Settings & plain-language optimization help -->
+    <string name="action_settings">सेटिंग्स</string>
+    <string name="settings_title">सेटिंग्स</string>
+    <string name="settings_hero_title">बैटरी और डेटा बचत के लिए निर्मित</string>
+    <string name="settings_hero_body">FreePodcast बिना किसी ट्रैकिंग और बिना छिपे बैकग्राउंड काम के चलता है। नीचे हर विकल्प आसान शब्दों में बताता है कि बैटरी कैसे बचाएं, मोबाइल डेटा कैसे कम रखें और आवाज़ रुकने से कैसे रोकें।</string>
+
+    <string name="settings_section_network">नेटवर्क और मोबाइल डेटा</string>
+    <string name="settings_section_playback">बैटरी और प्लेबैक</string>
+    <string name="settings_section_storage">सिंक और स्टोरेज</string>
+    <string name="settings_section_appearance">भाषा और दिखावट</string>
+
+    <string name="settings_wifi_only_title">डाउनलोड और अपडेट केवल Wi-Fi पर</string>
+    <string name="settings_wifi_only_help">आपके मोबाइल प्लान को बचाता है। नए एपिसोड और डाउनलोड Wi-Fi से जुड़ने तक प्रतीक्षा करेंगे।</string>
+    <string name="settings_block_mobile_stream_title">मोबाइल डेटा पर स्ट्रीमिंग रोकें</string>
+    <string name="settings_block_mobile_stream_help">चालू रहने पर बिना Wi-Fi के केवल डाउनलोड किए गए एपिसोड ही चलेंगे। सीमित डेटा प्लान के लिए बेहतरीन।</string>
+    <string name="settings_buffer_title">बफ़र और सिग्नल स्थिरता</string>
+    <string name="settings_buffer_battery">बैटरी बचत</string>
+    <string name="settings_buffer_battery_help">अनुशंसित। ऑडियो को छोटे स्मार्ट हिस्सों में डाउनलोड करता है ताकि फ़ोन का एंटीना आराम करे और बैटरी बचे।</string>
+    <string name="settings_buffer_low_coverage">कमज़ोर सिग्नल</string>
+    <string name="settings_buffer_low_coverage_help">सुरंगों या कमज़ोर नेटवर्क वाले इलाकों में लाइव रेडियो और स्ट्रीम न रुकें, इसके लिए पहले से अधिक ऑडियो तैयार रखता है।</string>
+    <string name="settings_buffer_low_data">डेटा बचत</string>
+    <string name="settings_buffer_low_data_help">स्टेशन बदलते या एपिसोड आगे बढ़ाते समय बेकार डेटा खर्च न हो, इसलिए केवल सुनने लायक ऑडियो ही लोड करता है।</string>
+
+    <string name="settings_offload_title">अल्ट्रा-लो-पावर ऑडियो चिप</string>
+    <string name="settings_offload_help">मुख्य प्रोसेसर के आराम करते समय फ़ोन की विशेष ऑडियो चिप को आवाज़ चलाने देता है। केवल किसी ब्लूटूथ हेडसेट में दिक्कत आने पर बंद करें।</string>
+    <string name="settings_seek_back_title">पीछे जाएं</string>
+    <string name="settings_seek_forward_title">आगे बढ़ें</string>
+    <string name="settings_seek_help">स्क्रीन या हेडफ़ोन पर स्किप बटन दबाने पर आगे या पीछे जाने वाले सेकंड।</string>
+    <string name="settings_seconds_short">%1$d से.</string>
+    <string name="settings_default_speed_title">डिफ़ॉल्ट पॉडकास्ट गति</string>
+    <string name="settings_default_speed_help">पॉडकास्ट एपिसोड की शुरुआती गति। लाइव रेडियो हमेशा सामान्य 1x गति पर चलता है।</string>
+
+    <string name="settings_sync_interval_title">अपने आप पॉडकास्ट अपडेट</string>
+    <string name="settings_sync_interval_help">सभी पॉडकास्ट को एक ही छोटे दौर में जांचता है ताकि फ़ोन ज़्यादा देर आराम करे। लंबा अंतराल ज़्यादा बैटरी बचाता है।</string>
+    <string name="settings_sync_hours">हर %1$d घं.</string>
+    <string name="settings_sync_manual">केवल मैन्युअल</string>
+    <string name="settings_auto_cleanup_title">सुने गए डाउनलोड अपने आप हटाएं</string>
+    <string name="settings_auto_cleanup_help">एपिसोड पूरा होने पर डाउनलोड की गई ऑडियो फ़ाइल अपने आप हटा देता है ताकि स्टोरेज खाली रहे।</string>
+    <string name="settings_clear_cache_title">अस्थायी कैश साफ़ करें</string>
+    <string name="settings_clear_cache_help">अस्थायी कवर फ़ोटो और नेटवर्क कैश (%1$s) हटाता है। आपकी सदस्यताएं और डाउनलोड किए गए एपिसोड सुरक्षित रहते हैं।</string>
+    <string name="settings_clear_cache_action">साफ़ करें</string>
+
+    <string name="settings_theme_title">थीम</string>
+    <string name="settings_theme_oled">OLED काला</string>
+    <string name="settings_theme_light">हल्का</string>
+    <string name="settings_theme_system">सिस्टम</string>
+    <string name="settings_theme_help">असली OLED काला रंग AMOLED स्क्रीन के पिक्सल बंद करके अतिरिक्त बैटरी बचाता है, खासकर रात में।</string>
+    <string name="settings_language_title">ऐप की भाषा</string>
+    <string name="settings_language_help">फ़ोन की सिस्टम भाषा से अलग FreePodcast की भाषा चुनें (Android 13+)।</string>
+    <string name="settings_language_action">बदलें</string>
+
+    <string name="msg_mobile_streaming_blocked">सेटिंग्स में मोबाइल डेटा पर स्ट्रीमिंग बंद है। Wi-Fi से जुड़ें या डाउनलोड किया गया एपिसोड चलाएं।</string>
+    <string name="msg_cache_cleared">अस्थायी कैश साफ़ हो गया</string>
+    <string name="msg_language_settings_hint">ऐप की भाषा बदलने के लिए Android सेटिंग्स में सिस्टम भाषा बदलें।</string>
 </resources>

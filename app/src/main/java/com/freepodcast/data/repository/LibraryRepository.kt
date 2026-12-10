@@ -3,12 +3,15 @@ package com.freepodcast.data.repository
 import android.app.DownloadManager
 import android.content.ContentValues
 import android.content.Context
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.room.withTransaction
+import coil3.SingletonImageLoader
 import com.freepodcast.core.network.OkHttpFactory
+import com.freepodcast.core.settings.AppSettingsRepository
 import com.freepodcast.data.local.db.FreePodcastDatabase
 import com.freepodcast.data.local.db.dao.DownloadedEpisodeItem
 import com.freepodcast.data.local.db.dao.EpisodeSortOrder
@@ -234,6 +237,7 @@ class LibraryRepository(context: Context) {
                 return@runCatching false
             }
             val parsed = fetchAndParseFeed(cleanUrl)
+            val globalAutoCleanup = AppSettingsRepository.getInstance(appContext).settings.value.globalAutoCleanup
 
             db.withTransaction {
                 val subId = subscriptionDao.insert(
@@ -246,6 +250,7 @@ class LibraryRepository(context: Context) {
                         artworkUrl = parsed.artworkUrl,
                         websiteUrl = parsed.websiteUrl,
                         lastSyncedAt = System.currentTimeMillis(),
+                        autoCleanupPlayed = globalAutoCleanup,
                     ),
                 )
                 if (subId > 0L && parsed.episodes.isNotEmpty()) {
@@ -416,10 +421,11 @@ class LibraryRepository(context: Context) {
         val fileName = "ep_${episode.id}_${episode.audioUrl.hashCode().toUInt()}.mp3"
         val destFile = File(targetDir, fileName)
 
+        val wifiOnly = AppSettingsRepository.getInstance(appContext).settings.value.wifiOnlyDownloadsAndSync
         val request = DownloadManager.Request(Uri.parse(episode.audioUrl))
             .setTitle(episode.title)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setAllowedOverMetered(false)
+            .setAllowedOverMetered(!wifiOnly)
             .setAllowedOverRoaming(false)
             .setDestinationUri(Uri.fromFile(destFile))
 
@@ -450,6 +456,43 @@ class LibraryRepository(context: Context) {
         val all = downloadDao.getAllCompleted()
         if (all.isEmpty()) return@withContext 0
         deleteDownloadsBatch(all)
+    }
+
+    fun isOnMeteredNetwork(): Boolean {
+        val connectivityManager =
+            appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return false
+        return connectivityManager.isActiveNetworkMetered
+    }
+
+    suspend fun calculateCacheSizeBytes(): Long = withContext(Dispatchers.IO) {
+        directorySizeBytes(File(appContext.cacheDir, "http_cache")) +
+            directorySizeBytes(File(appContext.cacheDir, "image_cache"))
+    }
+
+    suspend fun clearTemporaryCache() = withContext(Dispatchers.IO) {
+        runCatching {
+            val imageLoader = SingletonImageLoader.get(appContext)
+            imageLoader.memoryCache?.clear()
+            imageLoader.diskCache?.clear()
+        }
+        runCatching {
+            httpClient.cache?.evictAll()
+        }
+        OkHttpFactory.evictIdleConnections()
+        runCatching {
+            File(appContext.cacheDir, "exports").deleteRecursively()
+        }
+        Unit
+    }
+
+    private fun directorySizeBytes(dir: File): Long {
+        if (!dir.exists()) return 0L
+        return runCatching {
+            dir.walkTopDown()
+                .filter { it.isFile }
+                .sumOf { it.length() }
+        }.getOrDefault(0L)
     }
 
     private suspend fun deleteDownloadsBatch(targets: List<DownloadEntity>): Int {

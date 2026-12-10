@@ -348,6 +348,12 @@ class PlayerControllerHolder(
         mc.setPlaybackSpeed(next)
     }
 
+    fun setPlaybackSpeed(speed: Float) {
+        val mc = controller ?: return
+        if (_uiState.value.isLiveRadio) return
+        mc.setPlaybackSpeed(speed.coerceIn(0.5f, 2.5f))
+    }
+
     fun setSleepTimerMinutes(minutes: Int) {
         val args = Bundle().apply {
             putInt(FreePodcastMediaService.ARG_MINUTES, minutes)

@@ -2,6 +2,9 @@ package com.freepodcast.ui
 
 import android.content.Intent
 import android.content.res.Configuration
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,8 +54,10 @@ import com.freepodcast.ui.screens.ExploreScreen
 import com.freepodcast.ui.screens.FullPlayerScreen
 import com.freepodcast.ui.screens.HomeScreen
 import com.freepodcast.ui.screens.MiniPlayerBar
+import com.freepodcast.ui.screens.SettingsModalSheet
 import com.freepodcast.ui.state.FreePodcastViewModel
 import com.freepodcast.ui.theme.StudioColors
+import java.util.Locale
 
 private enum class RootTab {
     HOME,
@@ -66,6 +71,7 @@ fun FreePodcastRoot(
     modifier: Modifier = Modifier,
 ) {
     var activeTab by rememberSaveable { mutableStateOf(RootTab.HOME) }
+    var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -90,6 +96,8 @@ fun FreePodcastRoot(
     val isSubscribing by viewModel.isSubscribing.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val cacheSizeBytes by viewModel.cacheSizeBytes.collectAsStateWithLifecycle()
 
     LifecycleStartEffect(Unit) {
         viewModel.setUiVisible(true)
@@ -201,6 +209,10 @@ fun FreePodcastRoot(
                 onDeleteAllDownloads = viewModel::deleteAllDownloads,
                 onExportDownloadAsAlarm = viewModel::exportDownloadAsAlarm,
                 onOpenDownloads = viewModel::refreshDownloads,
+                onOpenSettings = {
+                    viewModel.refreshCacheSize()
+                    showSettingsSheet = true
+                },
                 modifier = Modifier.padding(innerPadding),
             )
             RootTab.EXPLORE -> ExploreScreen(
@@ -249,9 +261,45 @@ fun FreePodcastRoot(
                 onRemoveQueueItem = viewModel::removeFromQueue,
                 onClearQueue = viewModel::clearQueue,
                 onClearError = viewModel::clearPlaybackError,
+                seekBackSeconds = settings.seekBackSeconds,
+                seekForwardSeconds = settings.seekForwardSeconds,
                 modifier = Modifier.padding(innerPadding),
             )
         }
+    }
+
+    if (showSettingsSheet) {
+        val cacheLabel = remember(cacheSizeBytes) {
+            if (cacheSizeBytes <= 0L) "0 MB"
+            else String.format(Locale.US, "%.1f MB", cacheSizeBytes / (1024.0 * 1024.0))
+        }
+        SettingsModalSheet(
+            settings = settings,
+            cacheSizeLabel = cacheLabel,
+            onDismiss = { showSettingsSheet = false },
+            onSetWifiOnlyDownloadsAndSync = viewModel::setWifiOnlyDownloadsAndSync,
+            onSetBlockStreamingOnMobileData = viewModel::setBlockStreamingOnMobileData,
+            onSetBufferProfile = viewModel::setBufferProfile,
+            onSetHardwareOffloadEnabled = viewModel::setHardwareOffloadEnabled,
+            onSetSeekBackSeconds = viewModel::setSeekBackSeconds,
+            onSetSeekForwardSeconds = viewModel::setSeekForwardSeconds,
+            onSetDefaultPlaybackSpeed = viewModel::setDefaultPlaybackSpeed,
+            onSetSyncIntervalHours = viewModel::setSyncIntervalHours,
+            onSetGlobalAutoCleanup = viewModel::setGlobalAutoCleanup,
+            onSetThemeMode = viewModel::setThemeMode,
+            onClearCache = viewModel::clearTemporaryCache,
+            onOpenLanguageSettings = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val intent = Intent(Settings.ACTION_APP_LOCALE_SETTINGS).apply {
+                        data = Uri.fromParts("package", context.packageName, null)
+                    }
+                    runCatching { context.startActivity(intent) }
+                        .onFailure { viewModel.showLanguageSettingsHint() }
+                } else {
+                    viewModel.showLanguageSettingsHint()
+                }
+            },
+        )
     }
 }
 

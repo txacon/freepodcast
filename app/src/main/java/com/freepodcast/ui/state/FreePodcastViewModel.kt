@@ -9,6 +9,10 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.freepodcast.R
+import com.freepodcast.core.settings.AppSettings
+import com.freepodcast.core.settings.AppSettingsRepository
+import com.freepodcast.core.settings.AppThemeMode
+import com.freepodcast.core.settings.BufferProfile
 import com.freepodcast.core.system.AlarmAudioExporter
 import com.freepodcast.data.local.db.dao.DownloadedEpisodeItem
 import com.freepodcast.data.local.db.dao.EpisodeSortOrder
@@ -41,6 +45,12 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
 
     private val libraryRepo = LibraryRepository(application)
     private val directoryRepo = UnifiedDirectoryRepository(application)
+    private val settingsRepo = AppSettingsRepository.getInstance(application)
+
+    val settings: StateFlow<AppSettings> = settingsRepo.settings
+
+    private val _cacheSizeBytes = MutableStateFlow(0L)
+    val cacheSizeBytes: StateFlow<Long> = _cacheSizeBytes.asStateFlow()
 
     private val playerConnected = CompletableDeferred<Unit>()
 
@@ -239,6 +249,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
 
     fun onSubscriptionTap(subscription: SubscriptionEntity) {
         if (subscription.sourceType == SourceType.RADIO) {
+            if (isMobileStreamingBlocked(isLocalUri = false)) return
             playerHolder.playSubscriptionRadio(subscription)
         } else {
             selectSubscription(subscription)
@@ -262,6 +273,11 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
 
     fun playEpisode(episode: EpisodeSummary, showTitle: String? = null) {
         viewModelScope.launch {
+            val singlePayload = libraryRepo.getPlayableEpisodePayload(episode.id, showTitle) ?: return@launch
+            val isLocal = singlePayload.playableUri.startsWith("file:") ||
+                singlePayload.playableUri.startsWith("content:")
+            if (isMobileStreamingBlocked(isLocalUri = isLocal)) return@launch
+
             var allPayloads = libraryRepo.getQueuePayloads()
             var targetIndex = allPayloads.indexOfFirst { it.episode.id == episode.id }
             if (targetIndex < 0) {
@@ -269,11 +285,14 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
                 allPayloads = libraryRepo.getQueuePayloads()
                 targetIndex = allPayloads.indexOfFirst { it.episode.id == episode.id }.coerceAtLeast(0)
             }
+            val shouldApplyDefaultSpeed = !playerState.value.hasMedia || playerState.value.isLiveRadio
             if (allPayloads.isNotEmpty()) {
                 playerHolder.playQueue(allPayloads, targetIndex)
             } else {
-                val payload = libraryRepo.getPlayableEpisodePayload(episode.id, showTitle) ?: return@launch
-                playerHolder.playQueue(listOf(payload), 0)
+                playerHolder.playQueue(listOf(singlePayload), 0)
+            }
+            if (shouldApplyDefaultSpeed) {
+                playerHolder.setPlaybackSpeed(settings.value.defaultPlaybackSpeed)
             }
         }
     }
@@ -482,7 +501,46 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun playRadioStation(station: RadioStationResult) {
+        if (isMobileStreamingBlocked(isLocalUri = false)) return
         playerHolder.playRadioResult(station)
+    }
+
+    fun setWifiOnlyDownloadsAndSync(enabled: Boolean) = settingsRepo.setWifiOnlyDownloadsAndSync(enabled)
+    fun setBlockStreamingOnMobileData(enabled: Boolean) = settingsRepo.setBlockStreamingOnMobileData(enabled)
+    fun setBufferProfile(profile: BufferProfile) = settingsRepo.setBufferProfile(profile)
+    fun setHardwareOffloadEnabled(enabled: Boolean) = settingsRepo.setHardwareOffloadEnabled(enabled)
+    fun setSeekBackSeconds(seconds: Int) = settingsRepo.setSeekBackSeconds(seconds)
+    fun setSeekForwardSeconds(seconds: Int) = settingsRepo.setSeekForwardSeconds(seconds)
+    fun setDefaultPlaybackSpeed(speed: Float) = settingsRepo.setDefaultPlaybackSpeed(speed)
+    fun setSyncIntervalHours(hours: Int) = settingsRepo.setSyncIntervalHours(hours)
+    fun setGlobalAutoCleanup(enabled: Boolean) = settingsRepo.setGlobalAutoCleanup(enabled)
+    fun setThemeMode(mode: AppThemeMode) = settingsRepo.setThemeMode(mode)
+
+    fun refreshCacheSize() {
+        viewModelScope.launch {
+            _cacheSizeBytes.value = libraryRepo.calculateCacheSizeBytes()
+        }
+    }
+
+    fun clearTemporaryCache() {
+        viewModelScope.launch {
+            libraryRepo.clearTemporaryCache()
+            _cacheSizeBytes.value = libraryRepo.calculateCacheSizeBytes()
+            _statusMessage.value = getApplication<Application>().getString(R.string.msg_cache_cleared)
+        }
+    }
+
+    fun showLanguageSettingsHint() {
+        _statusMessage.value = getApplication<Application>().getString(R.string.msg_language_settings_hint)
+    }
+
+    private fun isMobileStreamingBlocked(isLocalUri: Boolean): Boolean {
+        if (isLocalUri) return false
+        if (settings.value.blockStreamingOnMobileData && libraryRepo.isOnMeteredNetwork()) {
+            _statusMessage.value = getApplication<Application>().getString(R.string.msg_mobile_streaming_blocked)
+            return true
+        }
+        return false
     }
 
     fun toggleRadioSubscription(station: RadioStationResult) {

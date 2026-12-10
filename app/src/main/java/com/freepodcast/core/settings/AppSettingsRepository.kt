@@ -1,0 +1,232 @@
+package com.freepodcast.core.settings
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.freepodcast.data.worker.FeedSyncWorker
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class BufferProfile {
+    BATTERY_SAVER,
+    LOW_COVERAGE,
+    LOW_DATA,
+}
+
+enum class AppThemeMode {
+    OLED_BLACK,
+    LIGHT,
+    SYSTEM,
+}
+
+data class AppSettings(
+    val wifiOnlyDownloadsAndSync: Boolean = true,
+    val blockStreamingOnMobileData: Boolean = false,
+    val bufferProfile: BufferProfile = BufferProfile.BATTERY_SAVER,
+    val hardwareOffloadEnabled: Boolean = true,
+    val seekBackSeconds: Int = 15,
+    val seekForwardSeconds: Int = 30,
+    val defaultPlaybackSpeed: Float = 1.0f,
+    val syncIntervalHours: Int = 12,
+    val globalAutoCleanup: Boolean = true,
+    val themeMode: AppThemeMode = AppThemeMode.OLED_BLACK,
+)
+
+/**
+ * Lightweight, zero-bloat settings persistence backed by [SharedPreferences] and exposed via
+ * a reactive [StateFlow]. No DataStore or reflection overhead is used.
+ */
+class AppSettingsRepository private constructor(context: Context) {
+
+    private val appContext = context.applicationContext
+    private val prefs: SharedPreferences =
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val updateLock = Any()
+
+    private val _settings = MutableStateFlow(readFromPrefs())
+    val settings: StateFlow<AppSettings> = _settings.asStateFlow()
+
+    fun setWifiOnlyDownloadsAndSync(enabled: Boolean) {
+        var changed = false
+        val updated = updateSettings { current ->
+            if (current.wifiOnlyDownloadsAndSync == enabled) {
+                current
+            } else {
+                changed = true
+                current.copy(wifiOnlyDownloadsAndSync = enabled)
+            }
+        }
+        if (changed) {
+            FeedSyncWorker.applySchedule(
+                appContext,
+                updated.syncIntervalHours,
+                updated.wifiOnlyDownloadsAndSync,
+            )
+        }
+    }
+
+    fun setBlockStreamingOnMobileData(enabled: Boolean) {
+        updateSettings { it.copy(blockStreamingOnMobileData = enabled) }
+    }
+
+    fun setBufferProfile(profile: BufferProfile) {
+        updateSettings { it.copy(bufferProfile = profile) }
+    }
+
+    fun setHardwareOffloadEnabled(enabled: Boolean) {
+        updateSettings { it.copy(hardwareOffloadEnabled = enabled) }
+    }
+
+    fun setSeekBackSeconds(seconds: Int) {
+        val normalized = seconds.coerceIn(MIN_SEEK_SECONDS, MAX_SEEK_SECONDS)
+        updateSettings { it.copy(seekBackSeconds = normalized) }
+    }
+
+    fun setSeekForwardSeconds(seconds: Int) {
+        val normalized = seconds.coerceIn(MIN_SEEK_SECONDS, MAX_SEEK_SECONDS)
+        updateSettings { it.copy(seekForwardSeconds = normalized) }
+    }
+
+    fun setDefaultPlaybackSpeed(speed: Float) {
+        val normalized = speed.coerceIn(MIN_SPEED, MAX_SPEED)
+        updateSettings { it.copy(defaultPlaybackSpeed = normalized) }
+    }
+
+    fun setSyncIntervalHours(hours: Int) {
+        val normalized = normalizeSyncInterval(hours)
+        var changed = false
+        val updated = updateSettings { current ->
+            if (current.syncIntervalHours == normalized) {
+                current
+            } else {
+                changed = true
+                current.copy(syncIntervalHours = normalized)
+            }
+        }
+        if (changed) {
+            FeedSyncWorker.applySchedule(
+                appContext,
+                updated.syncIntervalHours,
+                updated.wifiOnlyDownloadsAndSync,
+            )
+        }
+    }
+
+    fun setGlobalAutoCleanup(enabled: Boolean) {
+        updateSettings { it.copy(globalAutoCleanup = enabled) }
+    }
+
+    fun setThemeMode(mode: AppThemeMode) {
+        updateSettings { it.copy(themeMode = mode) }
+    }
+
+    private inline fun updateSettings(transform: (AppSettings) -> AppSettings): AppSettings {
+        return synchronized(updateLock) {
+            val current = _settings.value
+            val next = transform(current)
+            if (next != current) {
+                writeToPrefs(next)
+                _settings.value = next
+            }
+            next
+        }
+    }
+
+    private fun readFromPrefs(): AppSettings {
+        val defaults = AppSettings()
+        return AppSettings(
+            wifiOnlyDownloadsAndSync = prefs.getBoolean(
+                KEY_WIFI_ONLY_DOWNLOADS_AND_SYNC,
+                defaults.wifiOnlyDownloadsAndSync,
+            ),
+            blockStreamingOnMobileData = prefs.getBoolean(
+                KEY_BLOCK_STREAMING_ON_MOBILE_DATA,
+                defaults.blockStreamingOnMobileData,
+            ),
+            bufferProfile = parseEnum(
+                prefs.getString(KEY_BUFFER_PROFILE, null),
+                defaults.bufferProfile,
+            ),
+            hardwareOffloadEnabled = prefs.getBoolean(
+                KEY_HARDWARE_OFFLOAD_ENABLED,
+                defaults.hardwareOffloadEnabled,
+            ),
+            seekBackSeconds = prefs.getInt(
+                KEY_SEEK_BACK_SECONDS,
+                defaults.seekBackSeconds,
+            ).coerceIn(MIN_SEEK_SECONDS, MAX_SEEK_SECONDS),
+            seekForwardSeconds = prefs.getInt(
+                KEY_SEEK_FORWARD_SECONDS,
+                defaults.seekForwardSeconds,
+            ).coerceIn(MIN_SEEK_SECONDS, MAX_SEEK_SECONDS),
+            defaultPlaybackSpeed = prefs.getFloat(
+                KEY_DEFAULT_PLAYBACK_SPEED,
+                defaults.defaultPlaybackSpeed,
+            ).coerceIn(MIN_SPEED, MAX_SPEED),
+            syncIntervalHours = normalizeSyncInterval(
+                prefs.getInt(KEY_SYNC_INTERVAL_HOURS, defaults.syncIntervalHours),
+            ),
+            globalAutoCleanup = prefs.getBoolean(
+                KEY_GLOBAL_AUTO_CLEANUP,
+                defaults.globalAutoCleanup,
+            ),
+            themeMode = parseEnum(
+                prefs.getString(KEY_THEME_MODE, null),
+                defaults.themeMode,
+            ),
+        )
+    }
+
+    private fun writeToPrefs(settings: AppSettings) {
+        prefs.edit()
+            .putBoolean(KEY_WIFI_ONLY_DOWNLOADS_AND_SYNC, settings.wifiOnlyDownloadsAndSync)
+            .putBoolean(KEY_BLOCK_STREAMING_ON_MOBILE_DATA, settings.blockStreamingOnMobileData)
+            .putString(KEY_BUFFER_PROFILE, settings.bufferProfile.name)
+            .putBoolean(KEY_HARDWARE_OFFLOAD_ENABLED, settings.hardwareOffloadEnabled)
+            .putInt(KEY_SEEK_BACK_SECONDS, settings.seekBackSeconds)
+            .putInt(KEY_SEEK_FORWARD_SECONDS, settings.seekForwardSeconds)
+            .putFloat(KEY_DEFAULT_PLAYBACK_SPEED, settings.defaultPlaybackSpeed)
+            .putInt(KEY_SYNC_INTERVAL_HOURS, settings.syncIntervalHours)
+            .putBoolean(KEY_GLOBAL_AUTO_CLEANUP, settings.globalAutoCleanup)
+            .putString(KEY_THEME_MODE, settings.themeMode.name)
+            .apply()
+    }
+
+    private fun normalizeSyncInterval(hours: Int): Int = when (hours) {
+        0, 6, 12, 24 -> hours
+        else -> if (hours < 0) 0 else 12
+    }
+
+    private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T {
+        if (raw.isNullOrBlank()) return fallback
+        return runCatching { enumValueOf<T>(raw) }.getOrDefault(fallback)
+    }
+
+    companion object {
+        private const val PREFS_NAME = "freepodcast_settings"
+        private const val KEY_WIFI_ONLY_DOWNLOADS_AND_SYNC = "wifi_only_downloads_and_sync"
+        private const val KEY_BLOCK_STREAMING_ON_MOBILE_DATA = "block_streaming_on_mobile_data"
+        private const val KEY_BUFFER_PROFILE = "buffer_profile"
+        private const val KEY_HARDWARE_OFFLOAD_ENABLED = "hardware_offload_enabled"
+        private const val KEY_SEEK_BACK_SECONDS = "seek_back_seconds"
+        private const val KEY_SEEK_FORWARD_SECONDS = "seek_forward_seconds"
+        private const val KEY_DEFAULT_PLAYBACK_SPEED = "default_playback_speed"
+        private const val KEY_SYNC_INTERVAL_HOURS = "sync_interval_hours"
+        private const val KEY_GLOBAL_AUTO_CLEANUP = "global_auto_cleanup"
+        private const val KEY_THEME_MODE = "theme_mode"
+
+        private const val MIN_SEEK_SECONDS = 5
+        private const val MAX_SEEK_SECONDS = 120
+        private const val MIN_SPEED = 0.5f
+        private const val MAX_SPEED = 3.0f
+
+        @Volatile
+        private var instance: AppSettingsRepository? = null
+
+        fun getInstance(context: Context): AppSettingsRepository {
+            return instance ?: synchronized(this) {
+                instance ?: AppSettingsRepository(context.applicationContext).also { instance = it }
+            }
+        }
+    }
+}

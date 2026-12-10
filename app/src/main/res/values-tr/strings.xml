@@ -99,7 +99,7 @@
     <string name="hint_stream_url">Yayın URL (https://…)</string>
     <string name="error_invalid_http_url">URL http:// veya https:// ile başlamalıdır</string>
     <string name="dialog_export_title">OPML Dışa Aktar</string>
-    <string name="export_empty_message">Dışa aktarılacak abone podcast\'iniz yok.</string>
+    <string name="export_empty_message">Dışa aktarılacak abone olduğunuz podcast yok.</string>
     <string name="export_choose_method">Aboneliklerinizi dışa aktarma yöntemini seçin:</string>
     <string name="export_save_downloads">İndirilenlere Kaydet</string>
     <string name="export_share_file">OPML dosyasını paylaş</string>
@@ -167,4 +167,59 @@
     <string name="library_podcasts_title">Podcast\'ler</string>
     <string name="library_radios_title">Canlı Radyo</string>
     <string name="library_queue_title">Sıra</string>
+
+    <!-- Settings & plain-language optimization help -->
+    <string name="action_settings">Ayarlar</string>
+    <string name="settings_title">Ayarlar</string>
+    <string name="settings_hero_title">Pil ve veri tasarrufu için tasarlandı</string>
+    <string name="settings_hero_body">FreePodcast izleyici veya gizli arka plan işi olmadan çalışır. Aşağıdaki her seçenek pili korumayı, mobil veriyi azaltmayı ve kesintileri önlemeyi sade bir dille açıklar.</string>
+
+    <string name="settings_section_network">Ağ ve Mobil Veri</string>
+    <string name="settings_section_playback">Pil ve Oynatma</string>
+    <string name="settings_section_storage">Eşitleme ve Depolama</string>
+    <string name="settings_section_appearance">Dil ve Görünüm</string>
+
+    <string name="settings_wifi_only_title">İndirme ve güncellemeler yalnızca Wi-Fi</string>
+    <string name="settings_wifi_only_help">Mobil tarifenizi korur. Yeni bölümler ve indirmeler Wi-Fi bağlantısını bekler.</string>
+    <string name="settings_block_mobile_stream_title">Mobil veride akışı engelle</string>
+    <string name="settings_block_mobile_stream_help">Açıkken Wi-Fi olmadan yalnızca indirilen bölümler oynatılır. Sınırlı mobil paketler için idealdir.</string>
+    <string name="settings_buffer_title">Önbellek ve sinyal kararlılığı</string>
+    <string name="settings_buffer_battery">Pil tasarrufu</string>
+    <string name="settings_buffer_battery_help">Önerilen. Telefon anteninin dinlenip pil tasarrufu yapması için sesi akıllı aralıklarla indirir.</string>
+    <string name="settings_buffer_low_coverage">Zayıf sinyal</string>
+    <string name="settings_buffer_low_coverage_help">Tünel veya zayıf çekim alanlarında canlı radyo ve yayınların kesilmemesi için önden daha fazla ses hazır tutar.</string>
+    <string name="settings_buffer_low_data">Veri tasarrufu</string>
+    <string name="settings_buffer_low_data_help">İstasyon değiştirirken veya bölüm atlarken megabayt harcamamak için yalnızca oynatmaya yetecek kadar ses yükler.</string>
+
+    <string name="settings_offload_title">Ultra düşük güç ses çipi</string>
+    <string name="settings_offload_help">Ana işlemci uyurken telefonun özel ses çipinin sesi çalmasını sağlar. Yalnızca belirli bir Bluetooth kulaklıkta sorun çıkarsa kapatın.</string>
+    <string name="settings_seek_back_title">Geri sar</string>
+    <string name="settings_seek_forward_title">İleri sar</string>
+    <string name="settings_seek_help">Ekrandaki veya kulaklıktaki atlama düğmelerine dokunulduğunda atlanan saniye.</string>
+    <string name="settings_seconds_short">%1$d sn</string>
+    <string name="settings_default_speed_title">Varsayılan podcast hızı</string>
+    <string name="settings_default_speed_help">Podcast bölümleri için başlangıç hızı. Canlı radyo her zaman normal 1x hızda çalar.</string>
+
+    <string name="settings_sync_interval_title">Otomatik podcast yenileme</string>
+    <string name="settings_sync_interval_help">Telefonun daha uzun süre uykuda kalması için tüm podcast\'leri tek seferde hızlıca kontrol eder. Uzun aralıklar daha fazla pil tasarrufu sağlar.</string>
+    <string name="settings_sync_hours">Her %1$d sa</string>
+    <string name="settings_sync_manual">Yalnızca manuel</string>
+    <string name="settings_auto_cleanup_title">Dinlenen indirmeleri otomatik sil</string>
+    <string name="settings_auto_cleanup_help">Depolama alanının temiz kalması için bir bölümü bitirdiğinizde indirilen ses dosyasını otomatik siler.</string>
+    <string name="settings_clear_cache_title">Geçici önbelleği temizle</string>
+    <string name="settings_clear_cache_help">Geçici kapak görsellerini ve ağ önbelleğini (%1$s) siler. Aboneliklerinize ve indirilen bölümlerinize asla dokunulmaz.</string>
+    <string name="settings_clear_cache_action">Temizle</string>
+
+    <string name="settings_theme_title">Tema</string>
+    <string name="settings_theme_oled">OLED Siyah</string>
+    <string name="settings_theme_light">Açık</string>
+    <string name="settings_theme_system">Sistem</string>
+    <string name="settings_theme_help">Gerçek OLED siyahı, AMOLED ekranlarda pikselleri kapatarak özellikle geceleri ekstra pil tasarrufu sağlar.</string>
+    <string name="settings_language_title">Uygulama dili</string>
+    <string name="settings_language_help">FreePodcast dilini telefonunuzun sistem dilinden bağımsız seçin (Android 13+).</string>
+    <string name="settings_language_action">Değiştir</string>
+
+    <string name="msg_mobile_streaming_blocked">Mobil veride akış Ayarlar\'da engellendi. Wi-Fi\'ye bağlanın veya indirilen bir bölümü oynatın.</string>
+    <string name="msg_cache_cleared">Geçici önbellek temizlendi</string>
+    <string name="msg_language_settings_hint">Uygulama dilini güncellemek için Android Ayarları\'ndan sistem dilini değiştirin.</string>
 </resources>
