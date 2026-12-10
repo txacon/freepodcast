@@ -543,7 +543,6 @@ private fun SubscriptionTile(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick),
     ) {
         Box(
