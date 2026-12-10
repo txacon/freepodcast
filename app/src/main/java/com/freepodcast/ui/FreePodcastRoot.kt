@@ -1,9 +1,11 @@
 package com.freepodcast.ui
 
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
+import android.provider.AlarmClock
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -126,6 +128,7 @@ fun FreePodcastRoot(
     val cacheSizeBytes by viewModel.cacheSizeBytes.collectAsStateWithLifecycle()
     val autoBackupStatus by viewModel.autoBackupStatus.collectAsStateWithLifecycle()
     val settingsFeedbackMessage by viewModel.settingsFeedbackMessage.collectAsStateWithLifecycle()
+    val downloadsFeedbackMessage by viewModel.downloadsFeedbackMessage.collectAsStateWithLifecycle()
     val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
     val shortcutNavigation by viewModel.shortcutNavigation.collectAsStateWithLifecycle()
 
@@ -270,8 +273,17 @@ fun FreePodcastRoot(
                     onDeleteDownload = viewModel::deleteDownload,
                     onDeletePlayedDownloads = viewModel::deletePlayedDownloads,
                     onDeleteAllDownloads = viewModel::deleteAllDownloads,
-                    onExportDownloadAsAlarm = viewModel::exportDownloadAsAlarm,
-                    onOpenDownloads = viewModel::refreshDownloads,
+                    onExportDownloadAsAlarm = { item, openClock ->
+                        viewModel.exportDownloadAsAlarm(item, openClock) { exported ->
+                            openSystemClockWithAlarmTone(context, item.episode.title, exported.contentUri)
+                        }
+                    },
+                    downloadsFeedbackMessage = downloadsFeedbackMessage,
+                    onDismissDownloadsFeedback = viewModel::clearDownloadsFeedback,
+                    onOpenDownloads = {
+                        viewModel.clearDownloadsFeedback()
+                        viewModel.refreshDownloads()
+                    },
                     onOpenSettings = {
                         viewModel.refreshCacheSize()
                         viewModel.refreshBackupStatus()
@@ -470,6 +482,24 @@ private fun StudioBottomNavItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+private fun openSystemClockWithAlarmTone(
+    context: Context,
+    episodeTitle: String,
+    ringtoneUri: Uri?,
+) {
+    val setAlarmIntent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
+        putExtra(AlarmClock.EXTRA_MESSAGE, episodeTitle)
+        putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+        ringtoneUri?.let { putExtra(AlarmClock.EXTRA_RINGTONE, it.toString()) }
+    }
+    val started = runCatching { context.startActivity(setAlarmIntent) }.isSuccess
+    if (!started) {
+        runCatching {
+            context.startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS))
         }
     }
 }

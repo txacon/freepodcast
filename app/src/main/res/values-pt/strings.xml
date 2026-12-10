@@ -85,6 +85,14 @@
     <string name="dialog_unsubscribe_message">\"%1$s\" será removido da sua biblioteca.</string>
     <string name="dialog_clear_downloads_title">Limpar todos os downloads?</string>
     <string name="dialog_clear_downloads_message">Os arquivos locais baixados serão excluídos.</string>
+    <string name="dialog_alarm_export_title">Usar como som de alarme</string>
+    <string name="dialog_alarm_export_message">Salva uma cópia de \"%1$s\" na pasta Alarmes do celular para que você possa escolhê-lo como toque no app Relógio.</string>
+    <string name="action_save_and_open_clock">Salvar e abrir Relógio</string>
+    <string name="action_save_alarm_only">Salvar apenas em Alarmes</string>
+    <string name="downloads_alarm_tip">Acorde com um podcast: toque no ícone de alarme em qualquer download para usá-lo como toque no seu Relógio.</string>
+    <string name="dialog_alarm_download_first_title">Baixe para usar como alarme</string>
+    <string name="dialog_alarm_download_first_message">Para usar "%1$s" como toque de alarme offline, baixe-o primeiro. Depois, toque no ícone de alarme em Downloads.</string>
+    <string name="action_download_now">Baixar agora</string>
 
     <!-- Explore screen & dialogs -->
     <string name="search_placeholder">Buscar podcasts ou rádios…</string>

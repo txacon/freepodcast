@@ -19,6 +19,7 @@ import com.freepodcast.core.settings.BufferProfile
 import com.freepodcast.core.stats.ListeningStats
 import com.freepodcast.core.stats.ListeningStatsRepository
 import com.freepodcast.core.system.AlarmAudioExporter
+import com.freepodcast.core.system.ExportedAlarmAudio
 import com.freepodcast.data.local.db.dao.DownloadedEpisodeItem
 import com.freepodcast.data.local.db.dao.EpisodeSortOrder
 import com.freepodcast.data.local.db.dao.EpisodeSummary
@@ -59,6 +60,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
 
@@ -88,6 +90,9 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
 
     private val _settingsFeedbackMessage = MutableStateFlow<String?>(null)
     val settingsFeedbackMessage: StateFlow<String?> = _settingsFeedbackMessage.asStateFlow()
+
+    private val _downloadsFeedbackMessage = MutableStateFlow<String?>(null)
+    val downloadsFeedbackMessage: StateFlow<String?> = _downloadsFeedbackMessage.asStateFlow()
 
     private val _isBackupBusy = MutableStateFlow(false)
     val isBackupBusy: StateFlow<Boolean> = _isBackupBusy.asStateFlow()
@@ -289,6 +294,10 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
 
     fun clearSettingsFeedback() {
         _settingsFeedbackMessage.value = null
+    }
+
+    fun clearDownloadsFeedback() {
+        _downloadsFeedbackMessage.value = null
     }
 
     private fun restoreQueueIfIdle() {
@@ -719,24 +728,39 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun exportDownloadAsAlarm(item: DownloadedEpisodeItem) {
+    fun exportDownloadAsAlarm(
+        item: DownloadedEpisodeItem,
+        openClock: Boolean = false,
+        onExportedForClock: (ExportedAlarmAudio) -> Unit = {},
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
             val localUri = item.localFileUri
             if (localUri.isNullOrBlank()) {
-                _statusMessage.value = getApplication<Application>().getString(R.string.msg_alarm_export_error)
+                val msg = getApplication<Application>().getString(R.string.msg_alarm_export_error)
+                _downloadsFeedbackMessage.value = msg
+                _statusMessage.value = msg
                 return@launch
             }
             AlarmAudioExporter.exportToSystemAlarms(
                 context = getApplication(),
                 localFileUri = localUri,
                 title = item.episode.title,
-            ).onSuccess { exportedPath ->
-                _statusMessage.value = getApplication<Application>().getString(
+            ).onSuccess { exported ->
+                val msg = getApplication<Application>().getString(
                     R.string.msg_alarm_exported,
-                    exportedPath,
+                    exported.displayPath,
                 )
+                _downloadsFeedbackMessage.value = msg
+                _statusMessage.value = msg
+                if (openClock) {
+                    withContext(Dispatchers.Main) {
+                        onExportedForClock(exported)
+                    }
+                }
             }.onFailure {
-                _statusMessage.value = getApplication<Application>().getString(R.string.msg_alarm_export_error)
+                val msg = getApplication<Application>().getString(R.string.msg_alarm_export_error)
+                _downloadsFeedbackMessage.value = msg
+                _statusMessage.value = msg
             }
         }
     }

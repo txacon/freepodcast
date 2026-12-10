@@ -570,13 +570,14 @@ private fun PlayerArtworkWithGlow(
     fallbackIconSize: Dp,
     modifier: Modifier = Modifier,
 ) {
+    val glowColor = StudioColors.Amber.copy(alpha = 0.14f)
     Box(
         modifier = modifier.drawBehind {
             val glowRadius = size.maxDimension * 0.72f
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        StudioColors.Amber.copy(alpha = 0.14f),
+                        glowColor,
                         Color.Transparent,
                     ),
                     center = center,
@@ -1445,10 +1446,12 @@ private fun UnifiedInfoPane(
             StudioSectionLabel(text = stringResource(R.string.info_show_notes))
 
             val noNotesText = stringResource(R.string.info_no_notes)
+            val timestampAccentColor = StudioColors.Amber
             val (parsedText, hasClickableTimestamps) = remember(
                 state.descriptionHtml,
                 state.durationMs,
                 noNotesText,
+                timestampAccentColor,
                 onSeekTo,
             ) {
                 if (state.descriptionHtml.isBlank()) {
@@ -1458,7 +1461,7 @@ private fun UnifiedInfoPane(
                         .getOrElse { AnnotatedString(state.descriptionHtml) }
                     annotateClickableTimestamps(
                         base = base,
-                        accentColor = StudioColors.Amber,
+                        accentColor = timestampAccentColor,
                         durationMs = state.durationMs,
                         onTimestampClick = onSeekTo,
                     )

@@ -85,6 +85,14 @@
     <string name="dialog_unsubscribe_message">« %1$s » sera retiré de votre bibliothèque.</string>
     <string name="dialog_clear_downloads_title">Vider tous les téléchargements ?</string>
     <string name="dialog_clear_downloads_message">Les fichiers locaux téléchargés seront supprimés.</string>
+    <string name="dialog_alarm_export_title">Utiliser comme son d\'alarme</string>
+    <string name="dialog_alarm_export_message">Enregistre une copie de « %1$s » dans le dossier Alarmes de votre téléphone afin que vous puissiez la choisir comme sonnerie dans votre application Horloge.</string>
+    <string name="action_save_and_open_clock">Enregistrer et ouvrir Horloge</string>
+    <string name="action_save_alarm_only">Enregistrer dans Alarmes uniquement</string>
+    <string name="downloads_alarm_tip">Réveillez-vous avec un podcast : touchez l\'icône d\'alarme d\'un téléchargement pour l\'utiliser dans votre Horloge.</string>
+    <string name="dialog_alarm_download_first_title">Télécharger pour l\'alarme</string>
+    <string name="dialog_alarm_download_first_message">Pour utiliser « %1$s » comme sonnerie d\'alarme hors ligne, téléchargez-le d\'abord. Ensuite, touchez l\'icône d\'alarme dans Téléchargements.</string>
+    <string name="action_download_now">Télécharger maintenant</string>
 
     <!-- Explore screen & dialogs -->
     <string name="search_placeholder">Rechercher podcasts ou radios…</string>

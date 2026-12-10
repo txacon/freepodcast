@@ -85,6 +85,14 @@
     <string name="dialog_unsubscribe_message">\"%1$s\" kitaplığınızdan kaldırılacak.</string>
     <string name="dialog_clear_downloads_title">Tüm indirmeler silinsin mi?</string>
     <string name="dialog_clear_downloads_message">İndirilen yerel dosyalar silinecek.</string>
+    <string name="dialog_alarm_export_title">Alarm sesi olarak kullan</string>
+    <string name="dialog_alarm_export_message">Saat uygulamanızda alarm tonu olarak seçebilmeniz için \"%1$s\" kopyasını telefonunuzun Alarmlar klasörüne kaydeder.</string>
+    <string name="action_save_and_open_clock">Kaydet ve Saat\'i aç</string>
+    <string name="action_save_alarm_only">Yalnızca Alarmlara kaydet</string>
+    <string name="downloads_alarm_tip">Bir podcast ile uyanın: Saat uygulamanızda alarm sesi olarak kullanmak için herhangi bir indirilenin alarm simgesine dokunun.</string>
+    <string name="dialog_alarm_download_first_title">Alarm için indir</string>
+    <string name="dialog_alarm_download_first_message">"%1$s" bölümünü çevrimdışı alarm sesi olarak kullanmak için önce indirin. Ardından İndirilenler\'deki alarm simgesine dokunun.</string>
+    <string name="action_download_now">Şimdi indir</string>
 
     <!-- Explore screen & dialogs -->
     <string name="search_placeholder">Podcast veya radyo ara…</string>

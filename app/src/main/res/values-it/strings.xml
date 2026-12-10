@@ -85,6 +85,14 @@
     <string name="dialog_unsubscribe_message">«%1$s» verrà rimosso dalla tua libreria.</string>
     <string name="dialog_clear_downloads_title">Svuotare tutti i download?</string>
     <string name="dialog_clear_downloads_message">I file locali scaricati verranno eliminati.</string>
+    <string name="dialog_alarm_export_title">Usa come suono sveglia</string>
+    <string name="dialog_alarm_export_message">Salva una copia di «%1$s» nella cartella Sveglie del telefono così potrai sceglierla come tono nell\'app Orologio.</string>
+    <string name="action_save_and_open_clock">Salva e apri Orologio</string>
+    <string name="action_save_alarm_only">Salva solo in Sveglie</string>
+    <string name="downloads_alarm_tip">Svegliati con un podcast: tocca l\'icona sveglia su qualsiasi download per usarlo come suoneria nell\'app Orologio.</string>
+    <string name="dialog_alarm_download_first_title">Scarica per la sveglia</string>
+    <string name="dialog_alarm_download_first_message">Per usare «%1$s» come suoneria sveglia offline, scaricalo prima. Poi tocca l\'icona sveglia in Download.</string>
+    <string name="action_download_now">Scarica ora</string>
 
     <!-- Explore screen & dialogs -->
     <string name="search_placeholder">Cerca podcast o radio…</string>

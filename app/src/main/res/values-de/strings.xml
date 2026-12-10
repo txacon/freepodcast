@@ -85,6 +85,14 @@
     <string name="dialog_unsubscribe_message">„%1$s“ wird aus deiner Mediathek entfernt.</string>
     <string name="dialog_clear_downloads_title">Alle Downloads löschen?</string>
     <string name="dialog_clear_downloads_message">Heruntergeladene lokale Dateien werden gelöscht.</string>
+    <string name="dialog_alarm_export_title">Als Weckton verwenden</string>
+    <string name="dialog_alarm_export_message">Speichert eine Kopie von „%1$s“ im Wecker-Ordner deines Smartphones, damit du sie in deiner Uhr-App als Weckton auswählen kannst.</string>
+    <string name="action_save_and_open_clock">Speichern &amp; Uhr öffnen</string>
+    <string name="action_save_alarm_only">Nur im Wecker speichern</string>
+    <string name="downloads_alarm_tip">Mit einem Podcast aufwachen: Tippe bei einem Download auf das Weckersymbol, um ihn in deiner Uhr-App als Ton zu nutzen.</string>
+    <string name="dialog_alarm_download_first_title">Für Wecker herunterladen</string>
+    <string name="dialog_alarm_download_first_message">Um „%1$s“ offline als Weckton zu nutzen, lade die Folge zuerst herunter. Tippe danach unter Downloads auf das Weckersymbol.</string>
+    <string name="action_download_now">Jetzt herunterladen</string>
 
     <!-- Explore screen & dialogs -->
     <string name="search_placeholder">Podcasts oder Radio suchen…</string>

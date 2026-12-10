@@ -1,6 +1,7 @@
 package com.freepodcast.ui.screens
 
 import android.content.res.Configuration
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -32,12 +33,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -46,6 +51,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -133,13 +140,17 @@ fun HomeScreen(
     onDeleteDownload: (Long) -> Unit,
     onDeletePlayedDownloads: () -> Unit,
     onDeleteAllDownloads: () -> Unit,
-    onExportDownloadAsAlarm: (DownloadedEpisodeItem) -> Unit,
+    onExportDownloadAsAlarm: (DownloadedEpisodeItem, openClock: Boolean) -> Unit,
+    downloadsFeedbackMessage: String?,
+    onDismissDownloadsFeedback: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var quickSheet by remember { mutableStateOf(HomeQuickSheet.NONE) }
     var pendingUnsubscribe by remember { mutableStateOf<SubscriptionEntity?>(null) }
+    var pendingAlarmExport by remember { mutableStateOf<DownloadedEpisodeItem?>(null) }
+    var pendingDownloadForAlarm by remember { mutableStateOf<EpisodeSummary?>(null) }
     var showConfirmClearDownloads by remember { mutableStateOf(false) }
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
@@ -282,7 +293,10 @@ fun HomeScreen(
 
     if (selectedSubscription != null) {
         ModalBottomSheet(
-            onDismissRequest = onDismissSubscription,
+            onDismissRequest = {
+                onDismissDownloadsFeedback()
+                onDismissSubscription()
+            },
             containerColor = StudioColors.Surface,
         ) {
             Column(
@@ -290,6 +304,10 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
             ) {
+                DownloadsFeedbackBanner(
+                    message = downloadsFeedbackMessage,
+                    onDismiss = onDismissDownloadsFeedback,
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -376,6 +394,14 @@ fun HomeScreen(
                             },
                             onPlayNext = { onPlayNextEpisode(episode) },
                             onAddToQueue = { onAddToQueue(episode) },
+                            onUseAsAlarm = {
+                                val downloaded = downloadedItems.firstOrNull { it.episode.id == episode.id }
+                                if (downloaded != null) {
+                                    pendingAlarmExport = downloaded
+                                } else {
+                                    pendingDownloadForAlarm = episode
+                                }
+                            },
                             onDownload = { onDownloadEpisode(episode) },
                             onDeleteDownload = { onDeleteDownload(episode.id) },
                         )
@@ -393,7 +419,10 @@ fun HomeScreen(
 
     if (quickSheet == HomeQuickSheet.NEW_EPISODES) {
         ModalBottomSheet(
-            onDismissRequest = { quickSheet = HomeQuickSheet.NONE },
+            onDismissRequest = {
+                onDismissDownloadsFeedback()
+                quickSheet = HomeQuickSheet.NONE
+            },
             containerColor = StudioColors.Surface,
         ) {
             Column(
@@ -401,6 +430,10 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
             ) {
+                DownloadsFeedbackBanner(
+                    message = downloadsFeedbackMessage,
+                    onDismiss = onDismissDownloadsFeedback,
+                )
                 Text(
                     text = stringResource(R.string.library_recent_title),
                     style = MaterialTheme.typography.titleMedium,
@@ -431,6 +464,14 @@ fun HomeScreen(
                                 },
                                 onPlayNext = { onPlayNextEpisode(item.episode) },
                                 onAddToQueue = { onAddToQueue(item.episode) },
+                                onUseAsAlarm = {
+                                    val downloaded = downloadedItems.firstOrNull { it.episode.id == item.episode.id }
+                                    if (downloaded != null) {
+                                        pendingAlarmExport = downloaded
+                                    } else {
+                                        pendingDownloadForAlarm = item.episode
+                                    }
+                                },
                                 onDownload = { onDownloadEpisode(item.episode) },
                                 onDeleteDownload = { onDeleteDownload(item.episode.id) },
                             )
@@ -510,7 +551,10 @@ fun HomeScreen(
             downloadedItems.sumOf { it.bytesTotal.coerceAtLeast(0L) }
         }
         ModalBottomSheet(
-            onDismissRequest = { quickSheet = HomeQuickSheet.NONE },
+            onDismissRequest = {
+                onDismissDownloadsFeedback()
+                quickSheet = HomeQuickSheet.NONE
+            },
             containerColor = StudioColors.Surface,
         ) {
             Column(
@@ -518,6 +562,10 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
             ) {
+                DownloadsFeedbackBanner(
+                    message = downloadsFeedbackMessage,
+                    onDismiss = onDismissDownloadsFeedback,
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -557,6 +605,7 @@ fun HomeScreen(
                     }
                 }
                 StudioHairlineDivider(modifier = Modifier.padding(vertical = 10.dp))
+                DownloadsAlarmTipCard()
                 if (downloadedItems.isEmpty()) {
                     Text(
                         text = stringResource(R.string.empty_downloads),
@@ -576,7 +625,7 @@ fun HomeScreen(
                                     onPlayEpisode(item.episode, item.showTitle)
                                     quickSheet = HomeQuickSheet.NONE
                                 },
-                                onExportAsAlarm = { onExportDownloadAsAlarm(item) },
+                                onExportAsAlarm = { pendingAlarmExport = item },
                                 onDelete = { onDeleteDownload(item.episode.id) },
                             )
                         }
@@ -584,6 +633,125 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    pendingAlarmExport?.let { item ->
+        AlertDialog(
+            onDismissRequest = { pendingAlarmExport = null },
+            containerColor = StudioColors.Surface,
+            titleContentColor = StudioColors.TextPrimary,
+            textContentColor = StudioColors.TextPrimary,
+            title = {
+                Text(
+                    text = stringResource(R.string.dialog_alarm_export_title),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.dialog_alarm_export_message, item.episode.title),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StudioColors.TextSecondary,
+                    )
+                    Button(
+                        onClick = {
+                            onExportDownloadAsAlarm(item, true)
+                            pendingAlarmExport = null
+                        },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = StudioColors.Amber,
+                            contentColor = StudioColors.OnAmber,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_save_and_open_clock),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onExportDownloadAsAlarm(item, false)
+                            pendingAlarmExport = null
+                        },
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, StudioColors.Border),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = StudioColors.SurfaceElevated,
+                            contentColor = StudioColors.TextPrimary,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_save_alarm_only),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingAlarmExport = null },
+                    colors = ButtonDefaults.textButtonColors(contentColor = StudioColors.TextSecondary),
+                ) {
+                    Text(stringResource(R.string.label_cancel))
+                }
+            },
+        )
+    }
+
+    pendingDownloadForAlarm?.let { episode ->
+        AlertDialog(
+            onDismissRequest = { pendingDownloadForAlarm = null },
+            containerColor = StudioColors.Surface,
+            titleContentColor = StudioColors.TextPrimary,
+            textContentColor = StudioColors.TextPrimary,
+            title = {
+                Text(
+                    text = stringResource(R.string.dialog_alarm_download_first_title),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.dialog_alarm_download_first_message, episode.title),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StudioColors.TextSecondary,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDownloadEpisode(episode)
+                        pendingDownloadForAlarm = null
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = StudioColors.Amber,
+                        contentColor = StudioColors.OnAmber,
+                    ),
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_download_now),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingDownloadForAlarm = null },
+                    colors = ButtonDefaults.textButtonColors(contentColor = StudioColors.TextSecondary),
+                ) {
+                    Text(stringResource(R.string.label_cancel))
+                }
+            },
+        )
     }
 
     pendingUnsubscribe?.let { sub ->
@@ -840,9 +1008,9 @@ private fun SubscriptionTile(
                         if (subscription.isFavorite) R.string.action_favorite_remove else R.string.action_favorite_add,
                     ),
                     tint = if (subscription.isFavorite) {
-                        MaterialTheme.colorScheme.primary
+                        Color(0xFFF2A65A)
                     } else {
-                        StudioColors.TextPrimary
+                        Color.White
                     },
                     modifier = Modifier.size(if (isLandscape) 14.dp else 16.dp),
                 )
@@ -871,7 +1039,7 @@ private fun SubscriptionTile(
                     Icon(
                         imageVector = Icons.Outlined.MoreVert,
                         contentDescription = stringResource(R.string.action_more_options),
-                        tint = StudioColors.TextPrimary,
+                        tint = Color.White,
                         modifier = Modifier.size(if (isLandscape) 14.dp else 16.dp),
                     )
                 }
@@ -941,6 +1109,7 @@ private fun EpisodeRow(
     onPlay: () -> Unit,
     onPlayNext: () -> Unit,
     onAddToQueue: () -> Unit,
+    onUseAsAlarm: () -> Unit,
     onDownload: () -> Unit,
     onDeleteDownload: () -> Unit,
     showTitle: String? = null,
@@ -1057,12 +1226,104 @@ private fun EpisodeRow(
                             onAddToQueue()
                         },
                     )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.action_use_as_alarm)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = StudioIcons.AlarmAdd,
+                                contentDescription = null,
+                                tint = StudioColors.Amber,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = {
+                            queueMenuExpanded = false
+                            onUseAsAlarm()
+                        },
+                    )
                 }
             }
             StudioCircularIconButton(
                 icon = Icons.Outlined.PlayArrow,
                 contentDescription = stringResource(R.string.action_play),
                 onClick = onPlay,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DownloadsFeedbackBanner(
+    message: String?,
+    onDismiss: () -> Unit,
+) {
+    if (message.isNullOrBlank()) return
+    Surface(
+        color = StudioColors.SurfaceElevated,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, StudioColors.Amber.copy(alpha = 0.65f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.CheckCircle,
+                contentDescription = null,
+                tint = StudioColors.Amber,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = StudioColors.TextPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            StudioCircularIconButton(
+                icon = Icons.Outlined.Close,
+                contentDescription = stringResource(R.string.label_close),
+                onClick = onDismiss,
+                size = 26.dp,
+                iconSize = 14.dp,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DownloadsAlarmTipCard() {
+    Surface(
+        color = StudioColors.AmberTint,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, StudioColors.Amber.copy(alpha = 0.28f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = StudioIcons.AlarmAdd,
+                contentDescription = null,
+                tint = StudioColors.Amber,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(R.string.downloads_alarm_tip),
+                style = MaterialTheme.typography.bodySmall,
+                color = StudioColors.TextPrimary,
+                modifier = Modifier.weight(1f),
             )
         }
     }

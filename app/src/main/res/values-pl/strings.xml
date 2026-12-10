@@ -85,6 +85,14 @@
     <string name="dialog_unsubscribe_message">„%1$s” zostanie usunięte z Twojej biblioteki.</string>
     <string name="dialog_clear_downloads_title">Usunąć wszystkie pobrane?</string>
     <string name="dialog_clear_downloads_message">Pobrane pliki lokalne zostaną usunięte.</string>
+    <string name="dialog_alarm_export_title">Użyj jako dźwięku alarmu</string>
+    <string name="dialog_alarm_export_message">Zapisuje kopię „%1$s” w folderze Alarmy w telefonie, aby można było ustawić ją jako dźwięk budzika w aplikacji Zegar.</string>
+    <string name="action_save_and_open_clock">Zapisz i otwórz Zegar</string>
+    <string name="action_save_alarm_only">Zapisz tylko w Alarmach</string>
+    <string name="downloads_alarm_tip">Obudź się z podcastem: dotknij ikony budzika przy pobranym odcinku, aby użyć go jako dźwięku w aplikacji Zegar.</string>
+    <string name="dialog_alarm_download_first_title">Pobierz, aby użyć jako budzika</string>
+    <string name="dialog_alarm_download_first_message">Aby użyć „%1$s” jako dźwięku budzika offline, najpierw go pobierz. Następnie dotknij ikony budzika w Pobranych.</string>
+    <string name="action_download_now">Pobierz teraz</string>
 
     <!-- Explore screen & dialogs -->
     <string name="search_placeholder">Szukaj podcastów lub radia…</string>

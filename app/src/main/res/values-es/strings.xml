@@ -85,6 +85,14 @@
     <string name="dialog_unsubscribe_message">Se quitará «%1$s» de tu biblioteca.</string>
     <string name="dialog_clear_downloads_title">¿Vaciar todas las descargas?</string>
     <string name="dialog_clear_downloads_message">Se borrarán los archivos locales descargados.</string>
+    <string name="dialog_alarm_export_title">Usar como sonido de alarma</string>
+    <string name="dialog_alarm_export_message">Guarda una copia de «%1$s» en la carpeta de Alarmas del teléfono para poder elegirlo como tono en tu app de Reloj.</string>
+    <string name="action_save_and_open_clock">Guardar y abrir Reloj</string>
+    <string name="action_save_alarm_only">Solo guardar en Alarmas</string>
+    <string name="downloads_alarm_tip">Despiértate con un podcast: toca el icono de alarma en cualquier descarga para usarla como tono en tu Reloj.</string>
+    <string name="dialog_alarm_download_first_title">Descarga para usar como alarma</string>
+    <string name="dialog_alarm_download_first_message">Para usar «%1$s» como tono de alarma sin conexión, descárgalo primero. Cuando termine, toca el icono de alarma en Descargas.</string>
+    <string name="action_download_now">Descargar ahora</string>
 
     <!-- Explore screen & dialogs -->
     <string name="search_placeholder">Buscar podcasts o radios…</string>

@@ -85,6 +85,14 @@
     <string name="dialog_unsubscribe_message">ستتم إزالة \"%1$s\" من مكتبتك.</string>
     <string name="dialog_clear_downloads_title">مسح جميع التنزيلات؟</string>
     <string name="dialog_clear_downloads_message">سيتم حذف الملفات المحلية المنزّلة.</string>
+    <string name="dialog_alarm_export_title">استخدام كصوت منبّه</string>
+    <string name="dialog_alarm_export_message">يحفظ نسخة من \"%1$s\" في مجلد المنبّهات بهاتفك لتتمكن من اختيارها كنغمة منبّه في تطبيق الساعة.</string>
+    <string name="action_save_and_open_clock">حفظ وفتح الساعة</string>
+    <string name="action_save_alarm_only">حفظ في المنبّهات فقط</string>
+    <string name="downloads_alarm_tip">استيقظ على بودكاست: اضغط على أيقونة المنبه في أي تنزيل لاستخدامه كنغمة في تطبيق الساعة.</string>
+    <string name="dialog_alarm_download_first_title">نزّل لاستخدامه كمنبه</string>
+    <string name="dialog_alarm_download_first_message">لاستخدام «%1$s» كنغمة منبه دون إنترنت، نزّله أولًا. بعد الحفظ، اضغط على أيقونة المنبه في التنزيلات.</string>
+    <string name="action_download_now">تنزيل الآن</string>
 
     <!-- Explore screen & dialogs -->
     <string name="search_placeholder">ابحث عن بودكاست أو راديو…</string>

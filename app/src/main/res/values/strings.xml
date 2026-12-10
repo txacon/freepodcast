@@ -85,6 +85,14 @@
     <string name="dialog_unsubscribe_message">\"%1$s\" will be removed from your library.</string>
     <string name="dialog_clear_downloads_title">Clear all downloads?</string>
     <string name="dialog_clear_downloads_message">Downloaded local files will be deleted.</string>
+    <string name="dialog_alarm_export_title">Use as alarm sound</string>
+    <string name="dialog_alarm_export_message">Saves a copy of \"%1$s\" in your phone\'s Alarms folder so you can choose it as an alarm tone in your Clock app.</string>
+    <string name="action_save_and_open_clock">Save &amp; open Clock</string>
+    <string name="action_save_alarm_only">Save to Alarms only</string>
+    <string name="downloads_alarm_tip">Wake up to a podcast: tap the alarm icon on any download to save it as a tone for your Clock app.</string>
+    <string name="dialog_alarm_download_first_title">Download to use as alarm</string>
+    <string name="dialog_alarm_download_first_message">To use "%1$s" as an alarm tone offline, download it first. Once saved, tap the alarm icon in Downloads.</string>
+    <string name="action_download_now">Download now</string>
 
     <!-- Explore screen & dialogs -->
     <string name="search_placeholder">Search podcasts or radio…</string>

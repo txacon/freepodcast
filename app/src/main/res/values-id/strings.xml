@@ -85,6 +85,14 @@
     <string name="dialog_unsubscribe_message">\"%1$s\" akan dihapus dari pustaka Anda.</string>
     <string name="dialog_clear_downloads_title">Hapus semua unduhan?</string>
     <string name="dialog_clear_downloads_message">File lokal yang diunduh akan dihapus.</string>
+    <string name="dialog_alarm_export_title">Gunakan sebagai suara alarm</string>
+    <string name="dialog_alarm_export_message">Menyimpan salinan \"%1$s\" di folder Alarm ponsel Anda agar dapat dipilih sebagai nada alarm di aplikasi Jam.</string>
+    <string name="action_save_and_open_clock">Simpan &amp; buka Jam</string>
+    <string name="action_save_alarm_only">Simpan ke Alarm saja</string>
+    <string name="downloads_alarm_tip">Bangun dengan podcast: ketuk ikon alarm di unduhan mana pun untuk menjadikannya nada di aplikasi Jam Anda.</string>
+    <string name="dialog_alarm_download_first_title">Unduh untuk dijadikan alarm</string>
+    <string name="dialog_alarm_download_first_message">Untuk menjadikan "%1$s" nada alarm secara offline, unduh dulu. Setelah selesai, ketuk ikon alarm di Unduhan.</string>
+    <string name="action_download_now">Unduh sekarang</string>
 
     <!-- Explore screen & dialogs -->
     <string name="search_placeholder">Cari podcast atau radio…</string>
