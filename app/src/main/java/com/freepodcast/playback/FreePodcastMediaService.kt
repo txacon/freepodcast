@@ -16,6 +16,7 @@ import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.freepodcast.MainActivity
+import com.freepodcast.data.local.db.FreePodcastDatabase
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
@@ -33,6 +34,7 @@ import kotlinx.coroutines.launch
 class FreePodcastMediaService : MediaSessionService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val serviceIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private lateinit var player: ExoPlayer
     private lateinit var loadControl: AdaptiveBatteryLoadControl
@@ -40,12 +42,51 @@ class FreePodcastMediaService : MediaSessionService() {
     private var activeContentKind: AudioContentKind = AudioContentKind.PODCAST_SPEECH
     private var mediaSession: MediaSession? = null
 
+    private var lastEpisodeId: Long? = null
+    private var lastPositionMs: Long = 0L
+    private var lastDurationMs: Long = 0L
+    private var lastIsLive: Boolean = false
+
     private lateinit var sleepTimerController: SleepTimerController
 
     private val playerListener = object : Player.Listener {
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            val oldEpisodeId = oldPosition.mediaItem?.mediaMetadata?.extras
+                ?.getLong(EXTRA_EPISODE_ID, -1L)
+                ?.takeIf { it > 0L }
+            if (oldEpisodeId != null && oldEpisodeId == lastEpisodeId && !lastIsLive) {
+                lastPositionMs = oldPosition.positionMs.coerceAtLeast(0L)
+            }
+            val newEpisodeId = newPosition.mediaItem?.mediaMetadata?.extras
+                ?.getLong(EXTRA_EPISODE_ID, -1L)
+                ?.takeIf { it > 0L }
+            if (newEpisodeId != null && newEpisodeId == lastEpisodeId && !lastIsLive) {
+                lastPositionMs = newPosition.positionMs.coerceAtLeast(0L)
+            }
+        }
+
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-            if (mediaItem == null) return
-            val isLiveRadio = mediaItem.mediaMetadata.extras?.getBoolean(EXTRA_IS_LIVE_RADIO, false) == true
+            persistLastTrackedProgress()
+            if (mediaItem == null) {
+                lastEpisodeId = null
+                lastPositionMs = 0L
+                lastDurationMs = 0L
+                lastIsLive = false
+                return
+            }
+            val extras = mediaItem.mediaMetadata.extras
+            val isLiveRadio = extras?.getBoolean(EXTRA_IS_LIVE_RADIO, false) == true
+            val newEpisodeId = extras?.getLong(EXTRA_EPISODE_ID, -1L)?.takeIf { it > 0L }
+            lastEpisodeId = newEpisodeId
+            lastIsLive = isLiveRadio
+            lastPositionMs = if (isLiveRadio) 0L else player.currentPosition.coerceAtLeast(0L)
+            val duration = player.duration
+            lastDurationMs = if (!isLiveRadio && duration != C.TIME_UNSET && duration > 0L) duration else 0L
+
             if (isLiveRadio && sleepTimerController.mode.value == SleepTimerMode.EndOfEpisode) {
                 sleepTimerController.cancel()
             }
@@ -75,11 +116,17 @@ class FreePodcastMediaService : MediaSessionService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            snapshotCurrentTrack()
+            if (!isPlaying) {
+                persistLastTrackedProgress()
+            }
             updateWakeMode(isPlaying = isPlaying, playbackState = player.playbackState)
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            snapshotCurrentTrack()
             if (playbackState == Player.STATE_ENDED) {
+                persistLastTrackedProgress()
                 sleepTimerController.onEpisodeEnded()
             }
             updateWakeMode(isPlaying = player.isPlaying, playbackState = playbackState)
@@ -147,6 +194,7 @@ class FreePodcastMediaService : MediaSessionService() {
         loadControl = bundle.loadControl
 
         sleepTimerController = SleepTimerController(
+            context = this,
             scope = serviceScope,
             setPlayerVolume = { volume -> player.volume = volume },
             setPauseAtEndOfMediaItem = { pauseAtEnd -> player.pauseAtEndOfMediaItems = pauseAtEnd },
@@ -191,6 +239,8 @@ class FreePodcastMediaService : MediaSessionService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        snapshotCurrentTrack()
+        persistLastTrackedProgress()
         val currentPlayer = mediaSession?.player
         if (currentPlayer == null || !currentPlayer.playWhenReady || currentPlayer.mediaItemCount == 0) {
             stopSelf()
@@ -198,7 +248,9 @@ class FreePodcastMediaService : MediaSessionService() {
     }
 
     override fun onDestroy() {
-        sleepTimerController.cancel()
+        snapshotCurrentTrack()
+        persistLastTrackedProgress()
+        sleepTimerController.release()
         serviceScope.cancel()
         mediaSession?.run {
             player.removeListener(playerListener)
@@ -207,6 +259,51 @@ class FreePodcastMediaService : MediaSessionService() {
         }
         mediaSession = null
         super.onDestroy()
+    }
+
+    private fun snapshotCurrentTrack() {
+        if (!::player.isInitialized) return
+        val item = player.currentMediaItem ?: return
+        val extras = item.mediaMetadata.extras
+        val isLive = extras?.getBoolean(EXTRA_IS_LIVE_RADIO, false) == true
+        val episodeId = extras?.getLong(EXTRA_EPISODE_ID, -1L)?.takeIf { it > 0L }
+        lastEpisodeId = episodeId
+        lastIsLive = isLive
+        if (!isLive && episodeId != null) {
+            lastPositionMs = player.currentPosition.coerceAtLeast(0L)
+            val duration = player.duration
+            if (duration != C.TIME_UNSET && duration > 0L) {
+                lastDurationMs = duration
+            }
+        } else {
+            lastPositionMs = 0L
+            lastDurationMs = 0L
+        }
+    }
+
+    private fun persistLastTrackedProgress() {
+        val episodeId = lastEpisodeId ?: return
+        if (lastIsLive) return
+        val durationMs = lastDurationMs
+        if (durationMs <= 0L) return
+        val positionMs = lastPositionMs.coerceAtLeast(0L)
+        val isPlayed = positionMs >= (durationMs * 0.95).toLong()
+        val playedAt = System.currentTimeMillis()
+        val appContext = applicationContext
+
+        serviceIoScope.launch {
+            val db = FreePodcastDatabase.getInstance(appContext)
+            db.episodeDao().updateProgress(
+                episodeId = episodeId,
+                positionMs = positionMs,
+                durationMs = durationMs,
+                isPlayed = isPlayed,
+                playedAt = playedAt,
+            )
+            if (isPlayed) {
+                db.playbackQueueDao().deleteByEpisodeId(episodeId)
+            }
+        }
     }
 
     private fun updateRoutingForMediaItem(mediaItem: MediaItem) {
@@ -246,6 +343,7 @@ class FreePodcastMediaService : MediaSessionService() {
         const val CMD_CANCEL_SLEEP_TIMER = "com.freepodcast.CMD_CANCEL_SLEEP_TIMER"
         const val ARG_MINUTES = "minutes"
         const val ARG_END_OF_EPISODE = "end_of_episode"
+        const val EXTRA_EPISODE_ID = "episode_id"
         const val EXTRA_IS_LIVE_RADIO = "is_live_radio"
         const val EXTRA_SLEEP_MODE = "sleep_mode"
         const val EXTRA_SLEEP_END_ELAPSED_MS = "sleep_end_elapsed_ms"

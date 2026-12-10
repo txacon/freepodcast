@@ -7,6 +7,7 @@ import android.os.Bundle
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -14,6 +15,7 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
 import com.freepodcast.data.local.db.entity.EpisodeEntity
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
+import com.freepodcast.data.repository.PlayableEpisodePayload
 import com.freepodcast.domain.model.RadioStationResult
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
@@ -41,6 +43,7 @@ data class PlayerUiState(
     val durationMs: Long = 0L,
     val playbackSpeed: Float = 1.0f,
     val sleepTimerMode: SleepTimerMode = SleepTimerMode.Off,
+    val errorMessage: String? = null,
 )
 
 /**
@@ -50,6 +53,7 @@ data class PlayerUiState(
 class PlayerControllerHolder(
     context: Context,
     private val onPersistProgress: (episodeId: Long, positionMs: Long, durationMs: Long) -> Unit,
+    private val onConnected: () -> Unit = {},
 ) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -71,6 +75,15 @@ class PlayerControllerHolder(
         }
         override fun onPlaybackStateChanged(playbackState: Int) = syncFromPlayer()
         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) = syncFromPlayer()
+        override fun onPlayerError(error: PlaybackException) {
+            _uiState.update {
+                it.copy(
+                    isPlaying = false,
+                    isBuffering = false,
+                    errorMessage = "Error al reproducir (${error.errorCodeName})",
+                )
+            }
+        }
     }
 
     private val sessionListener = object : MediaController.Listener {
@@ -101,6 +114,7 @@ class PlayerControllerHolder(
                     mc.addListener(controllerListener)
                     syncFromPlayer()
                     updateProgressTicker()
+                    onConnected()
                 }
             },
             ContextCompat.getMainExecutor(appContext),
@@ -113,37 +127,140 @@ class PlayerControllerHolder(
         if (visible) syncFromPlayer()
     }
 
+    fun clearError() {
+        _uiState.update { it.copy(errorMessage = null) }
+    }
+
     fun playEpisode(
         episode: EpisodeEntity,
         podcastTitle: String,
         playableUri: String,
     ) {
         val mc = controller ?: return
-        val extras = Bundle().apply {
-            putBoolean(FreePodcastMediaService.EXTRA_IS_LIVE_RADIO, false)
-            putLong(EXTRA_EPISODE_ID, episode.id)
-            putString(EXTRA_DESCRIPTION_HTML, episode.descriptionHtml)
-        }
-        val metadata = MediaMetadata.Builder()
-            .setTitle(episode.title)
-            .setArtist(podcastTitle)
-            .setArtworkUri((episode.artworkUrl)?.let(Uri::parse))
-            .setExtras(extras)
-            .build()
-
-        val mediaItem = MediaItem.Builder()
-            .setMediaId("ep_${episode.id}")
-            .setUri(playableUri)
-            .setMediaMetadata(metadata)
-            .build()
-
+        _uiState.update { it.copy(errorMessage = null) }
+        val mediaItem = buildEpisodeMediaItem(
+            PlayableEpisodePayload(
+                episode = episode,
+                showTitle = podcastTitle,
+                playableUri = playableUri,
+            ),
+        )
         mc.setMediaItem(mediaItem, episode.playbackPositionMs.coerceAtLeast(0L))
         mc.prepare()
         mc.play()
     }
 
+    fun playQueue(payloads: List<PlayableEpisodePayload>, startIndex: Int = 0) {
+        val mc = controller ?: return
+        if (payloads.isEmpty()) return
+        _uiState.update { it.copy(errorMessage = null) }
+        val safeIndex = startIndex.coerceIn(0, payloads.lastIndex)
+        val items = payloads.map(::buildEpisodeMediaItem)
+        val startPos = payloads[safeIndex].episode.playbackPositionMs.coerceAtLeast(0L)
+        mc.setMediaItems(items, safeIndex, startPos)
+        mc.prepare()
+        mc.play()
+    }
+
+    fun restoreQueueIfIdle(payloads: List<PlayableEpisodePayload>) {
+        val mc = controller ?: return
+        if (mc.mediaItemCount == 0 && payloads.isNotEmpty()) {
+            val items = payloads.map(::buildEpisodeMediaItem)
+            val startPos = payloads[0].episode.playbackPositionMs.coerceAtLeast(0L)
+            mc.setMediaItems(items, 0, startPos)
+            syncFromPlayer()
+        }
+    }
+
+    fun appendMediaItem(payload: PlayableEpisodePayload) {
+        val mc = controller ?: return
+        if (_uiState.value.isLiveRadio || mc.mediaItemCount == 0) return
+        val item = buildEpisodeMediaItem(payload)
+        if (findMediaItemIndex(mc, item.mediaId) >= 0) return
+        mc.addMediaItem(item)
+    }
+
+    fun insertNextMediaItem(payload: PlayableEpisodePayload) {
+        val mc = controller ?: return
+        if (_uiState.value.isLiveRadio || mc.mediaItemCount == 0) return
+        val item = buildEpisodeMediaItem(payload)
+        val existingIdx = findMediaItemIndex(mc, item.mediaId)
+        if (existingIdx == mc.currentMediaItemIndex) return
+        if (existingIdx >= 0) {
+            mc.removeMediaItem(existingIdx)
+        }
+        val insertIndex = (mc.currentMediaItemIndex + 1).coerceAtMost(mc.mediaItemCount)
+        mc.addMediaItem(insertIndex, item)
+    }
+
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        val mc = controller ?: return
+        if (!_uiState.value.isLiveRadio &&
+            fromIndex in 0 until mc.mediaItemCount &&
+            toIndex in 0 until mc.mediaItemCount &&
+            fromIndex != toIndex
+        ) {
+            mc.moveMediaItem(fromIndex, toIndex)
+        }
+    }
+
+    fun removeQueueItem(index: Int) {
+        val mc = controller ?: return
+        if (!_uiState.value.isLiveRadio && index in 0 until mc.mediaItemCount) {
+            mc.removeMediaItem(index)
+        }
+    }
+
+    fun jumpToQueueIndex(index: Int) {
+        val mc = controller ?: return
+        if (!_uiState.value.isLiveRadio && index in 0 until mc.mediaItemCount) {
+            _uiState.update { it.copy(errorMessage = null) }
+            mc.seekToDefaultPosition(index)
+            if (mc.playbackState == Player.STATE_IDLE) {
+                mc.prepare()
+            }
+            mc.play()
+        }
+    }
+
+    fun clearPodcastQueue() {
+        val mc = controller ?: return
+        if (!_uiState.value.isLiveRadio) {
+            mc.clearMediaItems()
+            syncFromPlayer()
+        }
+    }
+
+    fun buildEpisodeMediaItem(payload: PlayableEpisodePayload): MediaItem {
+        val extras = Bundle().apply {
+            putBoolean(FreePodcastMediaService.EXTRA_IS_LIVE_RADIO, false)
+            putLong(EXTRA_EPISODE_ID, payload.episode.id)
+            putString(EXTRA_DESCRIPTION_HTML, payload.episode.descriptionHtml)
+        }
+        val metadata = MediaMetadata.Builder()
+            .setTitle(payload.episode.title)
+            .setArtist(payload.showTitle)
+            .setArtworkUri(payload.episode.artworkUrl?.let(Uri::parse))
+            .setExtras(extras)
+            .build()
+
+        return MediaItem.Builder()
+            .setMediaId("ep_${payload.episode.id}")
+            .setUri(payload.playableUri)
+            .setMediaMetadata(metadata)
+            .build()
+    }
+
+    private fun findMediaItemIndex(mc: MediaController, mediaId: String): Int {
+        for (i in 0 until mc.mediaItemCount) {
+            if (mc.getMediaItemAt(i).mediaId == mediaId) return i
+        }
+        return -1
+    }
+
     fun playRadioStation(title: String, subtitle: String, streamUrl: String, artworkUrl: String?) {
         val mc = controller ?: return
+        _uiState.update { it.copy(errorMessage = null) }
         val extras = Bundle().apply {
             putBoolean(FreePodcastMediaService.EXTRA_IS_LIVE_RADIO, true)
         }
@@ -177,7 +294,15 @@ class PlayerControllerHolder(
 
     fun togglePlayPause() {
         val mc = controller ?: return
-        if (mc.isPlaying) mc.pause() else mc.play()
+        if (mc.isPlaying) {
+            mc.pause()
+        } else {
+            _uiState.update { it.copy(errorMessage = null) }
+            if (mc.playbackState == Player.STATE_IDLE && mc.mediaItemCount > 0) {
+                mc.prepare()
+            }
+            mc.play()
+        }
     }
 
     fun seekBack() {

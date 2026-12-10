@@ -12,6 +12,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.freepodcast.core.device.DeviceMemoryProfile
 import com.freepodcast.core.network.OkHttpFactory
 
 enum class PlaybackProfile {
@@ -68,7 +69,8 @@ object PlaybackEngineFactory {
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
             .setMediaCodecSelector(HardwareFirstMediaCodecSelector)
 
-        val loadControl = PlaybackLoadControlFactory.createAdaptive()
+        val (_, budget) = DeviceMemoryProfile.detect(appContext)
+        val loadControl = PlaybackLoadControlFactory.createAdaptive(budget)
 
         val okHttpFactory = OkHttpDataSource.Factory(OkHttpFactory.getClient(appContext))
         val dataSourceFactory = DefaultDataSource.Factory(appContext, okHttpFactory)

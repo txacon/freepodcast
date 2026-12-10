@@ -40,6 +40,10 @@ object OkHttpFactory {
         }
     }
 
+    fun evictIdleConnections() {
+        sharedClient?.connectionPool?.evictAll()
+    }
+
     private fun buildClient(appContext: Context): OkHttpClient {
         val cacheDir = File(appContext.cacheDir, "http_cache")
         return OkHttpClient.Builder()
