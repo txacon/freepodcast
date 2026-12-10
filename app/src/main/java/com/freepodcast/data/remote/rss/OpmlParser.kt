@@ -6,7 +6,6 @@ import com.freepodcast.data.local.db.entity.SubscriptionEntity
 import org.xmlpull.v1.XmlPullParser
 import java.io.BufferedInputStream
 import java.io.InputStream
-import java.io.StringWriter
 
 data class OpmlEntry(
     val title: String,
@@ -54,32 +53,39 @@ object OpmlParser {
     }
 
     fun export(subscriptions: List<SubscriptionEntity>): String {
-        val writer = StringWriter()
-        val serializer = Xml.newSerializer()
-        serializer.setOutput(writer)
-        serializer.startDocument("UTF-8", true)
-        serializer.startTag(null, "opml")
-        serializer.attribute(null, "version", "2.0")
-
-        serializer.startTag(null, "head")
-        serializer.startTag(null, "title")
-        serializer.text("FreePodcast Subscriptions")
-        serializer.endTag(null, "head")
-
-        serializer.startTag(null, "body")
+        val sb = StringBuilder(256 + subscriptions.size * 140)
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+        sb.append("<opml version=\"2.0\">\n")
+        sb.append("  <head><title>FreePodcast Subscriptions</title></head>\n")
+        sb.append("  <body>\n")
         for (sub in subscriptions) {
             if (sub.sourceType != SourceType.PODCAST) continue
-            serializer.startTag(null, "outline")
-            serializer.attribute(null, "type", "rss")
-            serializer.attribute(null, "text", sub.title)
-            serializer.attribute(null, "title", sub.title)
-            serializer.attribute(null, "xmlUrl", sub.feedUrl)
-            sub.websiteUrl?.let { serializer.attribute(null, "htmlUrl", it) }
-            serializer.endTag(null, "outline")
+            val escapedTitle = escapeXmlAttr(sub.title)
+            sb.append("    <outline type=\"rss\" text=\"").append(escapedTitle)
+                .append("\" title=\"").append(escapedTitle)
+                .append("\" xmlUrl=\"").append(escapeXmlAttr(sub.feedUrl)).append("\"")
+            sub.websiteUrl?.takeIf { it.isNotBlank() }?.let { site ->
+                sb.append(" htmlUrl=\"").append(escapeXmlAttr(site)).append("\"")
+            }
+            sb.append(" />\n")
         }
-        serializer.endTag(null, "body")
-        serializer.endTag(null, "opml")
-        serializer.endDocument()
-        return writer.toString()
+        sb.append("  </body>\n")
+        sb.append("</opml>\n")
+        return sb.toString()
+    }
+
+    private fun escapeXmlAttr(raw: String): String {
+        val out = StringBuilder(raw.length + 8)
+        for (ch in raw) {
+            when (ch) {
+                '&' -> out.append("&amp;")
+                '<' -> out.append("&lt;")
+                '>' -> out.append("&gt;")
+                '"' -> out.append("&quot;")
+                '\'' -> out.append("&apos;")
+                else -> out.append(ch)
+            }
+        }
+        return out.toString()
     }
 }
