@@ -2,6 +2,7 @@ package com.freepodcast.data.local.db.dao
 
 import androidx.room.ColumnInfo
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -23,6 +24,18 @@ data class EpisodeSummary(
     @ColumnInfo(name = "playback_position_ms") val playbackPositionMs: Long,
     @ColumnInfo(name = "is_played") val isPlayed: Boolean,
 )
+
+data class RecentEpisodeItem(
+    @Embedded val episode: EpisodeSummary,
+    @ColumnInfo(name = "show_title") val showTitle: String,
+)
+
+enum class EpisodeSortOrder {
+    NEWEST,
+    OLDEST,
+    SHORTEST,
+    UNPLAYED_FIRST,
+}
 
 @Dao
 interface EpisodeDao {
@@ -54,8 +67,92 @@ interface EpisodeDao {
     )
     fun observeRecentUnplayedSummaries(limit: Int = 50): Flow<List<EpisodeSummary>>
 
+    @Query(
+        """
+        SELECT id, subscription_id, title, audio_url, duration_ms, published_at,
+               artwork_url, playback_position_ms, is_played
+        FROM episodes
+        WHERE subscription_id = :subscriptionId
+        ORDER BY published_at DESC, id DESC
+        LIMIT :limit OFFSET :offset
+        """,
+    )
+    suspend fun getSubscriptionEpisodesNewest(
+        subscriptionId: Long,
+        limit: Int,
+        offset: Int,
+    ): List<EpisodeSummary>
+
+    @Query(
+        """
+        SELECT id, subscription_id, title, audio_url, duration_ms, published_at,
+               artwork_url, playback_position_ms, is_played
+        FROM episodes
+        WHERE subscription_id = :subscriptionId
+        ORDER BY published_at ASC, id ASC
+        LIMIT :limit OFFSET :offset
+        """,
+    )
+    suspend fun getSubscriptionEpisodesOldest(
+        subscriptionId: Long,
+        limit: Int,
+        offset: Int,
+    ): List<EpisodeSummary>
+
+    @Query(
+        """
+        SELECT id, subscription_id, title, audio_url, duration_ms, published_at,
+               artwork_url, playback_position_ms, is_played
+        FROM episodes
+        WHERE subscription_id = :subscriptionId
+        ORDER BY duration_ms ASC, id ASC
+        LIMIT :limit OFFSET :offset
+        """,
+    )
+    suspend fun getSubscriptionEpisodesShortest(
+        subscriptionId: Long,
+        limit: Int,
+        offset: Int,
+    ): List<EpisodeSummary>
+
+    @Query(
+        """
+        SELECT id, subscription_id, title, audio_url, duration_ms, published_at,
+               artwork_url, playback_position_ms, is_played
+        FROM episodes
+        WHERE subscription_id = :subscriptionId
+        ORDER BY is_played ASC, published_at DESC, id DESC
+        LIMIT :limit OFFSET :offset
+        """,
+    )
+    suspend fun getSubscriptionEpisodesUnplayedFirst(
+        subscriptionId: Long,
+        limit: Int,
+        offset: Int,
+    ): List<EpisodeSummary>
+
+    @Query(
+        """
+        SELECT e.id, e.subscription_id, e.title, e.audio_url, e.duration_ms, e.published_at,
+               e.artwork_url, e.playback_position_ms, e.is_played,
+               s.title AS show_title
+        FROM episodes e
+        INNER JOIN subscriptions s ON e.subscription_id = s.id
+        WHERE e.is_played = 0
+        ORDER BY e.published_at DESC, e.id DESC
+        LIMIT :limit OFFSET :offset
+        """,
+    )
+    suspend fun getRecentUnplayedPage(
+        limit: Int,
+        offset: Int,
+    ): List<RecentEpisodeItem>
+
     @Query("SELECT * FROM episodes WHERE id = :episodeId")
     suspend fun getById(episodeId: Long): EpisodeEntity?
+
+    @Query("SELECT * FROM episodes WHERE id IN (:ids)")
+    suspend fun getEpisodesByIds(ids: List<Long>): List<EpisodeEntity>
 
     /**
      * Inserts newly discovered episodes without overwriting existing playback progress or played flags.

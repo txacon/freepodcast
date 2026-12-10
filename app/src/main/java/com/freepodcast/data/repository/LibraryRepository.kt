@@ -1,17 +1,24 @@
 package com.freepodcast.data.repository
 
 import android.app.DownloadManager
+import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import android.os.Environment
+import android.provider.MediaStore
 import androidx.room.withTransaction
 import com.freepodcast.core.network.OkHttpFactory
 import com.freepodcast.data.local.db.FreePodcastDatabase
 import com.freepodcast.data.local.db.dao.DownloadedEpisodeItem
+import com.freepodcast.data.local.db.dao.EpisodeSortOrder
 import com.freepodcast.data.local.db.dao.EpisodeSummary
+import com.freepodcast.data.local.db.dao.QueueEpisodeItem
+import com.freepodcast.data.local.db.dao.RecentEpisodeItem
 import com.freepodcast.data.local.db.entity.DownloadEntity
 import com.freepodcast.data.local.db.entity.DownloadStatus
 import com.freepodcast.data.local.db.entity.EpisodeEntity
+import com.freepodcast.data.local.db.entity.PlaybackQueueEntity
 import com.freepodcast.data.local.db.entity.SourceType
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
 import com.freepodcast.data.remote.rss.OpmlParser
@@ -50,10 +57,14 @@ class LibraryRepository(context: Context) {
     private val subscriptionDao = db.subscriptionDao()
     private val episodeDao = db.episodeDao()
     private val downloadDao = db.downloadDao()
+    private val playbackQueueDao = db.playbackQueueDao()
     private val httpClient = OkHttpFactory.getClient(appContext)
     private val downloadManager = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
 
     fun observeSubscriptions(): Flow<List<SubscriptionEntity>> = subscriptionDao.observeAll()
+
+    fun observeSubscribedFeedUrls(): Flow<Set<String>> =
+        subscriptionDao.observeSubscribedFeedUrls().map { it.toSet() }
 
     fun observeFavoriteRadioUrls(): Flow<Set<String>> =
         subscriptionDao.observeFavoriteRadioUrls().map { it.toSet() }
@@ -66,8 +77,133 @@ class LibraryRepository(context: Context) {
         limit: Int = 200,
     ): Flow<List<EpisodeSummary>> = episodeDao.observeSummariesBySubscription(subscriptionId, limit)
 
+    suspend fun loadSubscriptionEpisodesPage(
+        subscriptionId: Long,
+        sortOrder: EpisodeSortOrder,
+        pageSize: Int = 30,
+        offset: Int = 0,
+    ): List<EpisodeSummary> = withContext(Dispatchers.IO) {
+        when (sortOrder) {
+            EpisodeSortOrder.NEWEST -> episodeDao.getSubscriptionEpisodesNewest(subscriptionId, pageSize, offset)
+            EpisodeSortOrder.OLDEST -> episodeDao.getSubscriptionEpisodesOldest(subscriptionId, pageSize, offset)
+            EpisodeSortOrder.SHORTEST -> episodeDao.getSubscriptionEpisodesShortest(subscriptionId, pageSize, offset)
+            EpisodeSortOrder.UNPLAYED_FIRST ->
+                episodeDao.getSubscriptionEpisodesUnplayedFirst(subscriptionId, pageSize, offset)
+        }
+    }
+
+    suspend fun loadRecentUnplayedPage(
+        pageSize: Int = 30,
+        offset: Int = 0,
+    ): List<RecentEpisodeItem> = withContext(Dispatchers.IO) {
+        episodeDao.getRecentUnplayedPage(pageSize, offset)
+    }
+
+    fun observeActiveDownloadEpisodeIds(): Flow<Set<Long>> =
+        downloadDao.observeActiveDownloadEpisodeIds().map { it.toSet() }
+
     fun observeDownloadedEpisodeItems(): Flow<List<DownloadedEpisodeItem>> =
         downloadDao.observeDownloadedEpisodeItems()
+
+    fun observeQueue(): Flow<List<QueueEpisodeItem>> = playbackQueueDao.observeQueueItems()
+
+    suspend fun getQueuePayloads(): List<PlayableEpisodePayload> = withContext(Dispatchers.IO) {
+        val queueItems = playbackQueueDao.getQueueItems()
+        if (queueItems.isEmpty()) return@withContext emptyList()
+
+        val orderedEpisodeIds = queueItems.map { it.episode.id }
+        val episodesById = orderedEpisodeIds
+            .chunked(SQL_BATCH_LIMIT)
+            .flatMap { batch -> episodeDao.getEpisodesByIds(batch) }
+            .associateBy { it.id }
+
+        val subscriptionIds = episodesById.values.map { it.subscriptionId }.distinct()
+        val subscriptionsById = subscriptionIds
+            .chunked(SQL_BATCH_LIMIT)
+            .flatMap { batch -> subscriptionDao.getByIds(batch) }
+            .associateBy { it.id }
+
+        val completedDownloadsByEpisodeId = downloadDao.getAllCompleted()
+            .associateBy { it.episodeId }
+
+        orderedEpisodeIds.mapNotNull { episodeId ->
+            val episode = episodesById[episodeId] ?: return@mapNotNull null
+            val playableUri = resolvePlayableUri(episode, completedDownloadsByEpisodeId[episodeId])
+            val showTitle = subscriptionsById[episode.subscriptionId]?.title ?: "Podcast"
+            PlayableEpisodePayload(
+                episode = episode,
+                showTitle = showTitle,
+                playableUri = playableUri,
+            )
+        }
+    }
+
+    suspend fun replaceQueue(episodeIds: List<Long>) = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            writeQueueIds(episodeIds)
+        }
+    }
+
+    suspend fun appendToQueue(episodeId: Long) = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            val current = playbackQueueDao.getEpisodeIds()
+            if (episodeId in current) return@withTransaction
+            writeQueueIds(current + episodeId)
+        }
+    }
+
+    suspend fun insertNextInQueue(episodeId: Long, afterEpisodeId: Long?) = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            val current = playbackQueueDao.getEpisodeIds()
+                .filterNot { it == episodeId }
+                .toMutableList()
+            val insertIndex = if (afterEpisodeId != null) {
+                val anchorIndex = current.indexOf(afterEpisodeId)
+                if (anchorIndex >= 0) anchorIndex + 1 else 0
+            } else {
+                0
+            }
+            current.add(insertIndex, episodeId)
+            writeQueueIds(current)
+        }
+    }
+
+    suspend fun moveQueueItem(fromIndex: Int, toIndex: Int) = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            val current = playbackQueueDao.getEpisodeIds().toMutableList()
+            if (fromIndex !in current.indices || toIndex !in current.indices || fromIndex == toIndex) {
+                return@withTransaction
+            }
+            val moved = current.removeAt(fromIndex)
+            current.add(toIndex, moved)
+            writeQueueIds(current)
+        }
+    }
+
+    suspend fun removeFromQueue(episodeId: Long) = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            val current = playbackQueueDao.getEpisodeIds()
+            if (episodeId !in current) return@withTransaction
+            writeQueueIds(current.filterNot { it == episodeId })
+        }
+    }
+
+    suspend fun clearQueue() = withContext(Dispatchers.IO) {
+        playbackQueueDao.clearAll()
+    }
+
+    private suspend fun writeQueueIds(episodeIds: List<Long>) {
+        val distinctIds = episodeIds.distinct()
+        playbackQueueDao.clearAll()
+        if (distinctIds.isNotEmpty()) {
+            val entities = distinctIds.mapIndexed { index, id ->
+                PlaybackQueueEntity(position = index, episodeId = id)
+            }
+            entities.chunked(SQL_BATCH_LIMIT).forEach { batch ->
+                playbackQueueDao.insertAll(batch)
+            }
+        }
+    }
 
     suspend fun getPlayableEpisodePayload(
         episodeId: Long,
@@ -75,22 +211,28 @@ class LibraryRepository(context: Context) {
     ): PlayableEpisodePayload? = withContext(Dispatchers.IO) {
         val episode = episodeDao.getById(episodeId) ?: return@withContext null
         val download = downloadDao.getByEpisodeId(episodeId)
-        val playableUri = if (download?.status == DownloadStatus.COMPLETED && !download.localFileUri.isNullOrBlank()) {
-            val uri = Uri.parse(download.localFileUri)
-            val fileExists = uri.scheme == "file" && uri.path?.let { File(it).exists() } == true
-            if (fileExists) download.localFileUri else episode.audioUrl
-        } else {
-            episode.audioUrl
-        }
+        val playableUri = resolvePlayableUri(episode, download)
         val showTitle = fallbackShowTitle
             ?: subscriptionDao.getById(episode.subscriptionId)?.title
             ?: "Podcast"
         PlayableEpisodePayload(episode = episode, showTitle = showTitle, playableUri = playableUri)
     }
 
-    suspend fun subscribePodcastRss(feedUrl: String): Result<Long> = withContext(Dispatchers.IO) {
+    private fun resolvePlayableUri(episode: EpisodeEntity, download: DownloadEntity?): String {
+        if (download?.status == DownloadStatus.COMPLETED && !download.localFileUri.isNullOrBlank()) {
+            val uri = Uri.parse(download.localFileUri)
+            val fileExists = uri.scheme == "file" && uri.path?.let { File(it).exists() } == true
+            if (fileExists) return download.localFileUri
+        }
+        return episode.audioUrl
+    }
+
+    suspend fun subscribePodcastRss(feedUrl: String): Result<Boolean> = withContext(Dispatchers.IO) {
         runCatching {
             val cleanUrl = feedUrl.trim()
+            if (subscriptionDao.getByFeedUrl(cleanUrl) != null) {
+                return@runCatching false
+            }
             val parsed = fetchAndParseFeed(cleanUrl)
 
             db.withTransaction {
@@ -111,7 +253,82 @@ class LibraryRepository(context: Context) {
                         episodeDao.insertNewEpisodes(batch)
                     }
                 }
-                subId
+                subId > 0L
+            }
+        }
+    }
+
+    suspend fun subscribeManualRadio(title: String, streamUrl: String): Result<Boolean> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val cleanUrl = streamUrl.trim()
+                require(cleanUrl.startsWith("http://") || cleanUrl.startsWith("https://")) {
+                    "URL de stream inválida"
+                }
+                if (subscriptionDao.getByFeedUrl(cleanUrl) != null) {
+                    return@runCatching false
+                }
+                subscriptionDao.insert(
+                    SubscriptionEntity(
+                        sourceType = SourceType.RADIO,
+                        title = title.trim().ifBlank { cleanUrl },
+                        author = "Radio manual",
+                        feedUrl = cleanUrl,
+                        streamUrl = cleanUrl,
+                    ),
+                )
+                true
+            }
+        }
+
+    suspend fun refreshSubscription(subscriptionId: Long): Result<Int> = withContext(Dispatchers.IO) {
+        runCatching {
+            val sub = subscriptionDao.getById(subscriptionId)
+            if (sub == null || sub.sourceType != SourceType.PODCAST) {
+                return@runCatching 0
+            }
+
+            val requestBuilder = Request.Builder().url(sub.feedUrl)
+            sub.httpEtag?.let { requestBuilder.header("If-None-Match", it) }
+            sub.httpLastModified?.let { requestBuilder.header("If-Modified-Since", it) }
+
+            val fetchResult = httpClient.newCall(requestBuilder.build()).execute().use { response ->
+                when {
+                    response.code == 304 -> null
+                    response.isSuccessful -> {
+                        val bodyStream = response.body?.byteStream() ?: error("Feed RSS vacío")
+                        val parsed = bodyStream.use { RssFeedParser.parse(it) }
+                        Triple(
+                            parsed,
+                            response.header("ETag"),
+                            response.header("Last-Modified"),
+                        )
+                    }
+                    else -> error("Error HTTP ${response.code} al leer el feed")
+                }
+            } ?: return@runCatching 0
+
+            val (parsed, etag, lastModified) = fetchResult
+            db.withTransaction {
+                var newCount = 0
+                if (parsed.episodes.isNotEmpty()) {
+                    mapEpisodes(sub.id, parsed).chunked(EPISODE_INSERT_BATCH_SIZE).forEach { batch ->
+                        val insertedIds = episodeDao.insertNewEpisodes(batch)
+                        newCount += insertedIds.count { it > 0L }
+                    }
+                }
+                subscriptionDao.updateSyncMetadata(
+                    id = sub.id,
+                    title = parsed.title.ifBlank { sub.title },
+                    author = parsed.author.ifBlank { sub.author },
+                    description = parsed.description.ifBlank { sub.description },
+                    artworkUrl = parsed.artworkUrl,
+                    websiteUrl = parsed.websiteUrl,
+                    etag = etag,
+                    lastModified = lastModified,
+                    syncedAt = System.currentTimeMillis(),
+                )
+                newCount
             }
         }
     }
@@ -133,6 +350,28 @@ class LibraryRepository(context: Context) {
                         streamUrl = station.streamUrl,
                         artworkUrl = station.artworkUrl,
                         isFavorite = true,
+                    ),
+                )
+                true
+            }
+        }
+
+    suspend fun toggleRadioSubscription(station: RadioStationResult): Boolean =
+        withContext(Dispatchers.IO) {
+            val existing = subscriptionDao.getByFeedUrl(station.streamUrl)
+            if (existing != null) {
+                subscriptionDao.deleteById(existing.id)
+                false
+            } else {
+                subscriptionDao.insert(
+                    SubscriptionEntity(
+                        sourceType = SourceType.RADIO,
+                        title = station.title,
+                        author = station.subtitle,
+                        feedUrl = station.streamUrl,
+                        streamUrl = station.streamUrl,
+                        artworkUrl = station.artworkUrl,
+                        isFavorite = false,
                     ),
                 )
                 true
@@ -393,6 +632,65 @@ class LibraryRepository(context: Context) {
         OpmlParser.export(podcasts)
     }
 
+    suspend fun exportOpmlToDownloads(
+        fileName: String = DEFAULT_OPML_FILENAME,
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val safeName = File(fileName).name.ifBlank { DEFAULT_OPML_FILENAME }
+            val xml = exportOpml()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "text/xml")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val resolver = appContext.contentResolver
+                val itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: error("No se pudo crear el archivo en Descargas")
+                try {
+                    val outputStream = resolver.openOutputStream(itemUri)
+                        ?: error("No se pudo abrir el stream de escritura en Descargas")
+                    outputStream.writer(Charsets.UTF_8).buffered(OPML_BUFFER_BYTES).use { writer ->
+                        writer.write(xml)
+                    }
+                    val publishValues = ContentValues().apply {
+                        put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    }
+                    resolver.update(itemUri, publishValues, null, null)
+                    "Descargas/$safeName"
+                } catch (t: Throwable) {
+                    resolver.delete(itemUri, null, null)
+                    throw t
+                }
+            } else {
+                val downloadsDir = appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                    ?: File(appContext.filesDir, "downloads")
+                downloadsDir.mkdirs()
+                val outFile = File(downloadsDir, safeName)
+                outFile.outputStream().writer(Charsets.UTF_8).buffered(OPML_BUFFER_BYTES).use { writer ->
+                    writer.write(xml)
+                }
+                outFile.absolutePath
+            }
+        }
+    }
+
+    suspend fun exportOpmlToCacheFile(
+        fileName: String = DEFAULT_OPML_FILENAME,
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val safeName = File(fileName).name.ifBlank { DEFAULT_OPML_FILENAME }
+            val xml = exportOpml()
+            val exportsDir = File(appContext.cacheDir, "exports").apply { mkdirs() }
+            val outFile = File(exportsDir, safeName)
+            outFile.outputStream().writer(Charsets.UTF_8).buffered(OPML_BUFFER_BYTES).use { writer ->
+                writer.write(xml)
+            }
+            outFile
+        }
+    }
+
     private fun fetchAndParseFeed(cleanUrl: String): ParsedFeed {
         require(cleanUrl.startsWith("http://") || cleanUrl.startsWith("https://")) {
             "URL RSS inválida"
@@ -428,5 +726,7 @@ class LibraryRepository(context: Context) {
         private const val DOWNLOAD_MANAGER_QUERY_CHUNK = 200
         private const val FEED_CHUNK_SIZE = 8
         private const val EPISODE_INSERT_BATCH_SIZE = 250
+        private const val OPML_BUFFER_BYTES = 32 * 1024
+        private const val DEFAULT_OPML_FILENAME = "freepodcast_subscriptions.opml"
     }
 }

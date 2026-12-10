@@ -18,8 +18,10 @@ import androidx.room.PrimaryKey
     ],
     indices = [
         Index(value = ["subscription_id", "guid"], unique = true),
-        Index(value = ["subscription_id", "published_at"]),
-        Index(value = ["is_played", "published_at"]),
+        Index(value = ["subscription_id", "published_at", "id"]),
+        Index(value = ["subscription_id", "duration_ms", "id"]),
+        Index(value = ["subscription_id", "is_played", "published_at", "id"]),
+        Index(value = ["is_played", "published_at", "id"]),
     ],
 )
 data class EpisodeEntity(

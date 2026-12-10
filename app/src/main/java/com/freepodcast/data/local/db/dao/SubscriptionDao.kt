@@ -23,8 +23,14 @@ interface SubscriptionDao {
     @Query("SELECT * FROM subscriptions WHERE feed_url = :feedUrl LIMIT 1")
     suspend fun getByFeedUrl(feedUrl: String): SubscriptionEntity?
 
+    @Query("SELECT feed_url FROM subscriptions")
+    fun observeSubscribedFeedUrls(): Flow<List<String>>
+
     @Query("SELECT feed_url FROM subscriptions WHERE source_type = 'RADIO' AND is_favorite = 1")
     fun observeFavoriteRadioUrls(): Flow<List<String>>
+
+    @Query("SELECT * FROM subscriptions WHERE id IN (:ids)")
+    suspend fun getByIds(ids: List<Long>): List<SubscriptionEntity>
 
     @Query("SELECT feed_url FROM subscriptions WHERE feed_url IN (:feedUrls)")
     suspend fun getExistingFeedUrls(feedUrls: List<String>): List<String>
