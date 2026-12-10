@@ -1,15 +1,18 @@
 package com.freepodcast.ui.screens
 
+import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -54,19 +57,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.freepodcast.R
 import com.freepodcast.data.local.db.dao.QueueEpisodeItem
+import com.freepodcast.playback.LiveStreamMetadata
 import com.freepodcast.playback.PlayerUiState
 import com.freepodcast.playback.SleepTimerMode
 import com.freepodcast.ui.components.StudioArtworkBox
 import com.freepodcast.ui.components.StudioCircularIconButton
 import com.freepodcast.ui.components.StudioHairlineDivider
 import com.freepodcast.ui.components.StudioLiveBadge
+import com.freepodcast.ui.components.StudioSectionLabel
 import com.freepodcast.ui.components.StudioSegmentedControl
 import com.freepodcast.ui.components.StudioUtilityPill
 import com.freepodcast.ui.theme.StudioColors
@@ -81,10 +90,12 @@ fun MiniPlayerBar(
 ) {
     if (!state.hasMedia) return
 
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = if (isLandscape) 4.dp else 8.dp),
     ) {
         Surface(
             onClick = onExpand,
@@ -97,15 +108,15 @@ fun MiniPlayerBar(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = 12.dp, vertical = if (isLandscape) 4.dp else 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     StudioArtworkBox(
                         artworkUrl = state.artworkUrl,
                         contentDescription = state.title,
                         cornerRadius = 8.dp,
-                        fallbackIconSize = 20.dp,
-                        modifier = Modifier.size(40.dp),
+                        fallbackIconSize = if (isLandscape) 18.dp else 20.dp,
+                        modifier = Modifier.size(if (isLandscape) 36.dp else 40.dp),
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -116,8 +127,16 @@ fun MiniPlayerBar(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        val liveBadge = stringResource(R.string.badge_live)
+                        val subtitleText = when {
+                            state.isLiveRadio && state.liveMetadata.nowPlaying.isNotBlank() ->
+                                "$liveBadge · ${state.liveMetadata.nowPlaying}"
+                            state.isLiveRadio ->
+                                "$liveBadge · ${state.subtitle}"
+                            else -> state.subtitle
+                        }
                         Text(
-                            text = if (state.isLiveRadio) "EN VIVO · ${state.subtitle}" else state.subtitle,
+                            text = subtitleText,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (state.isLiveRadio) StudioColors.Amber else StudioColors.TextSecondary,
                             maxLines = 1,
@@ -127,7 +146,9 @@ fun MiniPlayerBar(
                     IconButton(onClick = onTogglePlayPause) {
                         Icon(
                             imageVector = if (state.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                            contentDescription = if (state.isPlaying) "Pausar" else "Reproducir",
+                            contentDescription = stringResource(
+                                if (state.isPlaying) R.string.action_pause else R.string.action_play,
+                            ),
                             tint = StudioColors.TextPrimary,
                         )
                     }
@@ -177,6 +198,7 @@ fun FullPlayerScreen(
     modifier: Modifier = Modifier,
 ) {
     var activeTab by remember { mutableIntStateOf(0) }
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     Column(
         modifier = modifier
@@ -184,10 +206,17 @@ fun FullPlayerScreen(
             .background(StudioColors.OledBlack),
     ) {
         StudioSegmentedControl(
-            labels = listOf("Reproductor", "Cola (${queueItems.size})", "Notas"),
+            labels = listOf(
+                stringResource(R.string.tab_player),
+                stringResource(R.string.tab_queue, queueItems.size),
+                stringResource(R.string.tab_info),
+            ),
             selectedIndex = activeTab,
             onSelect = { activeTab = it },
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+            modifier = Modifier.padding(
+                horizontal = 20.dp,
+                vertical = if (isLandscape) 8.dp else 12.dp,
+            ),
         )
 
         when (activeTab) {
@@ -216,10 +245,7 @@ fun FullPlayerScreen(
                 onClearQueue = onClearQueue,
             )
 
-            else -> EpisodeNotesPane(
-                hasMedia = state.hasMedia,
-                descriptionHtml = state.descriptionHtml,
-            )
+            else -> UnifiedInfoPane(state = state)
         }
     }
 }
@@ -259,14 +285,14 @@ private fun PlayerControlsPane(
                 Spacer(modifier = Modifier.height(24.dp))
             }
             Text(
-                text = "Nada en reproducción",
+                text = stringResource(R.string.player_nothing_playing),
                 style = MaterialTheme.typography.bodyMedium,
                 color = StudioColors.TextSecondary,
             )
             if (queueCount > 0) {
                 Spacer(modifier = Modifier.height(16.dp))
                 StudioUtilityPill(
-                    label = "Reanudar cola ($queueCount)",
+                    label = stringResource(R.string.action_resume_queue_count, queueCount),
                     onClick = onResumeQueue,
                     highlighted = true,
                 )
@@ -275,255 +301,457 @@ private fun PlayerControlsPane(
         return
     }
 
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     var showTimerMenu by remember { mutableStateOf(false) }
     var isDragging by remember(state.episodeId) { mutableStateOf(false) }
     var dragPositionMs by remember(state.episodeId) { mutableLongStateOf(0L) }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween,
-    ) {
-        if (state.errorMessage != null) {
-            PlaybackErrorBanner(
-                message = state.errorMessage,
-                onRetry = {
-                    onClearError()
-                    onTogglePlayPause()
-                },
-                onDismiss = onClearError,
-            )
-        }
-
-        val artWidthFraction = if (state.errorMessage != null) 0.56f else 0.70f
-        Box(
+    if (isLandscape) {
+        Row(
             modifier = Modifier
-                .fillMaxWidth(artWidthFraction)
-                .aspectRatio(1f)
-                .drawBehind {
-                    val glowRadius = size.maxDimension * 0.72f
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                StudioColors.Amber.copy(alpha = 0.14f),
-                                Color.Transparent,
-                            ),
-                            center = center,
-                            radius = glowRadius,
-                        ),
-                        radius = glowRadius,
-                        center = center,
-                    )
-                },
-            contentAlignment = Alignment.Center,
+                .fillMaxSize()
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            StudioArtworkBox(
+            Box(
+                modifier = Modifier
+                    .weight(0.42f)
+                    .fillMaxHeight(),
+                contentAlignment = Alignment.Center,
+            ) {
+                PlayerArtworkWithGlow(
+                    artworkUrl = state.artworkUrl,
+                    contentDescription = state.title,
+                    cornerRadius = 16.dp,
+                    fallbackIconSize = 48.dp,
+                    modifier = Modifier
+                        .fillMaxHeight(0.84f)
+                        .aspectRatio(1f, matchHeightConstraintsFirst = true),
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(0.58f)
+                    .verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (state.errorMessage != null) {
+                    PlaybackErrorBanner(
+                        message = state.errorMessage,
+                        onRetry = {
+                            onClearError()
+                            onTogglePlayPause()
+                        },
+                        onDismiss = onClearError,
+                    )
+                }
+
+                PlayerTrackMetadata(state = state)
+
+                PlayerProgressOrLiveBadge(
+                    state = state,
+                    isDragging = isDragging,
+                    dragPositionMs = dragPositionMs,
+                    onDragChange = { pos ->
+                        isDragging = true
+                        dragPositionMs = pos
+                    },
+                    onDragFinished = {
+                        isDragging = false
+                        onSeekTo(dragPositionMs)
+                    },
+                )
+
+                PlayerTransportControls(
+                    state = state,
+                    playButtonSize = 56.dp,
+                    playIconSize = 28.dp,
+                    seekButtonSize = 44.dp,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onSeekBack = onSeekBack,
+                    onSeekForward = onSeekForward,
+                )
+
+                PlayerUtilityPills(
+                    state = state,
+                    showTimerMenu = showTimerMenu,
+                    onShowTimerMenuChange = { showTimerMenu = it },
+                    onCycleSpeed = onCycleSpeed,
+                    onSetSleepTimerMinutes = onSetSleepTimerMinutes,
+                    onSetSleepTimerEndOfEpisode = onSetSleepTimerEndOfEpisode,
+                    onCancelSleepTimer = onCancelSleepTimer,
+                )
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 24.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            if (state.errorMessage != null) {
+                PlaybackErrorBanner(
+                    message = state.errorMessage,
+                    onRetry = {
+                        onClearError()
+                        onTogglePlayPause()
+                    },
+                    onDismiss = onClearError,
+                )
+            }
+
+            val artWidthFraction = if (state.errorMessage != null) 0.56f else 0.70f
+            PlayerArtworkWithGlow(
                 artworkUrl = state.artworkUrl,
                 contentDescription = state.title,
                 cornerRadius = 18.dp,
                 fallbackIconSize = 56.dp,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxWidth(artWidthFraction)
+                    .aspectRatio(1f),
+            )
+
+            PlayerTrackMetadata(
+                state = state,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+
+            PlayerProgressOrLiveBadge(
+                state = state,
+                isDragging = isDragging,
+                dragPositionMs = dragPositionMs,
+                onDragChange = { pos ->
+                    isDragging = true
+                    dragPositionMs = pos
+                },
+                onDragFinished = {
+                    isDragging = false
+                    onSeekTo(dragPositionMs)
+                },
+            )
+
+            PlayerTransportControls(
+                state = state,
+                playButtonSize = 68.dp,
+                playIconSize = 32.dp,
+                seekButtonSize = 48.dp,
+                onTogglePlayPause = onTogglePlayPause,
+                onSeekBack = onSeekBack,
+                onSeekForward = onSeekForward,
+            )
+
+            PlayerUtilityPills(
+                state = state,
+                showTimerMenu = showTimerMenu,
+                onShowTimerMenuChange = { showTimerMenu = it },
+                onCycleSpeed = onCycleSpeed,
+                onSetSleepTimerMinutes = onSetSleepTimerMinutes,
+                onSetSleepTimerEndOfEpisode = onSetSleepTimerEndOfEpisode,
+                onCancelSleepTimer = onCancelSleepTimer,
             )
         }
+    }
+}
 
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(horizontal = 8.dp),
-        ) {
+@Composable
+private fun PlayerArtworkWithGlow(
+    artworkUrl: String?,
+    contentDescription: String,
+    cornerRadius: Dp,
+    fallbackIconSize: Dp,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier.drawBehind {
+            val glowRadius = size.maxDimension * 0.72f
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        StudioColors.Amber.copy(alpha = 0.14f),
+                        Color.Transparent,
+                    ),
+                    center = center,
+                    radius = glowRadius,
+                ),
+                radius = glowRadius,
+                center = center,
+            )
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        StudioArtworkBox(
+            artworkUrl = artworkUrl,
+            contentDescription = contentDescription,
+            cornerRadius = cornerRadius,
+            fallbackIconSize = fallbackIconSize,
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+}
+
+@Composable
+private fun PlayerTrackMetadata(
+    state: PlayerUiState,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier,
+    ) {
+        Text(
+            text = state.title,
+            style = MaterialTheme.typography.headlineSmall,
+            color = StudioColors.TextPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = state.subtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = StudioColors.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+        if (state.isLiveRadio && state.liveMetadata.nowPlaying.isNotBlank()) {
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = state.title,
-                style = MaterialTheme.typography.headlineSmall,
-                color = StudioColors.TextPrimary,
+                text = state.liveMetadata.nowPlaying,
+                style = MaterialTheme.typography.bodySmall,
+                color = StudioColors.Amber,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
             )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = state.subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = StudioColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-            )
         }
+    }
+}
 
-        if (state.isLiveRadio) {
-            StudioLiveBadge(
-                text = if (state.isBuffering) "CONECTANDO…" else "EMISIÓN EN VIVO",
-            )
+@Composable
+private fun PlayerProgressOrLiveBadge(
+    state: PlayerUiState,
+    isDragging: Boolean,
+    dragPositionMs: Long,
+    onDragChange: (Long) -> Unit,
+    onDragFinished: () -> Unit,
+) {
+    if (state.isLiveRadio) {
+        StudioLiveBadge(
+            text = stringResource(
+                if (state.isBuffering) R.string.player_connecting else R.string.player_live_broadcast,
+            ),
+        )
+    } else {
+        val maxDur = state.durationMs.coerceAtLeast(1L).toFloat()
+        val displayedPositionMs = if (isDragging) {
+            dragPositionMs
         } else {
-            val maxDur = state.durationMs.coerceAtLeast(1L).toFloat()
-            val displayedPositionMs = if (isDragging) {
-                dragPositionMs
-            } else {
-                state.positionMs.coerceIn(0L, state.durationMs.coerceAtLeast(0L))
-            }
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Slider(
-                    value = displayedPositionMs.toFloat(),
-                    onValueChange = {
-                        isDragging = true
-                        dragPositionMs = it.toLong()
-                    },
-                    onValueChangeFinished = {
-                        isDragging = false
-                        onSeekTo(dragPositionMs)
-                    },
-                    valueRange = 0f..maxDur,
-                    colors = SliderDefaults.colors(
-                        thumbColor = StudioColors.Amber,
-                        activeTrackColor = StudioColors.Amber,
-                        inactiveTrackColor = StudioColors.Border,
-                    ),
+            state.positionMs.coerceIn(0L, state.durationMs.coerceAtLeast(0L))
+        }
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Slider(
+                value = displayedPositionMs.toFloat(),
+                onValueChange = { onDragChange(it.toLong()) },
+                onValueChangeFinished = onDragFinished,
+                valueRange = 0f..maxDur,
+                colors = SliderDefaults.colors(
+                    thumbColor = StudioColors.Amber,
+                    activeTrackColor = StudioColors.Amber,
+                    inactiveTrackColor = StudioColors.Border,
+                ),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = formatDuration(displayedPositionMs),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = StudioColors.TextSecondary,
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = formatDuration(displayedPositionMs),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = StudioColors.TextSecondary,
-                    )
-                    Text(
-                        text = formatDuration(state.durationMs),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                        color = StudioColors.TextSecondary,
-                    )
-                }
+                Text(
+                    text = formatDuration(state.durationMs),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = StudioColors.TextSecondary,
+                )
             }
         }
+    }
+}
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (!state.isLiveRadio) {
-                Surface(
-                    onClick = onSeekBack,
-                    shape = CircleShape,
-                    color = StudioColors.Surface,
-                    contentColor = StudioColors.TextPrimary,
-                    border = BorderStroke(1.dp, StudioColors.Border),
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "-15s",
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
-                }
-            }
-
+@Composable
+private fun PlayerTransportControls(
+    state: PlayerUiState,
+    playButtonSize: Dp,
+    playIconSize: Dp,
+    seekButtonSize: Dp,
+    onTogglePlayPause: () -> Unit,
+    onSeekBack: () -> Unit,
+    onSeekForward: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (!state.isLiveRadio) {
             Surface(
-                onClick = onTogglePlayPause,
+                onClick = onSeekBack,
                 shape = CircleShape,
-                color = StudioColors.Amber,
-                contentColor = StudioColors.OnAmber,
-                modifier = Modifier.size(68.dp),
+                color = StudioColors.Surface,
+                contentColor = StudioColors.TextPrimary,
+                border = BorderStroke(1.dp, StudioColors.Border),
+                modifier = Modifier.size(seekButtonSize),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    if (state.isBuffering) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(26.dp),
-                            strokeWidth = 2.5.dp,
-                            color = StudioColors.OnAmber,
-                        )
-                    } else {
-                        Icon(
-                            imageVector = if (state.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                            contentDescription = if (state.isPlaying) "Pausar" else "Reproducir",
-                            tint = StudioColors.OnAmber,
-                            modifier = Modifier.size(32.dp),
-                        )
-                    }
-                }
-            }
-
-            if (!state.isLiveRadio) {
-                Surface(
-                    onClick = onSeekForward,
-                    shape = CircleShape,
-                    color = StudioColors.Surface,
-                    contentColor = StudioColors.TextPrimary,
-                    border = BorderStroke(1.dp, StudioColors.Border),
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text(
-                            text = "+30s",
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.player_seek_back),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
                 }
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
+        Surface(
+            onClick = onTogglePlayPause,
+            shape = CircleShape,
+            color = StudioColors.Amber,
+            contentColor = StudioColors.OnAmber,
+            modifier = Modifier.size(playButtonSize),
         ) {
-            if (!state.isLiveRadio) {
-                val formattedSpeed = String.format(Locale.US, "%.2g", state.playbackSpeed)
-                StudioUtilityPill(
-                    label = "${formattedSpeed}x",
-                    leadingIcon = Icons.Outlined.Speed,
-                    highlighted = state.playbackSpeed != 1.0f,
-                    onClick = onCycleSpeed,
+            Box(contentAlignment = Alignment.Center) {
+                if (state.isBuffering) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(26.dp),
+                        strokeWidth = 2.5.dp,
+                        color = StudioColors.OnAmber,
+                    )
+                } else {
+                    Icon(
+                        imageVector = if (state.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                        contentDescription = stringResource(
+                            if (state.isPlaying) R.string.action_pause else R.string.action_play,
+                        ),
+                        tint = StudioColors.OnAmber,
+                        modifier = Modifier.size(playIconSize),
+                    )
+                }
+            }
+        }
+
+        if (!state.isLiveRadio) {
+            Surface(
+                onClick = onSeekForward,
+                shape = CircleShape,
+                color = StudioColors.Surface,
+                contentColor = StudioColors.TextPrimary,
+                border = BorderStroke(1.dp, StudioColors.Border),
+                modifier = Modifier.size(seekButtonSize),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = stringResource(R.string.player_seek_forward),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerUtilityPills(
+    state: PlayerUiState,
+    showTimerMenu: Boolean,
+    onShowTimerMenuChange: (Boolean) -> Unit,
+    onCycleSpeed: () -> Unit,
+    onSetSleepTimerMinutes: (Int) -> Unit,
+    onSetSleepTimerEndOfEpisode: () -> Unit,
+    onCancelSleepTimer: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (!state.isLiveRadio) {
+            val formattedSpeed = String.format(Locale.US, "%.2g", state.playbackSpeed)
+            StudioUtilityPill(
+                label = "${formattedSpeed}x",
+                leadingIcon = Icons.Outlined.Speed,
+                highlighted = state.playbackSpeed != 1.0f,
+                onClick = onCycleSpeed,
+            )
+        }
+
+        Box {
+            val timerLabel = when (val mode = state.sleepTimerMode) {
+                SleepTimerMode.Off -> stringResource(R.string.player_timer)
+                SleepTimerMode.EndOfEpisode -> stringResource(R.string.player_timer_end_of_episode)
+                is SleepTimerMode.Countdown -> stringResource(
+                    R.string.player_timer_minutes,
+                    (mode.remainingSeconds() / 60L).coerceAtLeast(1L).toInt(),
                 )
             }
-
-            Box {
-                val timerLabel = when (val mode = state.sleepTimerMode) {
-                    SleepTimerMode.Off -> "Temporizador"
-                    SleepTimerMode.EndOfEpisode -> "Fin del episodio"
-                    is SleepTimerMode.Countdown -> "${(mode.remainingSeconds() / 60L).coerceAtLeast(1L)} min"
+            StudioUtilityPill(
+                label = timerLabel,
+                leadingIcon = Icons.Outlined.Bedtime,
+                highlighted = state.sleepTimerMode != SleepTimerMode.Off,
+                onClick = { onShowTimerMenuChange(true) },
+            )
+            DropdownMenu(
+                expanded = showTimerMenu,
+                onDismissRequest = { onShowTimerMenuChange(false) },
+                containerColor = StudioColors.SurfaceElevated,
+            ) {
+                listOf(15, 30, 45, 60).forEach { mins ->
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.player_timer_minutes_option, mins),
+                                color = StudioColors.TextPrimary,
+                            )
+                        },
+                        onClick = {
+                            onSetSleepTimerMinutes(mins)
+                            onShowTimerMenuChange(false)
+                        },
+                    )
                 }
-                StudioUtilityPill(
-                    label = timerLabel,
-                    leadingIcon = Icons.Outlined.Bedtime,
-                    highlighted = state.sleepTimerMode != SleepTimerMode.Off,
-                    onClick = { showTimerMenu = true },
-                )
-                DropdownMenu(
-                    expanded = showTimerMenu,
-                    onDismissRequest = { showTimerMenu = false },
-                    containerColor = StudioColors.SurfaceElevated,
-                ) {
-                    listOf(15, 30, 45, 60).forEach { mins ->
-                        DropdownMenuItem(
-                            text = { Text("$mins minutos", color = StudioColors.TextPrimary) },
-                            onClick = {
-                                onSetSleepTimerMinutes(mins)
-                                showTimerMenu = false
-                            },
-                        )
-                    }
-                    if (!state.isLiveRadio) {
-                        DropdownMenuItem(
-                            text = { Text("Fin del episodio", color = StudioColors.TextPrimary) },
-                            onClick = {
-                                onSetSleepTimerEndOfEpisode()
-                                showTimerMenu = false
-                            },
-                        )
-                    }
-                    if (state.sleepTimerMode != SleepTimerMode.Off) {
-                        DropdownMenuItem(
-                            text = { Text("Cancelar temporizador", color = StudioColors.Amber) },
-                            onClick = {
-                                onCancelSleepTimer()
-                                showTimerMenu = false
-                            },
-                        )
-                    }
+                if (!state.isLiveRadio) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.player_timer_end_of_episode),
+                                color = StudioColors.TextPrimary,
+                            )
+                        },
+                        onClick = {
+                            onSetSleepTimerEndOfEpisode()
+                            onShowTimerMenuChange(false)
+                        },
+                    )
+                }
+                if (state.sleepTimerMode != SleepTimerMode.Off) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = stringResource(R.string.player_timer_cancel),
+                                color = StudioColors.Amber,
+                            )
+                        },
+                        onClick = {
+                            onCancelSleepTimer()
+                            onShowTimerMenuChange(false)
+                        },
+                    )
                 }
             }
         }
@@ -556,13 +784,13 @@ private fun PlaybackErrorBanner(
             ) {
                 TextButton(onClick = onDismiss) {
                     Text(
-                        text = "Cerrar",
+                        text = stringResource(R.string.label_close),
                         color = StudioColors.ErrorText,
                     )
                 }
                 TextButton(onClick = onRetry) {
                     Text(
-                        text = "Reintentar",
+                        text = stringResource(R.string.label_retry),
                         color = StudioColors.ErrorText,
                     )
                 }
@@ -603,7 +831,7 @@ private fun PlaybackQueuePane(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "Radio en vivo activa · Tu cola está pausada",
+                        text = stringResource(R.string.queue_live_radio_banner),
                         style = MaterialTheme.typography.bodySmall,
                         color = StudioColors.TextPrimary,
                         modifier = Modifier
@@ -611,7 +839,7 @@ private fun PlaybackQueuePane(
                             .padding(end = 8.dp),
                     )
                     StudioUtilityPill(
-                        label = "Reanudar cola",
+                        label = stringResource(R.string.action_resume_queue),
                         onClick = onResumeQueue,
                         highlighted = true,
                     )
@@ -627,14 +855,14 @@ private fun PlaybackQueuePane(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "Cola de episodios",
+                text = stringResource(R.string.queue_title),
                 style = MaterialTheme.typography.titleMedium,
                 color = StudioColors.TextPrimary,
             )
             if (queueItems.isNotEmpty()) {
                 TextButton(onClick = onClearQueue) {
                     Text(
-                        text = "Vaciar",
+                        text = stringResource(R.string.label_clear),
                         color = StudioColors.Amber,
                     )
                 }
@@ -649,7 +877,7 @@ private fun PlaybackQueuePane(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "La cola está vacía.\nAñade episodios desde Inicio.",
+                    text = stringResource(R.string.queue_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = StudioColors.TextSecondary,
                     textAlign = TextAlign.Center,
@@ -733,7 +961,7 @@ private fun QueueEpisodeRow(
         ) {
             StudioCircularIconButton(
                 icon = Icons.Outlined.KeyboardArrowUp,
-                contentDescription = "Subir",
+                contentDescription = stringResource(R.string.action_move_up),
                 onClick = onMoveUp,
                 size = 32.dp,
                 iconSize = 16.dp,
@@ -741,7 +969,7 @@ private fun QueueEpisodeRow(
             )
             StudioCircularIconButton(
                 icon = Icons.Outlined.KeyboardArrowDown,
-                contentDescription = "Bajar",
+                contentDescription = stringResource(R.string.action_move_down),
                 onClick = onMoveDown,
                 size = 32.dp,
                 iconSize = 16.dp,
@@ -749,7 +977,7 @@ private fun QueueEpisodeRow(
             )
             StudioCircularIconButton(
                 icon = Icons.Outlined.Close,
-                contentDescription = "Quitar de la cola",
+                contentDescription = stringResource(R.string.action_remove_from_queue),
                 onClick = onRemove,
                 size = 32.dp,
                 iconSize = 16.dp,
@@ -759,11 +987,8 @@ private fun QueueEpisodeRow(
 }
 
 @Composable
-private fun EpisodeNotesPane(
-    hasMedia: Boolean,
-    descriptionHtml: String,
-) {
-    if (!hasMedia) {
+private fun UnifiedInfoPane(state: PlayerUiState) {
+    if (!state.hasMedia) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -771,7 +996,7 @@ private fun EpisodeNotesPane(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = "Sin notas activas.",
+                text = stringResource(R.string.info_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = StudioColors.TextSecondary,
             )
@@ -779,25 +1004,190 @@ private fun EpisodeNotesPane(
         return
     }
 
-    val parsedText = remember(descriptionHtml) {
-        if (descriptionHtml.isBlank()) {
-            AnnotatedString("Sin descripción disponible.")
-        } else {
-            runCatching { AnnotatedString.fromHtml(descriptionHtml) }
-                .getOrElse { AnnotatedString(descriptionHtml) }
-        }
+    val qualityText = remember(state.liveMetadata) {
+        formatAudioQuality(state.liveMetadata)
     }
 
-    Text(
-        text = parsedText,
-        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 23.sp),
-        color = StudioColors.TextPrimary,
+    Column(
         modifier = Modifier
             .fillMaxSize()
             .background(StudioColors.OledBlack)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-    )
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        if (state.isLiveRadio) {
+            if (state.liveMetadata.nowPlaying.isNotBlank()) {
+                InfoCard {
+                    StudioLiveBadge(text = stringResource(R.string.info_now_playing))
+                    Text(
+                        text = state.liveMetadata.nowPlaying,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = StudioColors.TextPrimary,
+                    )
+                }
+            }
+
+            InfoCard {
+                StudioSectionLabel(text = stringResource(R.string.info_station_details))
+                Text(
+                    text = state.liveMetadata.stationName.ifBlank { state.title },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = StudioColors.TextPrimary,
+                )
+                if (state.liveMetadata.genre.isNotBlank()) {
+                    InfoDetailRow(
+                        label = stringResource(R.string.info_genre),
+                        value = state.liveMetadata.genre,
+                    )
+                }
+                if (qualityText.isNotBlank()) {
+                    InfoDetailRow(
+                        label = stringResource(R.string.info_quality),
+                        value = qualityText,
+                    )
+                }
+                if (state.liveMetadata.streamUrl.isNotBlank()) {
+                    InfoDetailRow(
+                        label = stringResource(R.string.info_stream_url),
+                        value = state.liveMetadata.streamUrl,
+                    )
+                }
+            }
+        } else {
+            InfoCard {
+                StudioSectionLabel(text = stringResource(R.string.info_episode_details))
+                if (state.subtitle.isNotBlank()) {
+                    Text(
+                        text = state.subtitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = StudioColors.TextPrimary,
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        color = if (state.isLocalFile) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            StudioColors.SurfaceElevated
+                        },
+                        shape = CircleShape,
+                        border = BorderStroke(
+                            1.dp,
+                            if (state.isLocalFile) StudioColors.Amber else StudioColors.Border,
+                        ),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (state.isLocalFile) {
+                                    R.string.info_source_local
+                                } else {
+                                    R.string.info_source_streaming
+                                },
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (state.isLocalFile) StudioColors.Amber else StudioColors.TextSecondary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                    if (state.durationMs > 0L) {
+                        Text(
+                            text = formatDuration(state.durationMs),
+                            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                            color = StudioColors.TextSecondary,
+                        )
+                    }
+                }
+                if (qualityText.isNotBlank()) {
+                    InfoDetailRow(
+                        label = stringResource(R.string.info_quality),
+                        value = qualityText,
+                    )
+                }
+            }
+
+            StudioHairlineDivider()
+            StudioSectionLabel(text = stringResource(R.string.info_show_notes))
+
+            val noNotesText = stringResource(R.string.info_no_notes)
+            val parsedText = remember(state.descriptionHtml, noNotesText) {
+                if (state.descriptionHtml.isBlank()) {
+                    AnnotatedString(noNotesText)
+                } else {
+                    runCatching { AnnotatedString.fromHtml(state.descriptionHtml) }
+                        .getOrElse { AnnotatedString(state.descriptionHtml) }
+                }
+            }
+
+            Text(
+                text = parsedText,
+                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 23.sp),
+                color = if (state.descriptionHtml.isBlank()) {
+                    StudioColors.TextSecondary
+                } else {
+                    StudioColors.TextPrimary
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun InfoCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        color = StudioColors.Surface,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, StudioColors.Border),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun InfoDetailRow(
+    label: String,
+    value: String,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = StudioColors.TextSecondary,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = StudioColors.TextPrimary,
+        )
+    }
+}
+
+private fun formatAudioQuality(meta: LiveStreamMetadata): String {
+    val parts = buildList {
+        if (meta.codec.isNotBlank()) add(meta.codec)
+        if (meta.bitrateKbps > 0) add("${meta.bitrateKbps} kbps")
+        if (meta.sampleRateHz > 0) {
+            val formattedKhz = if (meta.sampleRateHz % 1000 == 0) {
+                "${meta.sampleRateHz / 1000} kHz"
+            } else {
+                String.format(Locale.US, "%.1f kHz", meta.sampleRateHz / 1000.0)
+            }
+            add(formattedKhz)
+        }
+    }
+    return parts.joinToString(" · ")
 }
 
 private fun formatDuration(ms: Long): String {

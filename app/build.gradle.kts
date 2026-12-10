@@ -42,7 +42,7 @@ android {
 
     androidResources {
         generateLocaleConfig = true
-        localeFilters.addAll("en", "es", "pt", "fr", "de", "it", "pl", "tr", "id", "hi", "ja", "ar")
+        localeFilters += listOf("en", "es", "pt", "fr", "de", "it", "pl", "tr", "id", "hi", "ja", "ar")
     }
 
     packaging {

@@ -1,6 +1,7 @@
 package com.freepodcast.ui
 
 import android.content.Intent
+import android.content.res.Configuration
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Home
@@ -35,12 +37,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.freepodcast.R
 import com.freepodcast.ui.components.StudioHairlineDivider
 import com.freepodcast.ui.screens.ExploreScreen
 import com.freepodcast.ui.screens.FullPlayerScreen
@@ -63,6 +68,8 @@ fun FreePodcastRoot(
     var activeTab by rememberSaveable { mutableStateOf(RootTab.HOME) }
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val shareOpmlTitle = stringResource(R.string.chooser_share_opml)
 
     val subscriptions by viewModel.subscriptions.collectAsStateWithLifecycle()
     val hasPodcastSubscriptions by viewModel.hasPodcastSubscriptions.collectAsStateWithLifecycle()
@@ -129,27 +136,30 @@ fun FreePodcastRoot(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .navigationBarsPadding()
-                                .height(60.dp),
+                                .height(if (isLandscape) 42.dp else 60.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             StudioBottomNavItem(
-                                label = "Inicio",
+                                label = stringResource(R.string.nav_home),
                                 icon = Icons.Outlined.Home,
                                 selected = activeTab == RootTab.HOME,
+                                isLandscape = isLandscape,
                                 onClick = { activeTab = RootTab.HOME },
                                 modifier = Modifier.weight(1f),
                             )
                             StudioBottomNavItem(
-                                label = "Explorar",
+                                label = stringResource(R.string.nav_explore),
                                 icon = Icons.Outlined.Search,
                                 selected = activeTab == RootTab.EXPLORE,
+                                isLandscape = isLandscape,
                                 onClick = { activeTab = RootTab.EXPLORE },
                                 modifier = Modifier.weight(1f),
                             )
                             StudioBottomNavItem(
-                                label = "Reproductor",
+                                label = stringResource(R.string.nav_player),
                                 icon = Icons.Outlined.GraphicEq,
                                 selected = activeTab == RootTab.PLAYER,
+                                isLandscape = isLandscape,
                                 onClick = { activeTab = RootTab.PLAYER },
                                 modifier = Modifier.weight(1f),
                             )
@@ -189,6 +199,7 @@ fun FreePodcastRoot(
                 onDeleteDownload = viewModel::deleteDownload,
                 onDeletePlayedDownloads = viewModel::deletePlayedDownloads,
                 onDeleteAllDownloads = viewModel::deleteAllDownloads,
+                onExportDownloadAsAlarm = viewModel::exportDownloadAsAlarm,
                 onOpenDownloads = viewModel::refreshDownloads,
                 modifier = Modifier.padding(innerPadding),
             )
@@ -215,7 +226,7 @@ fun FreePodcastRoot(
                             putExtra(Intent.EXTRA_STREAM, uri)
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
-                        context.startActivity(Intent.createChooser(sendIntent, "Compartir OPML"))
+                        context.startActivity(Intent.createChooser(sendIntent, shareOpmlTitle))
                     }
                 },
                 onExportOpmlSaf = viewModel::exportOpml,
@@ -249,31 +260,58 @@ private fun StudioBottomNavItem(
     label: String,
     icon: ImageVector,
     selected: Boolean,
+    isLandscape: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val contentColor = if (selected) StudioColors.Amber else StudioColors.TextSecondary
 
-    Column(
-        modifier = modifier
-            .fillMaxHeight()
-            .clickable(role = Role.Tab, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = contentColor,
-            modifier = Modifier.size(22.dp),
-        )
-        Spacer(modifier = Modifier.height(3.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    if (isLandscape) {
+        Row(
+            modifier = modifier
+                .fillMaxHeight()
+                .clickable(role = Role.Tab, onClick = onClick)
+                .padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    } else {
+        Column(
+            modifier = modifier
+                .fillMaxHeight()
+                .clickable(role = Role.Tab, onClick = onClick),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

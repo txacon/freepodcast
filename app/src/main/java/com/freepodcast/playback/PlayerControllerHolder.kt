@@ -29,6 +29,17 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+data class LiveStreamMetadata(
+    val nowPlaying: String = "",
+    val stationName: String = "",
+    val genre: String = "",
+    val icyUrl: String = "",
+    val codec: String = "",
+    val bitrateKbps: Int = 0,
+    val sampleRateHz: Int = 0,
+    val streamUrl: String = "",
+)
+
 data class PlayerUiState(
     val hasMedia: Boolean = false,
     val episodeId: Long? = null,
@@ -37,12 +48,14 @@ data class PlayerUiState(
     val artworkUrl: String? = null,
     val descriptionHtml: String = "",
     val isLiveRadio: Boolean = false,
+    val isLocalFile: Boolean = false,
     val isPlaying: Boolean = false,
     val isBuffering: Boolean = false,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val playbackSpeed: Float = 1.0f,
     val sleepTimerMode: SleepTimerMode = SleepTimerMode.Off,
+    val liveMetadata: LiveStreamMetadata = LiveStreamMetadata(),
     val errorMessage: String? = null,
 )
 
@@ -88,15 +101,7 @@ class PlayerControllerHolder(
 
     private val sessionListener = object : MediaController.Listener {
         override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
-            val mode = when (extras.getString(FreePodcastMediaService.EXTRA_SLEEP_MODE)) {
-                FreePodcastMediaService.SLEEP_MODE_END_OF_EPISODE -> SleepTimerMode.EndOfEpisode
-                FreePodcastMediaService.SLEEP_MODE_COUNTDOWN -> {
-                    val endMs = extras.getLong(FreePodcastMediaService.EXTRA_SLEEP_END_ELAPSED_MS, 0L)
-                    if (endMs > 0L) SleepTimerMode.Countdown(endMs) else SleepTimerMode.Off
-                }
-                else -> SleepTimerMode.Off
-            }
-            _uiState.update { it.copy(sleepTimerMode = mode) }
+            applySessionExtras(extras)
         }
     }
 
@@ -113,6 +118,7 @@ class PlayerControllerHolder(
                     controller = mc
                     mc.addListener(controllerListener)
                     syncFromPlayer()
+                    applySessionExtras(mc.sessionExtras)
                     updateProgressTicker()
                     onConnected()
                 }
@@ -232,15 +238,24 @@ class PlayerControllerHolder(
     }
 
     fun buildEpisodeMediaItem(payload: PlayableEpisodePayload): MediaItem {
+        val scheme = Uri.parse(payload.playableUri).scheme?.lowercase()
+        val isLocal = (scheme == "file" || scheme == "content")
         val extras = Bundle().apply {
             putBoolean(FreePodcastMediaService.EXTRA_IS_LIVE_RADIO, false)
-            putLong(EXTRA_EPISODE_ID, payload.episode.id)
-            putString(EXTRA_DESCRIPTION_HTML, payload.episode.descriptionHtml)
+            putLong(FreePodcastMediaService.EXTRA_EPISODE_ID, payload.episode.id)
+            putString(FreePodcastMediaService.EXTRA_DESCRIPTION_HTML, payload.episode.descriptionHtml)
+            putString(FreePodcastMediaService.EXTRA_STREAM_URL, payload.playableUri)
+            putBoolean(FreePodcastMediaService.EXTRA_IS_LOCAL_FILE, isLocal)
         }
         val metadata = MediaMetadata.Builder()
             .setTitle(payload.episode.title)
             .setArtist(payload.showTitle)
+            .setAlbumTitle(payload.showTitle)
             .setArtworkUri(payload.episode.artworkUrl?.let(Uri::parse))
+            .setDurationMs(payload.episode.durationMs.takeIf { it > 0L })
+            .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
+            .setIsPlayable(true)
+            .setIsBrowsable(false)
             .setExtras(extras)
             .build()
 
@@ -263,11 +278,17 @@ class PlayerControllerHolder(
         _uiState.update { it.copy(errorMessage = null) }
         val extras = Bundle().apply {
             putBoolean(FreePodcastMediaService.EXTRA_IS_LIVE_RADIO, true)
+            putString(FreePodcastMediaService.EXTRA_STREAM_URL, streamUrl)
+            putBoolean(FreePodcastMediaService.EXTRA_IS_LOCAL_FILE, false)
         }
         val metadata = MediaMetadata.Builder()
             .setTitle(title)
             .setArtist(subtitle.ifBlank { "Radio en vivo" })
+            .setStation(title)
             .setArtworkUri(artworkUrl?.let(Uri::parse))
+            .setMediaType(MediaMetadata.MEDIA_TYPE_RADIO_STATION)
+            .setIsPlayable(true)
+            .setIsBrowsable(false)
             .setExtras(extras)
             .build()
 
@@ -364,28 +385,78 @@ class PlayerControllerHolder(
         controller = null
     }
 
+    private fun applySessionExtras(extras: Bundle) {
+        val mode = when (extras.getString(FreePodcastMediaService.EXTRA_SLEEP_MODE)) {
+            FreePodcastMediaService.SLEEP_MODE_END_OF_EPISODE -> SleepTimerMode.EndOfEpisode
+            FreePodcastMediaService.SLEEP_MODE_COUNTDOWN -> {
+                val endMs = extras.getLong(FreePodcastMediaService.EXTRA_SLEEP_END_ELAPSED_MS, 0L)
+                if (endMs > 0L) SleepTimerMode.Countdown(endMs) else SleepTimerMode.Off
+            }
+            else -> SleepTimerMode.Off
+        }
+        val isLocal = extras.getBoolean(FreePodcastMediaService.EXTRA_IS_LOCAL_FILE, false)
+        val extraStreamUrl = extras.getString(FreePodcastMediaService.EXTRA_STREAM_URL).orEmpty()
+
+        _uiState.update { current ->
+            val resolvedStreamUrl = extraStreamUrl.ifBlank {
+                if (current.hasMedia) current.liveMetadata.streamUrl else ""
+            }
+            current.copy(
+                sleepTimerMode = mode,
+                isLocalFile = if (current.hasMedia) isLocal else false,
+                liveMetadata = LiveStreamMetadata(
+                    nowPlaying = extras.getString(FreePodcastMediaService.EXTRA_ICY_NOW_PLAYING).orEmpty(),
+                    stationName = extras.getString(FreePodcastMediaService.EXTRA_ICY_STATION_NAME).orEmpty(),
+                    genre = extras.getString(FreePodcastMediaService.EXTRA_ICY_GENRE).orEmpty(),
+                    icyUrl = extras.getString(FreePodcastMediaService.EXTRA_ICY_URL).orEmpty(),
+                    codec = extras.getString(FreePodcastMediaService.EXTRA_AUDIO_CODEC).orEmpty(),
+                    bitrateKbps = extras.getInt(FreePodcastMediaService.EXTRA_AUDIO_BITRATE_KBPS, 0),
+                    sampleRateHz = extras.getInt(FreePodcastMediaService.EXTRA_AUDIO_SAMPLE_RATE_HZ, 0),
+                    streamUrl = resolvedStreamUrl,
+                ),
+            )
+        }
+    }
+
     private fun syncFromPlayer() {
         val mc = controller ?: return
         val item = mc.currentMediaItem
         val meta = item?.mediaMetadata
         val extras = meta?.extras
         val isLive = extras?.getBoolean(FreePodcastMediaService.EXTRA_IS_LIVE_RADIO, false) == true
-        val episodeId = extras?.getLong(EXTRA_EPISODE_ID, -1L)?.takeIf { it > 0L }
+        val episodeId = extras?.getLong(FreePodcastMediaService.EXTRA_EPISODE_ID, -1L)?.takeIf { it > 0L }
+        val itemUri = item?.localConfiguration?.uri
+        val scheme = itemUri?.scheme?.lowercase()
+        val isLocal = !isLive && item != null && (
+            extras?.getBoolean(FreePodcastMediaService.EXTRA_IS_LOCAL_FILE, false) == true ||
+                scheme == "file" ||
+                scheme == "content"
+            )
+        val streamUrl = extras?.getString(FreePodcastMediaService.EXTRA_STREAM_URL).orEmpty()
+            .ifBlank { itemUri?.toString().orEmpty() }
 
         _uiState.update { current ->
+            val updatedLiveMetadata = when {
+                item == null -> LiveStreamMetadata()
+                streamUrl.isNotBlank() && streamUrl != current.liveMetadata.streamUrl ->
+                    LiveStreamMetadata(streamUrl = streamUrl)
+                else -> current.liveMetadata
+            }
             current.copy(
                 hasMedia = item != null,
                 episodeId = episodeId,
                 title = meta?.title?.toString().orEmpty(),
                 subtitle = meta?.artist?.toString().orEmpty(),
                 artworkUrl = meta?.artworkUri?.toString(),
-                descriptionHtml = extras?.getString(EXTRA_DESCRIPTION_HTML).orEmpty(),
+                descriptionHtml = extras?.getString(FreePodcastMediaService.EXTRA_DESCRIPTION_HTML).orEmpty(),
                 isLiveRadio = isLive,
+                isLocalFile = isLocal,
                 isPlaying = mc.isPlaying,
                 isBuffering = mc.playbackState == Player.STATE_BUFFERING,
                 positionMs = if (isLive) 0L else mc.currentPosition.coerceAtLeast(0L),
                 durationMs = if (isLive) 0L else mc.duration.coerceAtLeast(0L),
                 playbackSpeed = mc.playbackParameters.speed,
+                liveMetadata = updatedLiveMetadata,
             )
         }
     }
@@ -411,10 +482,5 @@ class PlayerControllerHolder(
         if (!state.isLiveRadio && state.durationMs > 0L) {
             onPersistProgress(epId, state.positionMs, state.durationMs)
         }
-    }
-
-    companion object {
-        private const val EXTRA_EPISODE_ID = "episode_id"
-        private const val EXTRA_DESCRIPTION_HTML = "description_html"
     }
 }

@@ -1,5 +1,6 @@
 package com.freepodcast.ui.screens
 
+import android.content.res.Configuration
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -52,9 +54,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.freepodcast.R
 import com.freepodcast.data.remote.directory.UnifiedSearchResult
 import com.freepodcast.domain.model.PodcastSearchResult
 import com.freepodcast.domain.model.RadioStationResult
@@ -117,115 +122,72 @@ fun ExploreScreen(
     val visibleStations = remember(results.stations, filter) {
         if (filter == ExploreFilter.PODCASTS) emptyList() else results.stations
     }
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = if (isLandscape) 24.dp else 16.dp),
     ) {
-        Spacer(modifier = Modifier.height(12.dp))
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = {
-                Text(
-                    text = "Buscar podcasts o radios...",
-                    color = StudioColors.TextSecondary,
+        if (isLandscape) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ExploreSearchField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    onClearSearch = {
+                        query = ""
+                        onClearSearch()
+                    },
+                    onSearch = { onSearch(query) },
+                    modifier = Modifier.weight(1f),
                 )
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(50),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = StudioColors.Surface,
-                unfocusedContainerColor = StudioColors.Surface,
-                focusedBorderColor = StudioColors.Amber,
-                unfocusedBorderColor = StudioColors.Border,
-                cursorColor = StudioColors.Amber,
-                focusedTextColor = StudioColors.TextPrimary,
-                unfocusedTextColor = StudioColors.TextPrimary,
-            ),
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Outlined.Search,
-                    contentDescription = null,
-                    tint = StudioColors.TextSecondary,
+                ExploreUtilityPillsRow(
+                    onAddUrl = { showAddSourceDialog = true },
+                    onImport = { importOpmlLauncher.launch(arrayOf("*/*")) },
+                    onExport = { showExportDialog = true },
                 )
-            },
-            trailingIcon = if (query.isNotEmpty()) {
-                {
-                    IconButton(
-                        onClick = {
-                            query = ""
-                            onClearSearch()
-                        },
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = "Limpiar búsqueda",
-                            tint = StudioColors.TextSecondary,
-                        )
-                    }
-                }
-            } else {
-                null
-            },
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { onSearch(query) }),
-            modifier = Modifier.fillMaxWidth(),
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StudioPillChip(
-                label = "Todo",
-                selected = filter == ExploreFilter.ALL,
-                onClick = { filter = ExploreFilter.ALL },
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            ExploreFilterChipsRow(
+                filter = filter,
+                onFilterChange = { filter = it },
+                modifier = Modifier.fillMaxWidth(),
             )
-            StudioPillChip(
-                label = "Podcasts",
-                selected = filter == ExploreFilter.PODCASTS,
-                onClick = { filter = ExploreFilter.PODCASTS },
+            Spacer(modifier = Modifier.height(6.dp))
+        } else {
+            Spacer(modifier = Modifier.height(12.dp))
+            ExploreSearchField(
+                query = query,
+                onQueryChange = { query = it },
+                onClearSearch = {
+                    query = ""
+                    onClearSearch()
+                },
+                onSearch = { onSearch(query) },
+                modifier = Modifier.fillMaxWidth(),
             )
-            StudioPillChip(
-                label = "Radios",
-                selected = filter == ExploreFilter.RADIO,
-                onClick = { filter = ExploreFilter.RADIO },
+            Spacer(modifier = Modifier.height(10.dp))
+            ExploreFilterChipsRow(
+                filter = filter,
+                onFilterChange = { filter = it },
+                modifier = Modifier.fillMaxWidth(),
             )
+            Spacer(modifier = Modifier.height(8.dp))
+            ExploreUtilityPillsRow(
+                onAddUrl = { showAddSourceDialog = true },
+                onImport = { importOpmlLauncher.launch(arrayOf("*/*")) },
+                onExport = { showExportDialog = true },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Spacer(modifier = Modifier.height(12.dp))
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StudioUtilityPill(
-                label = "+ URL",
-                leadingIcon = Icons.Outlined.Add,
-                onClick = { showAddSourceDialog = true },
-            )
-            StudioUtilityPill(
-                label = "Importar",
-                leadingIcon = Icons.Outlined.Download,
-                onClick = { importOpmlLauncher.launch(arrayOf("*/*")) },
-            )
-            StudioUtilityPill(
-                label = "Exportar",
-                leadingIcon = Icons.Outlined.Upload,
-                onClick = { showExportDialog = true },
-            )
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
         StudioHairlineDivider()
 
         if (isSearching || isSubscribing) {
@@ -248,60 +210,75 @@ fun ExploreScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        text = "No se encontraron resultados.",
+                        text = stringResource(R.string.empty_search_results),
                         style = MaterialTheme.typography.bodyMedium,
                         color = StudioColors.TextSecondary,
                     )
                     StudioUtilityPill(
-                        label = "Reintentar",
+                        label = stringResource(R.string.label_retry),
                         leadingIcon = Icons.Outlined.Refresh,
                         onClick = onRetry,
                     )
                 }
             }
         } else {
-            LazyColumn(
+            Box(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 20.dp),
+                contentAlignment = Alignment.TopCenter,
             ) {
-                if (visiblePodcasts.isNotEmpty()) {
-                    item(key = "hdr_podcasts") {
-                        StudioSectionLabel(
-                            text = if (query.isBlank()) "Podcasts recomendados" else "Podcasts",
-                            modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
-                        )
-                    }
-                    itemsIndexed(visiblePodcasts, key = { _, it -> "pod_${it.feedUrl}" }) { index, podcast ->
-                        PodcastDirectoryRow(
-                            podcast = podcast,
-                            isSubscribed = podcast.feedUrl in subscribedUrls,
-                            onSubscribe = { onSubscribePodcast(podcast) },
-                        )
-                        if (index < visiblePodcasts.lastIndex) {
-                            StudioHairlineDivider()
+                LazyColumn(
+                    modifier = if (isLandscape) {
+                        Modifier
+                            .widthIn(max = 760.dp)
+                            .fillMaxWidth()
+                    } else {
+                        Modifier.fillMaxSize()
+                    },
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 20.dp),
+                ) {
+                    if (visiblePodcasts.isNotEmpty()) {
+                        item(key = "hdr_podcasts") {
+                            StudioSectionLabel(
+                                text = stringResource(
+                                    if (query.isBlank()) R.string.section_recommended_podcasts else R.string.section_podcasts,
+                                ),
+                                modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
+                            )
+                        }
+                        itemsIndexed(visiblePodcasts, key = { _, it -> "pod_${it.feedUrl}" }) { index, podcast ->
+                            PodcastDirectoryRow(
+                                podcast = podcast,
+                                isSubscribed = podcast.feedUrl in subscribedUrls,
+                                onSubscribe = { onSubscribePodcast(podcast) },
+                            )
+                            if (index < visiblePodcasts.lastIndex) {
+                                StudioHairlineDivider()
+                            }
                         }
                     }
-                }
 
-                if (visibleStations.isNotEmpty()) {
-                    item(key = "hdr_radios") {
-                        StudioSectionLabel(
-                            text = if (query.isBlank()) "Radios populares" else "Radio en vivo",
-                            modifier = Modifier.padding(
-                                top = if (visiblePodcasts.isNotEmpty()) 14.dp else 4.dp,
-                                bottom = 4.dp,
-                            ),
-                        )
-                    }
-                    itemsIndexed(visibleStations, key = { _, it -> "rad_${it.streamUrl}" }) { index, station ->
-                        RadioDirectoryRow(
-                            station = station,
-                            isSubscribed = station.streamUrl in subscribedUrls,
-                            onPlay = { onPlayRadio(station) },
-                            onToggleSubscription = { onToggleRadioSubscription(station) },
-                        )
-                        if (index < visibleStations.lastIndex) {
-                            StudioHairlineDivider()
+                    if (visibleStations.isNotEmpty()) {
+                        item(key = "hdr_radios") {
+                            StudioSectionLabel(
+                                text = stringResource(
+                                    if (query.isBlank()) R.string.section_popular_radios else R.string.section_live_radio,
+                                ),
+                                modifier = Modifier.padding(
+                                    top = if (visiblePodcasts.isNotEmpty()) 14.dp else 4.dp,
+                                    bottom = 4.dp,
+                                ),
+                            )
+                        }
+                        itemsIndexed(visibleStations, key = { _, it -> "rad_${it.streamUrl}" }) { index, station ->
+                            RadioDirectoryRow(
+                                station = station,
+                                isSubscribed = station.streamUrl in subscribedUrls,
+                                onPlay = { onPlayRadio(station) },
+                                onToggleSubscription = { onToggleRadioSubscription(station) },
+                            )
+                            if (index < visibleStations.lastIndex) {
+                                StudioHairlineDivider()
+                            }
                         }
                     }
                 }
@@ -344,6 +321,121 @@ fun ExploreScreen(
 }
 
 @Composable
+private fun ExploreSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onClearSearch: () -> Unit,
+    onSearch: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        placeholder = {
+            Text(
+                text = stringResource(R.string.search_placeholder),
+                color = StudioColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        singleLine = true,
+        shape = RoundedCornerShape(50),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = StudioColors.Surface,
+            unfocusedContainerColor = StudioColors.Surface,
+            focusedBorderColor = StudioColors.Amber,
+            unfocusedBorderColor = StudioColors.Border,
+            cursorColor = StudioColors.Amber,
+            focusedTextColor = StudioColors.TextPrimary,
+            unfocusedTextColor = StudioColors.TextPrimary,
+        ),
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Outlined.Search,
+                contentDescription = null,
+                tint = StudioColors.TextSecondary,
+            )
+        },
+        trailingIcon = if (query.isNotEmpty()) {
+            {
+                IconButton(onClick = onClearSearch) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = stringResource(R.string.action_clear_search),
+                        tint = StudioColors.TextSecondary,
+                    )
+                }
+            }
+        } else {
+            null
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun ExploreFilterChipsRow(
+    filter: ExploreFilter,
+    onFilterChange: (ExploreFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StudioPillChip(
+            label = stringResource(R.string.filter_all),
+            selected = filter == ExploreFilter.ALL,
+            onClick = { onFilterChange(ExploreFilter.ALL) },
+        )
+        StudioPillChip(
+            label = stringResource(R.string.filter_podcasts),
+            selected = filter == ExploreFilter.PODCASTS,
+            onClick = { onFilterChange(ExploreFilter.PODCASTS) },
+        )
+        StudioPillChip(
+            label = stringResource(R.string.filter_radios),
+            selected = filter == ExploreFilter.RADIO,
+            onClick = { onFilterChange(ExploreFilter.RADIO) },
+        )
+    }
+}
+
+@Composable
+private fun ExploreUtilityPillsRow(
+    onAddUrl: () -> Unit,
+    onImport: () -> Unit,
+    onExport: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StudioUtilityPill(
+            label = stringResource(R.string.action_add_url),
+            leadingIcon = Icons.Outlined.Add,
+            onClick = onAddUrl,
+        )
+        StudioUtilityPill(
+            label = stringResource(R.string.action_import),
+            leadingIcon = Icons.Outlined.Download,
+            onClick = onImport,
+        )
+        StudioUtilityPill(
+            label = stringResource(R.string.action_export),
+            leadingIcon = Icons.Outlined.Upload,
+            onClick = onExport,
+        )
+    }
+}
+
+@Composable
 private fun AddSourceDialog(
     onDismiss: () -> Unit,
     onAddPodcast: (String) -> Unit,
@@ -352,7 +444,7 @@ private fun AddSourceDialog(
     var sourceType by remember { mutableStateOf(AddSourceType.PODCAST) }
     var urlInput by remember { mutableStateOf("") }
     var nameInput by remember { mutableStateOf("") }
-    var urlError by remember { mutableStateOf<String?>(null) }
+    var urlError by remember { mutableStateOf(false) }
 
     val dialogFieldColors = OutlinedTextFieldDefaults.colors(
         focusedContainerColor = StudioColors.SurfaceElevated,
@@ -375,7 +467,7 @@ private fun AddSourceDialog(
         textContentColor = StudioColors.TextPrimary,
         title = {
             Text(
-                text = "Añadir fuente",
+                text = stringResource(R.string.dialog_add_source_title),
                 style = MaterialTheme.typography.titleMedium,
             )
         },
@@ -386,19 +478,19 @@ private fun AddSourceDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     StudioPillChip(
-                        label = "Podcast (RSS)",
+                        label = stringResource(R.string.source_type_podcast_rss),
                         selected = sourceType == AddSourceType.PODCAST,
                         onClick = {
                             sourceType = AddSourceType.PODCAST
-                            urlError = null
+                            urlError = false
                         },
                     )
                     StudioPillChip(
-                        label = "Radio (Stream)",
+                        label = stringResource(R.string.source_type_radio_stream),
                         selected = sourceType == AddSourceType.RADIO,
                         onClick = {
                             sourceType = AddSourceType.RADIO
-                            urlError = null
+                            urlError = false
                         },
                     )
                 }
@@ -407,19 +499,25 @@ private fun AddSourceDialog(
                     value = urlInput,
                     onValueChange = {
                         urlInput = it
-                        if (urlError != null) urlError = null
+                        if (urlError) urlError = false
                     },
                     placeholder = {
                         Text(
-                            text = "https://...",
+                            text = stringResource(
+                                if (sourceType == AddSourceType.PODCAST) R.string.hint_rss_url else R.string.hint_stream_url,
+                            ),
                             color = StudioColors.TextSecondary,
                         )
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     colors = dialogFieldColors,
-                    isError = urlError != null,
-                    supportingText = urlError?.let { error -> { Text(error) } },
+                    isError = urlError,
+                    supportingText = if (urlError) {
+                        { Text(stringResource(R.string.error_invalid_http_url)) }
+                    } else {
+                        null
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
 
@@ -427,7 +525,7 @@ private fun AddSourceDialog(
                     OutlinedTextField(
                         value = nameInput,
                         onValueChange = { nameInput = it },
-                        label = { Text("Nombre (opcional)") },
+                        label = { Text(stringResource(R.string.hint_station_name_optional)) },
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp),
                         colors = dialogFieldColors,
@@ -443,7 +541,7 @@ private fun AddSourceDialog(
                     val isValidUrl = trimmedUrl.startsWith("http://", ignoreCase = true) ||
                         trimmedUrl.startsWith("https://", ignoreCase = true)
                     if (!isValidUrl) {
-                        urlError = "La URL debe empezar por http:// o https://"
+                        urlError = true
                         return@TextButton
                     }
                     when (sourceType) {
@@ -453,7 +551,7 @@ private fun AddSourceDialog(
                 },
                 colors = ButtonDefaults.textButtonColors(contentColor = StudioColors.Amber),
             ) {
-                Text("Añadir")
+                Text(stringResource(R.string.label_add))
             }
         },
         dismissButton = {
@@ -461,7 +559,7 @@ private fun AddSourceDialog(
                 onClick = onDismiss,
                 colors = ButtonDefaults.textButtonColors(contentColor = StudioColors.TextSecondary),
             ) {
-                Text("Cancelar")
+                Text(stringResource(R.string.label_cancel))
             }
         },
     )
@@ -482,14 +580,14 @@ private fun ExportOpmlDialog(
         textContentColor = StudioColors.TextPrimary,
         title = {
             Text(
-                text = "Exportar OPML",
+                text = stringResource(R.string.dialog_export_title),
                 style = MaterialTheme.typography.titleMedium,
             )
         },
         text = {
             if (!hasSubscriptionsToExport) {
                 Text(
-                    text = "No tienes podcasts suscritos para exportar.",
+                    text = stringResource(R.string.export_empty_message),
                     style = MaterialTheme.typography.bodyMedium,
                     color = StudioColors.TextSecondary,
                 )
@@ -508,7 +606,7 @@ private fun ExportOpmlDialog(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = "Guardar en Descargas",
+                            text = stringResource(R.string.export_save_downloads),
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }
@@ -523,7 +621,7 @@ private fun ExportOpmlDialog(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = "Compartir archivo OPML",
+                            text = stringResource(R.string.export_share_file),
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }
@@ -538,7 +636,7 @@ private fun ExportOpmlDialog(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
-                            text = "Elegir carpeta manualmente",
+                            text = stringResource(R.string.export_choose_folder),
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }
@@ -551,7 +649,7 @@ private fun ExportOpmlDialog(
                     onClick = onDismiss,
                     colors = ButtonDefaults.textButtonColors(contentColor = StudioColors.Amber),
                 ) {
-                    Text("Cerrar")
+                    Text(stringResource(R.string.label_close))
                 }
             }
         },
@@ -561,7 +659,7 @@ private fun ExportOpmlDialog(
                     onClick = onDismiss,
                     colors = ButtonDefaults.textButtonColors(contentColor = StudioColors.TextSecondary),
                 ) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.label_cancel))
                 }
             }
         } else {
@@ -608,7 +706,9 @@ private fun PodcastDirectoryRow(
         Spacer(modifier = Modifier.width(10.dp))
         StudioCircularIconButton(
             icon = if (isSubscribed) Icons.Outlined.Check else Icons.Outlined.Add,
-            contentDescription = if (isSubscribed) "Suscrito" else "Suscribirse",
+            contentDescription = stringResource(
+                if (isSubscribed) R.string.action_subscribed else R.string.action_subscribe,
+            ),
             onClick = onSubscribe,
             active = isSubscribed,
             enabled = !isSubscribed,
@@ -645,7 +745,11 @@ private fun RadioDirectoryRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = station.subtitle.ifBlank { "Stream en vivo" },
+                text = if (station.subtitle.isBlank()) {
+                    stringResource(R.string.label_live_radio)
+                } else {
+                    station.subtitle
+                },
                 style = MaterialTheme.typography.labelMedium,
                 color = StudioColors.TextSecondary,
                 maxLines = 1,
@@ -659,12 +763,14 @@ private fun RadioDirectoryRow(
         ) {
             StudioCircularIconButton(
                 icon = Icons.Outlined.PlayArrow,
-                contentDescription = "Escuchar",
+                contentDescription = stringResource(R.string.action_listen),
                 onClick = onPlay,
             )
             StudioCircularIconButton(
                 icon = if (isSubscribed) Icons.Outlined.Check else Icons.Outlined.Add,
-                contentDescription = if (isSubscribed) "Quitar de suscripciones" else "Suscribirse",
+                contentDescription = stringResource(
+                    if (isSubscribed) R.string.action_unsubscribe else R.string.action_subscribe,
+                ),
                 onClick = onToggleSubscription,
                 active = isSubscribed,
             )

@@ -1,10 +1,15 @@
 package com.freepodcast.ui.state
 
 import android.app.Application
+import android.app.SearchManager
+import android.content.Intent
 import android.net.Uri
+import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.freepodcast.R
+import com.freepodcast.core.system.AlarmAudioExporter
 import com.freepodcast.data.local.db.dao.DownloadedEpisodeItem
 import com.freepodcast.data.local.db.dao.EpisodeSortOrder
 import com.freepodcast.data.local.db.dao.EpisodeSummary
@@ -19,19 +24,25 @@ import com.freepodcast.domain.model.PodcastSearchResult
 import com.freepodcast.domain.model.RadioStationResult
 import com.freepodcast.playback.PlayerControllerHolder
 import com.freepodcast.playback.PlayerUiState
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class FreePodcastViewModel(application: Application) : AndroidViewModel(application) {
 
     private val libraryRepo = LibraryRepository(application)
     private val directoryRepo = UnifiedDirectoryRepository(application)
+
+    private val playerConnected = CompletableDeferred<Unit>()
 
     val playerHolder = PlayerControllerHolder(
         context = application,
@@ -41,6 +52,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
             }
         },
         onConnected = {
+            playerConnected.complete(Unit)
             restoreQueueIfIdle()
         },
     ).apply { connect() }
@@ -165,13 +177,14 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
                 .onSuccess { added ->
                     loadSelectedEpisodesPage(sub.id, _episodeSortOrder.value, reset = true)
                     _statusMessage.value = if (added > 0) {
-                        "$added episodios nuevos"
+                        getApplication<Application>().getString(R.string.msg_new_episodes_count, added)
                     } else {
-                        "Feed actualizado"
+                        getApplication<Application>().getString(R.string.msg_feed_updated)
                     }
                 }
                 .onFailure { error ->
-                    _statusMessage.value = error.message ?: "Error al actualizar feed"
+                    _statusMessage.value = error.message
+                        ?: getApplication<Application>().getString(R.string.msg_feed_refresh_error)
                 }
             _isRefreshingFeed.value = false
         }
@@ -275,7 +288,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
                     playerHolder.appendMediaItem(payload)
                 }
             }
-            _statusMessage.value = "Añadido a la cola"
+            _statusMessage.value = getApplication<Application>().getString(R.string.msg_added_to_queue)
         }
     }
 
@@ -290,7 +303,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
                     playerHolder.insertNextMediaItem(payload)
                 }
             }
-            _statusMessage.value = "Se reproducirá a continuación"
+            _statusMessage.value = getApplication<Application>().getString(R.string.msg_playing_next)
         }
     }
 
@@ -340,14 +353,14 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     fun downloadEpisode(episode: EpisodeSummary) {
         viewModelScope.launch {
             libraryRepo.enqueueDownload(episode)
-            _statusMessage.value = "Descarga iniciada"
+            _statusMessage.value = getApplication<Application>().getString(R.string.msg_download_started)
         }
     }
 
     fun deleteDownload(episodeId: Long) {
         viewModelScope.launch {
             libraryRepo.deleteDownload(episodeId)
-            _statusMessage.value = "Descarga eliminada"
+            _statusMessage.value = getApplication<Application>().getString(R.string.msg_download_deleted)
         }
     }
 
@@ -355,9 +368,9 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             val count = libraryRepo.deletePlayedDownloads()
             _statusMessage.value = if (count > 0) {
-                "Eliminados $count episodios escuchados"
+                getApplication<Application>().getString(R.string.msg_played_downloads_deleted, count)
             } else {
-                "No hay descargas escuchadas"
+                getApplication<Application>().getString(R.string.msg_no_played_downloads)
             }
         }
     }
@@ -366,9 +379,31 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             val count = libraryRepo.deleteAllDownloads()
             _statusMessage.value = if (count > 0) {
-                "Liberadas $count descargas"
+                getApplication<Application>().getString(R.string.msg_all_downloads_cleared, count)
             } else {
-                "Sin descargas para eliminar"
+                getApplication<Application>().getString(R.string.msg_no_downloads_to_clear)
+            }
+        }
+    }
+
+    fun exportDownloadAsAlarm(item: DownloadedEpisodeItem) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val localUri = item.localFileUri
+            if (localUri.isNullOrBlank()) {
+                _statusMessage.value = getApplication<Application>().getString(R.string.msg_alarm_export_error)
+                return@launch
+            }
+            AlarmAudioExporter.exportToSystemAlarms(
+                context = getApplication(),
+                localFileUri = localUri,
+                title = item.episode.title,
+            ).onSuccess { exportedPath ->
+                _statusMessage.value = getApplication<Application>().getString(
+                    R.string.msg_alarm_exported,
+                    exportedPath,
+                )
+            }.onFailure {
+                _statusMessage.value = getApplication<Application>().getString(R.string.msg_alarm_export_error)
             }
         }
     }
@@ -416,12 +451,14 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
                 onSuccess = { added ->
                     if (added) {
                         loadRecentEpisodes(reset = true)
-                        "Suscripción añadida"
+                        getApplication<Application>().getString(R.string.msg_subscription_added)
                     } else {
-                        "Ya estás suscrito"
+                        getApplication<Application>().getString(R.string.msg_already_subscribed)
                     }
                 },
-                onFailure = { it.message ?: "Error al añadir RSS" },
+                onFailure = {
+                    it.message ?: getApplication<Application>().getString(R.string.msg_rss_error)
+                },
             )
         }
     }
@@ -430,8 +467,16 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             val outcome = libraryRepo.subscribeManualRadio(title, streamUrl)
             _statusMessage.value = outcome.fold(
-                onSuccess = { added -> if (added) "Emisora añadida" else "Ya estás suscrito a esa emisora" },
-                onFailure = { it.message ?: "URL de radio inválida" },
+                onSuccess = { added ->
+                    if (added) {
+                        getApplication<Application>().getString(R.string.msg_radio_added)
+                    } else {
+                        getApplication<Application>().getString(R.string.msg_radio_already_subscribed)
+                    }
+                },
+                onFailure = {
+                    it.message ?: getApplication<Application>().getString(R.string.error_invalid_http_url)
+                },
             )
         }
     }
@@ -444,9 +489,9 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             val isSubscribed = libraryRepo.toggleRadioSubscription(station)
             _statusMessage.value = if (isSubscribed) {
-                "Emisora añadida a suscripciones"
+                getApplication<Application>().getString(R.string.msg_radio_subscribed)
             } else {
-                "Emisora eliminada de suscripciones"
+                getApplication<Application>().getString(R.string.msg_radio_unsubscribed)
             }
         }
     }
@@ -464,14 +509,17 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             val stream = getApplication<Application>().contentResolver.openInputStream(uri)
             if (stream == null) {
-                _statusMessage.value = "No se pudo abrir el archivo OPML"
+                _statusMessage.value = getApplication<Application>().getString(R.string.msg_opml_open_error)
                 return@launch
             }
             _isSubscribing.value = true
             val importedCount = libraryRepo.importOpml(stream)
             _isSubscribing.value = false
             loadRecentEpisodes(reset = true)
-            _statusMessage.value = "Importadas $importedCount suscripciones"
+            _statusMessage.value = getApplication<Application>().getString(
+                R.string.msg_opml_imported,
+                importedCount,
+            )
         }
     }
 
@@ -479,10 +527,11 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             libraryRepo.exportOpmlToDownloads()
                 .onSuccess { path ->
-                    _statusMessage.value = "OPML guardado en $path"
+                    _statusMessage.value = getApplication<Application>().getString(R.string.msg_opml_saved, path)
                 }
                 .onFailure { error ->
-                    _statusMessage.value = error.message ?: "No se pudo guardar el archivo OPML"
+                    _statusMessage.value = error.message
+                        ?: getApplication<Application>().getString(R.string.msg_opml_save_error)
                 }
         }
     }
@@ -496,7 +545,8 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
                     onReady(uri)
                 }
                 .onFailure { error ->
-                    _statusMessage.value = error.message ?: "No se pudo preparar el archivo OPML"
+                    _statusMessage.value = error.message
+                        ?: getApplication<Application>().getString(R.string.msg_opml_save_error)
                 }
         }
     }
@@ -506,11 +556,135 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
             val xml = libraryRepo.exportOpml()
             val out = getApplication<Application>().contentResolver.openOutputStream(uri)
             if (out == null) {
-                _statusMessage.value = "No se pudo guardar el archivo OPML"
+                _statusMessage.value = getApplication<Application>().getString(R.string.msg_opml_save_error)
                 return@launch
             }
             out.writer(Charsets.UTF_8).buffered(32 * 1024).use { it.write(xml) }
-            _statusMessage.value = "Lista OPML exportada"
+            _statusMessage.value = getApplication<Application>().getString(R.string.msg_opml_exported)
+        }
+    }
+
+    fun handleExternalIntent(intent: Intent) {
+        val query: String = when {
+            intent.action == MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH -> {
+                intent.getStringExtra(SearchManager.QUERY)?.trim().orEmpty()
+            }
+            intent.action == Intent.ACTION_VIEW &&
+                intent.data?.scheme == "freepodcast" &&
+                intent.data?.host == "play" -> {
+                val radioParam = intent.data?.getQueryParameter("radio")?.trim()?.takeIf { it.isNotEmpty() }
+                val queryParam = intent.data?.getQueryParameter("query")?.trim()?.takeIf { it.isNotEmpty() }
+                radioParam ?: queryParam.orEmpty()
+            }
+            else -> return
+        }
+
+        viewModelScope.launch {
+            if (query.isBlank()) {
+                val queuePayloads = libraryRepo.getQueuePayloads()
+                if (queuePayloads.isNotEmpty()) {
+                    awaitPlayerConnected()
+                    resumeQueue()
+                    return@launch
+                }
+                val firstRadio = libraryRepo.observeSubscriptions().first()
+                    .firstOrNull { it.sourceType == SourceType.RADIO }
+                if (firstRadio != null) {
+                    awaitPlayerConnected()
+                    playerHolder.playSubscriptionRadio(firstRadio)
+                    return@launch
+                }
+                val newestRecent = libraryRepo.loadRecentUnplayedPage(pageSize = 1, offset = 0).firstOrNull()
+                if (newestRecent != null) {
+                    awaitPlayerConnected()
+                    playEpisode(newestRecent.episode, newestRecent.showTitle)
+                }
+                return@launch
+            }
+
+            // 1. Subscribed radios and podcasts
+            val subscriptions = libraryRepo.observeSubscriptions().first()
+            val subscribedRadio = subscriptions.firstOrNull {
+                it.sourceType == SourceType.RADIO && it.title.contains(query, ignoreCase = true)
+            }
+            if (subscribedRadio != null) {
+                awaitPlayerConnected()
+                playerHolder.playSubscriptionRadio(subscribedRadio)
+                return@launch
+            }
+
+            val subscribedPodcast = subscriptions.firstOrNull {
+                it.sourceType == SourceType.PODCAST && it.title.contains(query, ignoreCase = true)
+            }
+            if (subscribedPodcast != null) {
+                val newestEpisode = libraryRepo.loadSubscriptionEpisodesPage(
+                    subscriptionId = subscribedPodcast.id,
+                    sortOrder = EpisodeSortOrder.NEWEST,
+                    pageSize = 1,
+                    offset = 0,
+                ).firstOrNull()
+                if (newestEpisode != null) {
+                    awaitPlayerConnected()
+                    playEpisode(newestEpisode, subscribedPodcast.title)
+                    return@launch
+                }
+            }
+
+            // 2. Recent unplayed episodes
+            val recentMatch = libraryRepo.loadRecentUnplayedPage(30, 0).firstOrNull {
+                it.episode.title.contains(query, ignoreCase = true)
+            }
+            if (recentMatch != null) {
+                awaitPlayerConnected()
+                playEpisode(recentMatch.episode, recentMatch.showTitle)
+                return@launch
+            }
+
+            // 3. Fallback to open directory search
+            val directoryResults = directoryRepo.searchAll(query)
+            val matchedStation = directoryResults.stations.firstOrNull()
+            if (matchedStation != null) {
+                awaitPlayerConnected()
+                playerHolder.playRadioResult(matchedStation)
+                return@launch
+            }
+
+            val matchedPodcast = directoryResults.podcasts.firstOrNull()
+            if (matchedPodcast != null) {
+                val subscribeResult = libraryRepo.subscribePodcastRss(matchedPodcast.feedUrl)
+                if (subscribeResult.isSuccess) {
+                    loadRecentEpisodes(reset = true)
+                    val subscribed = libraryRepo.observeSubscriptions().first().firstOrNull {
+                        it.sourceType == SourceType.PODCAST &&
+                            (it.feedUrl.equals(matchedPodcast.feedUrl.trim(), ignoreCase = true) ||
+                                it.title.contains(query, ignoreCase = true))
+                    }
+                    if (subscribed != null) {
+                        val newestEpisode = libraryRepo.loadSubscriptionEpisodesPage(
+                            subscriptionId = subscribed.id,
+                            sortOrder = EpisodeSortOrder.NEWEST,
+                            pageSize = 1,
+                            offset = 0,
+                        ).firstOrNull()
+                        if (newestEpisode != null) {
+                            awaitPlayerConnected()
+                            playEpisode(newestEpisode, subscribed.title)
+                            return@launch
+                        }
+                    }
+                }
+            }
+
+            _statusMessage.value = getApplication<Application>().getString(
+                R.string.msg_voice_no_match,
+                query,
+            )
+        }
+    }
+
+    private suspend fun awaitPlayerConnected() {
+        withTimeoutOrNull(PLAYER_CONNECT_WAIT_MS) {
+            playerConnected.await()
         }
     }
 
@@ -525,5 +699,6 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
 
     companion object {
         private const val EPISODES_PAGE_SIZE = 30
+        private const val PLAYER_CONNECT_WAIT_MS = 5_000L
     }
 }

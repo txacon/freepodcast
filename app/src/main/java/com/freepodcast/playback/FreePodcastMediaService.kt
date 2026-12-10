@@ -5,47 +5,70 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Metadata
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.extractor.metadata.icy.IcyHeaders
+import androidx.media3.extractor.metadata.icy.IcyInfo
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.freepodcast.MainActivity
 import com.freepodcast.data.local.db.FreePodcastDatabase
+import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 
 /**
- * Battery-optimized [MediaSessionService] using a **single** long-lived [ExoPlayer]
+ * Battery-optimized [MediaLibraryService] using a **single** long-lived [ExoPlayer]
  * and [AdaptiveBatteryLoadControl] so transitioning between local files and remote streams
  * never tears down or duplicates threads, codecs, or MediaSession bindings.
  */
 @OptIn(UnstableApi::class)
-class FreePodcastMediaService : MediaSessionService() {
+class FreePodcastMediaService : MediaLibraryService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val serviceIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private lateinit var player: ExoPlayer
     private lateinit var loadControl: AdaptiveBatteryLoadControl
+    private lateinit var libraryTreeProvider: MediaLibraryTreeProvider
     private var activeProfile: PlaybackProfile = PlaybackProfile.LOCAL_FILE
     private var activeContentKind: AudioContentKind = AudioContentKind.PODCAST_SPEECH
-    private var mediaSession: MediaSession? = null
+    private var mediaLibrarySession: MediaLibrarySession? = null
 
     private var lastEpisodeId: Long? = null
     private var lastPositionMs: Long = 0L
     private var lastDurationMs: Long = 0L
     private var lastIsLive: Boolean = false
+
+    // Dynamic Island / Live Capsule & live ICY / track metadata published via session extras
+    private var icyNowPlaying: String = ""
+    private var icyStationName: String = ""
+    private var icyGenre: String = ""
+    private var icyUrl: String = ""
+    private var icyBitrateKbps: Int = 0
+    private var trackCodec: String = ""
+    private var trackBitrateKbps: Int = 0
+    private var trackSampleRateHz: Int = 0
+    private var activeStreamUrl: String = ""
+    private var activeIsLocalFile: Boolean = false
 
     private lateinit var sleepTimerController: SleepTimerController
 
@@ -71,11 +94,15 @@ class FreePodcastMediaService : MediaSessionService() {
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             persistLastTrackedProgress()
+            resetLiveStreamMetadata()
             if (mediaItem == null) {
                 lastEpisodeId = null
                 lastPositionMs = 0L
                 lastDurationMs = 0L
                 lastIsLive = false
+                activeStreamUrl = ""
+                activeIsLocalFile = false
+                publishSessionExtras()
                 return
             }
             val extras = mediaItem.mediaMetadata.extras
@@ -87,10 +114,93 @@ class FreePodcastMediaService : MediaSessionService() {
             val duration = player.duration
             lastDurationMs = if (!isLiveRadio && duration != C.TIME_UNSET && duration > 0L) duration else 0L
 
+            val uri = mediaItem.localConfiguration?.uri
+            activeStreamUrl = extras?.getString(EXTRA_STREAM_URL).orEmpty()
+                .ifBlank { uri?.toString().orEmpty() }
+            activeIsLocalFile = !isLiveRadio && (
+                extras?.getBoolean(EXTRA_IS_LOCAL_FILE, false) == true ||
+                    PlaybackEngineFactory.profileForUri(uri) == PlaybackProfile.LOCAL_FILE
+                )
+
             if (isLiveRadio && sleepTimerController.mode.value == SleepTimerMode.EndOfEpisode) {
                 sleepTimerController.cancel()
             }
             updateRoutingForMediaItem(mediaItem)
+            publishSessionExtras()
+        }
+
+        override fun onMetadata(metadata: Metadata) {
+            var changed = false
+            for (i in 0 until metadata.length()) {
+                when (val entry = metadata.get(i)) {
+                    is IcyInfo -> {
+                        val title = entry.title?.trim().orEmpty()
+                        if (title.isNotEmpty() && title != icyNowPlaying) {
+                            icyNowPlaying = title
+                            changed = true
+                        }
+                        val url = entry.url?.trim().orEmpty()
+                        if (url.isNotEmpty() && url != icyUrl) {
+                            icyUrl = url
+                            changed = true
+                        }
+                    }
+
+                    is IcyHeaders -> {
+                        val name = entry.name?.trim().orEmpty()
+                        if (name.isNotEmpty() && name != icyStationName) {
+                            icyStationName = name
+                            changed = true
+                        }
+                        val genre = entry.genre?.trim().orEmpty()
+                        if (genre.isNotEmpty() && genre != icyGenre) {
+                            icyGenre = genre
+                            changed = true
+                        }
+                        if (entry.bitrate > 0 && entry.bitrate != icyBitrateKbps) {
+                            icyBitrateKbps = entry.bitrate
+                            changed = true
+                        }
+                        val url = entry.url?.trim().orEmpty()
+                        if (url.isNotEmpty() && icyUrl.isBlank()) {
+                            icyUrl = url
+                            changed = true
+                        }
+                    }
+                }
+            }
+            if (changed) {
+                publishSessionExtras()
+            }
+        }
+
+        override fun onTracksChanged(tracks: Tracks) {
+            val audioFormat = findSelectedAudioFormat(tracks)
+            val nextCodec = if (audioFormat != null) {
+                formatCodecLabel(audioFormat.sampleMimeType, audioFormat.codecs)
+            } else {
+                ""
+            }
+            val nextSampleRate = if (audioFormat != null && audioFormat.sampleRate != Format.NO_VALUE && audioFormat.sampleRate > 0) {
+                audioFormat.sampleRate
+            } else {
+                0
+            }
+            val nextBitrateKbps = if (audioFormat != null) {
+                resolveBitrateKbps(audioFormat)
+            } else {
+                0
+            }
+
+            if (nextCodec != trackCodec ||
+                nextSampleRate != trackSampleRateHz ||
+                nextBitrateKbps != trackBitrateKbps
+            ) {
+                trackCodec = nextCodec
+                trackSampleRateHz = nextSampleRate
+                trackBitrateKbps = nextBitrateKbps
+                publishSessionExtras()
+            }
         }
 
         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
@@ -147,18 +257,20 @@ class FreePodcastMediaService : MediaSessionService() {
         }
     }
 
-    private val sessionCallback = object : MediaSession.Callback {
+    private val librarySessionCallback = object : MediaLibrarySession.Callback {
         override fun onConnect(
             session: MediaSession,
             controller: MediaSession.ControllerInfo,
         ): MediaSession.ConnectionResult {
-            val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+            val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
                 .buildUpon()
                 .add(SessionCommand(CMD_SET_SLEEP_TIMER, Bundle.EMPTY))
                 .add(SessionCommand(CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY))
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                 .setAvailableSessionCommands(sessionCommands)
+                .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
+                .setSessionExtras(buildSessionExtrasBundle())
                 .build()
         }
 
@@ -184,10 +296,144 @@ class FreePodcastMediaService : MediaSessionService() {
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
         }
+
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> {
+            return Futures.immediateFuture(
+                LibraryResult.ofItem(libraryTreeProvider.rootMediaItem(), params),
+            )
+        }
+
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = serviceIoScope.future {
+            if (page < 0 || pageSize < 1) {
+                return@future LibraryResult.ofError(
+                    SessionError(SessionError.ERROR_BAD_VALUE, "Invalid pagination parameters"),
+                )
+            }
+            val children = libraryTreeProvider.getChildren(parentId, page, pageSize)
+            LibraryResult.ofItemList(children, params)
+        }
+
+        override fun onGetItem(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> = serviceIoScope.future {
+            val item = libraryTreeProvider.getItem(mediaId)
+                ?: return@future LibraryResult.ofError(
+                    SessionError(SessionError.ERROR_BAD_VALUE, "Unknown mediaId: $mediaId"),
+                )
+            LibraryResult.ofItem(item, /* params= */ null)
+        }
+
+        override fun onSearch(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<Void>> = serviceIoScope.future {
+            val results = libraryTreeProvider.search(query)
+            session.notifySearchResultChanged(browser, query, results.size, params)
+            LibraryResult.ofVoid(params)
+        }
+
+        override fun onGetSearchResult(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = serviceIoScope.future {
+            if (page < 0 || pageSize < 1) {
+                return@future LibraryResult.ofError(
+                    SessionError(SessionError.ERROR_BAD_VALUE, "Invalid search pagination"),
+                )
+            }
+            val allResults = libraryTreeProvider.search(query, limit = 50)
+            val safePageSize = pageSize.coerceIn(1, 50)
+            val offset = page * safePageSize
+            val pageItems = if (offset >= allResults.size) {
+                emptyList()
+            } else {
+                allResults.subList(offset, minOf(offset + safePageSize, allResults.size))
+            }
+            LibraryResult.ofItemList(pageItems, params)
+        }
+
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: List<MediaItem>,
+        ): ListenableFuture<List<MediaItem>> = serviceIoScope.future {
+            libraryTreeProvider.resolveMediaItems(mediaItems)
+        }
+
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: List<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = serviceIoScope.future {
+            val resolved = libraryTreeProvider.resolveMediaItems(mediaItems)
+            if (resolved.isEmpty()) {
+                return@future MediaSession.MediaItemsWithStartPosition(
+                    emptyList(),
+                    C.INDEX_UNSET,
+                    C.TIME_UNSET,
+                )
+            }
+            val safeIndex = if (startIndex == C.INDEX_UNSET) {
+                0
+            } else {
+                startIndex.coerceIn(0, resolved.lastIndex)
+            }
+            val resolvedStartPositionMs = if (startPositionMs != C.TIME_UNSET) {
+                startPositionMs
+            } else {
+                resolved[safeIndex].mediaMetadata.extras
+                    ?.getLong(EXTRA_RESUME_POSITION_MS, 0L)
+                    ?.takeIf { it > 0L }
+                    ?: C.TIME_UNSET
+            }
+            MediaSession.MediaItemsWithStartPosition(resolved, safeIndex, resolvedStartPositionMs)
+        }
+
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = serviceIoScope.future {
+            val items = libraryTreeProvider.getResumptionItems()
+            if (items.isEmpty()) {
+                return@future MediaSession.MediaItemsWithStartPosition(
+                    emptyList(),
+                    C.INDEX_UNSET,
+                    C.TIME_UNSET,
+                )
+            }
+            val resumePositionMs = items.first().mediaMetadata.extras
+                ?.getLong(EXTRA_RESUME_POSITION_MS, 0L)
+                ?.takeIf { it > 0L }
+                ?: C.TIME_UNSET
+            MediaSession.MediaItemsWithStartPosition(items, 0, resumePositionMs)
+        }
     }
 
     override fun onCreate() {
         super.onCreate()
+
+        libraryTreeProvider = MediaLibraryTreeProvider(applicationContext)
 
         val bundle = PlaybackEngineFactory.createSinglePlayerBundle(this)
         player = bundle.player.apply { addListener(playerListener) }
@@ -212,36 +458,25 @@ class FreePodcastMediaService : MediaSessionService() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        mediaSession = MediaSession.Builder(this, player)
+        mediaLibrarySession = MediaLibrarySession.Builder(this, player, librarySessionCallback)
             .setSessionActivity(sessionActivity)
-            .setCallback(sessionCallback)
             .build()
 
         serviceScope.launch {
-            sleepTimerController.mode.collect { mode ->
-                val extras = Bundle().apply {
-                    when (mode) {
-                        SleepTimerMode.Off -> putString(EXTRA_SLEEP_MODE, SLEEP_MODE_OFF)
-                        SleepTimerMode.EndOfEpisode -> putString(EXTRA_SLEEP_MODE, SLEEP_MODE_END_OF_EPISODE)
-                        is SleepTimerMode.Countdown -> {
-                            putString(EXTRA_SLEEP_MODE, SLEEP_MODE_COUNTDOWN)
-                            putLong(EXTRA_SLEEP_END_ELAPSED_MS, mode.endElapsedRealtimeMs)
-                        }
-                    }
-                }
-                mediaSession?.setSessionExtras(extras)
+            sleepTimerController.mode.collect {
+                publishSessionExtras()
             }
         }
     }
 
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
-        return mediaSession
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? {
+        return mediaLibrarySession
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         snapshotCurrentTrack()
         persistLastTrackedProgress()
-        val currentPlayer = mediaSession?.player
+        val currentPlayer = mediaLibrarySession?.player
         if (currentPlayer == null || !currentPlayer.playWhenReady || currentPlayer.mediaItemCount == 0) {
             stopSelf()
         }
@@ -252,13 +487,117 @@ class FreePodcastMediaService : MediaSessionService() {
         persistLastTrackedProgress()
         sleepTimerController.release()
         serviceScope.cancel()
-        mediaSession?.run {
+        mediaLibrarySession?.run {
             player.removeListener(playerListener)
             player.release()
             release()
         }
-        mediaSession = null
+        mediaLibrarySession = null
         super.onDestroy()
+    }
+
+    private fun resetLiveStreamMetadata() {
+        icyNowPlaying = ""
+        icyStationName = ""
+        icyGenre = ""
+        icyUrl = ""
+        icyBitrateKbps = 0
+        trackCodec = ""
+        trackBitrateKbps = 0
+        trackSampleRateHz = 0
+    }
+
+    private fun publishSessionExtras() {
+        mediaLibrarySession?.setSessionExtras(buildSessionExtrasBundle())
+    }
+
+    private fun buildSessionExtrasBundle(): Bundle = Bundle().apply {
+        when (val mode = sleepTimerController.mode.value) {
+            SleepTimerMode.Off -> putString(EXTRA_SLEEP_MODE, SLEEP_MODE_OFF)
+            SleepTimerMode.EndOfEpisode -> putString(EXTRA_SLEEP_MODE, SLEEP_MODE_END_OF_EPISODE)
+            is SleepTimerMode.Countdown -> {
+                putString(EXTRA_SLEEP_MODE, SLEEP_MODE_COUNTDOWN)
+                putLong(EXTRA_SLEEP_END_ELAPSED_MS, mode.endElapsedRealtimeMs)
+            }
+        }
+        putString(EXTRA_ICY_NOW_PLAYING, icyNowPlaying)
+        putString(EXTRA_ICY_STATION_NAME, icyStationName)
+        putString(EXTRA_ICY_GENRE, icyGenre)
+        putString(EXTRA_ICY_URL, icyUrl)
+        putString(EXTRA_AUDIO_CODEC, trackCodec)
+        putInt(
+            EXTRA_AUDIO_BITRATE_KBPS,
+            if (trackBitrateKbps > 0) trackBitrateKbps else icyBitrateKbps,
+        )
+        putInt(EXTRA_AUDIO_SAMPLE_RATE_HZ, trackSampleRateHz)
+        putString(EXTRA_STREAM_URL, activeStreamUrl)
+        putBoolean(EXTRA_IS_LOCAL_FILE, activeIsLocalFile)
+    }
+
+    private fun findSelectedAudioFormat(tracks: Tracks): Format? {
+        for (group in tracks.groups) {
+            if (group.type == C.TRACK_TYPE_AUDIO && group.isSelected) {
+                for (i in 0 until group.length) {
+                    if (group.isTrackSelected(i)) {
+                        return group.getTrackFormat(i)
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    private fun resolveBitrateKbps(format: Format): Int {
+        val rawBps = when {
+            format.bitrate != Format.NO_VALUE && format.bitrate > 0 -> format.bitrate
+            format.averageBitrate != Format.NO_VALUE && format.averageBitrate > 0 -> format.averageBitrate
+            else -> 0
+        }
+        if (rawBps <= 0) return 0
+        return (rawBps / 1_000).coerceAtLeast(1)
+    }
+
+    private fun formatCodecLabel(sampleMimeType: String?, codecs: String?): String {
+        val normalizedMime = sampleMimeType?.lowercase().orEmpty()
+        val normalizedCodecs = codecs?.lowercase().orEmpty()
+        return when (normalizedMime) {
+            MimeTypes.AUDIO_AAC,
+            "audio/mp4a-latm",
+            -> "AAC"
+
+            MimeTypes.AUDIO_MP4 -> when {
+                normalizedCodecs.startsWith("opus") -> "Opus"
+                normalizedCodecs.startsWith("alac") -> "ALAC"
+                normalizedCodecs.startsWith("flac") -> "FLAC"
+                else -> "AAC"
+            }
+
+            MimeTypes.AUDIO_MPEG,
+            MimeTypes.AUDIO_MPEG_L1,
+            MimeTypes.AUDIO_MPEG_L2,
+            -> "MP3"
+
+            MimeTypes.AUDIO_OPUS -> "Opus"
+            MimeTypes.AUDIO_VORBIS -> "Vorbis"
+            MimeTypes.AUDIO_FLAC -> "FLAC"
+            MimeTypes.AUDIO_ALAC -> "ALAC"
+            MimeTypes.AUDIO_AC3 -> "AC-3"
+            MimeTypes.AUDIO_E_AC3, MimeTypes.AUDIO_E_AC3_JOC -> "E-AC-3"
+            MimeTypes.AUDIO_WAV, MimeTypes.AUDIO_RAW -> "PCM"
+            MimeTypes.AUDIO_OGG -> when {
+                normalizedCodecs.contains("opus") -> "Opus"
+                normalizedCodecs.contains("vorbis") -> "Vorbis"
+                else -> "OGG"
+            }
+
+            else -> {
+                if (normalizedMime.startsWith("audio/")) {
+                    normalizedMime.removePrefix("audio/").uppercase()
+                } else {
+                    ""
+                }
+            }
+        }
     }
 
     private fun snapshotCurrentTrack() {
@@ -344,11 +683,24 @@ class FreePodcastMediaService : MediaSessionService() {
         const val ARG_MINUTES = "minutes"
         const val ARG_END_OF_EPISODE = "end_of_episode"
         const val EXTRA_EPISODE_ID = "episode_id"
+        const val EXTRA_DESCRIPTION_HTML = "description_html"
         const val EXTRA_IS_LIVE_RADIO = "is_live_radio"
+        const val EXTRA_STREAM_URL = "stream_url"
+        const val EXTRA_IS_LOCAL_FILE = "is_local_file"
+        const val EXTRA_RESUME_POSITION_MS = "resume_position_ms"
         const val EXTRA_SLEEP_MODE = "sleep_mode"
         const val EXTRA_SLEEP_END_ELAPSED_MS = "sleep_end_elapsed_ms"
         const val SLEEP_MODE_OFF = "off"
         const val SLEEP_MODE_COUNTDOWN = "countdown"
         const val SLEEP_MODE_END_OF_EPISODE = "end_of_episode"
+
+        // Live ICY & audio track metadata extras
+        const val EXTRA_ICY_NOW_PLAYING = "icy_now_playing"
+        const val EXTRA_ICY_STATION_NAME = "icy_station_name"
+        const val EXTRA_ICY_GENRE = "icy_genre"
+        const val EXTRA_ICY_URL = "icy_url"
+        const val EXTRA_AUDIO_CODEC = "audio_codec"
+        const val EXTRA_AUDIO_BITRATE_KBPS = "audio_bitrate_kbps"
+        const val EXTRA_AUDIO_SAMPLE_RATE_HZ = "audio_sample_rate_hz"
     }
 }
