@@ -90,7 +90,7 @@ private enum class HomeQuickSheet {
     DOWNLOADS,
 }
 
-private enum class HomeFilter {
+enum class HomeFilter {
     ALL,
     FAVORITES,
     PODCASTS,
@@ -103,6 +103,9 @@ private val TileActionScrim = Color.Black.copy(alpha = 0.65f)
 @Composable
 fun HomeScreen(
     subscriptions: List<SubscriptionEntity>,
+    filter: HomeFilter,
+    onFilterChange: (HomeFilter) -> Unit,
+    openRecentTrigger: Int,
     recentEpisodes: List<RecentEpisodeItem>,
     hasMoreRecentEpisodes: Boolean,
     historyItems: List<ListeningHistoryEntity>,
@@ -140,10 +143,16 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     var quickSheet by remember { mutableStateOf(HomeQuickSheet.NONE) }
-    var filter by remember { mutableStateOf(HomeFilter.ALL) }
     var pendingUnsubscribe by remember { mutableStateOf<SubscriptionEntity?>(null) }
     var showConfirmClearDownloads by remember { mutableStateOf(false) }
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    androidx.compose.runtime.LaunchedEffect(openRecentTrigger) {
+        if (openRecentTrigger > 0) {
+            onOpenRecentEpisodes()
+            quickSheet = HomeQuickSheet.NEW_EPISODES
+        }
+    }
 
     val filteredSubscriptions = remember(subscriptions, filter) {
         when (filter) {
@@ -177,7 +186,7 @@ fun HomeScreen(
                 )
                 HomeFilterChipsRow(
                     filter = filter,
-                    onFilterChange = { filter = it },
+                    onFilterChange = onFilterChange,
                     modifier = Modifier.weight(1f),
                 )
                 HomeUtilityPillsRow(
@@ -231,7 +240,7 @@ fun HomeScreen(
 
             HomeFilterChipsRow(
                 filter = filter,
-                onFilterChange = { filter = it },
+                onFilterChange = onFilterChange,
                 modifier = Modifier.fillMaxWidth(),
             )
 

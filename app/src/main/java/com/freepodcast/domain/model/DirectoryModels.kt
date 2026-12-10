@@ -1,12 +1,14 @@
 package com.freepodcast.domain.model
 
 enum class DirectoryProvider {
-    BUILTIN,
     ITUNES,
+    APPLE_CHARTS,
     FYYD,
+    GPODDER,
     PODCAST_INDEX,
     RADIO_BROWSER,
     SOMAFM,
+    RADIO_GARDEN,
 }
 
 sealed interface DirectoryItem {

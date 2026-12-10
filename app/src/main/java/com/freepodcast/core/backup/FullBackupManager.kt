@@ -107,6 +107,14 @@ data class BackupBookmark(
     val createdAt: Long = 0L,
 )
 
+data class AutoBackupStatus(
+    val exists: Boolean = false,
+    val lastBackupAtMs: Long = 0L,
+    val sizeBytes: Long = 0L,
+    val showsCount: Int = 0,
+    val bookmarksCount: Int = 0,
+)
+
 /**
  * Full local JSON backup & restore for settings, subscriptions, episode playback progress,
  * and episode bookmarks.
@@ -123,6 +131,23 @@ class FullBackupManager(context: Context) {
         appContext.getSharedPreferences(LOCAL_STATE_PREFS, Context.MODE_PRIVATE)
 
     fun getLastAutoBackupTimestamp(): Long = localPrefs.getLong(KEY_LAST_BACKUP_AT, 0L)
+
+    fun getAutoBackupStatus(): AutoBackupStatus {
+        val file = getAutoBackupFile()
+        if (!file.exists()) {
+            return AutoBackupStatus(exists = false)
+        }
+        val recordedAt = localPrefs.getLong(KEY_LAST_BACKUP_AT, 0L)
+            .takeIf { it > 0L }
+            ?: file.lastModified()
+        return AutoBackupStatus(
+            exists = true,
+            lastBackupAtMs = recordedAt,
+            sizeBytes = file.length().coerceAtLeast(0L),
+            showsCount = localPrefs.getInt(KEY_LAST_BACKUP_SHOWS, 0),
+            bookmarksCount = localPrefs.getInt(KEY_LAST_BACKUP_BOOKMARKS, 0),
+        )
+    }
 
     suspend fun exportBackupToDownloads(
         fileName: String = DEFAULT_BACKUP_FILENAME,
@@ -159,16 +184,16 @@ class FullBackupManager(context: Context) {
         }
     }
 
-    suspend fun writeAutoBackupSnapshotIfChanged(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun writeAutoBackupSnapshotIfChanged(force: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         val payload = buildBackupPayload(exportedAt = 0L)
         val deterministicJson = backupJson.encodeToString(FreePodcastBackupPayload.serializer(), payload)
         val hash = sha256Hex(deterministicJson.toByteArray(Charsets.UTF_8))
 
         val autoBackupFile = getAutoBackupFile()
-        if (payload.subscriptions.isEmpty() && !autoBackupFile.exists()) {
+        if (!force && payload.subscriptions.isEmpty() && !autoBackupFile.exists()) {
             return@withContext false
         }
-        if (hash == localPrefs.getString(KEY_LAST_BACKUP_HASH, null) && autoBackupFile.exists()) {
+        if (!force && hash == localPrefs.getString(KEY_LAST_BACKUP_HASH, null) && autoBackupFile.exists()) {
             return@withContext false
         }
 
@@ -194,6 +219,8 @@ class FullBackupManager(context: Context) {
         localPrefs.edit()
             .putString(KEY_LAST_BACKUP_HASH, hash)
             .putLong(KEY_LAST_BACKUP_AT, now)
+            .putInt(KEY_LAST_BACKUP_SHOWS, payload.subscriptions.size)
+            .putInt(KEY_LAST_BACKUP_BOOKMARKS, payload.bookmarks.size)
             .apply()
 
         BackupManager.dataChanged(appContext.packageName)
@@ -229,7 +256,11 @@ class FullBackupManager(context: Context) {
             restoreFromPayload(payload)
 
             val restoredTimestamp = payload.exportedAt.takeIf { it > 0L } ?: file.lastModified()
-            localPrefs.edit().putLong(KEY_LAST_BACKUP_AT, restoredTimestamp).apply()
+            localPrefs.edit()
+                .putLong(KEY_LAST_BACKUP_AT, restoredTimestamp)
+                .putInt(KEY_LAST_BACKUP_SHOWS, payload.subscriptions.size)
+                .putInt(KEY_LAST_BACKUP_BOOKMARKS, payload.bookmarks.size)
+                .apply()
 
             payload.subscriptions.size
         }.getOrDefault(0)
@@ -610,6 +641,8 @@ class FullBackupManager(context: Context) {
         private const val LOCAL_STATE_PREFS = "freepodcast_local_state"
         private const val KEY_LAST_BACKUP_HASH = "last_backup_hash"
         private const val KEY_LAST_BACKUP_AT = "last_backup_at"
+        private const val KEY_LAST_BACKUP_SHOWS = "last_backup_shows"
+        private const val KEY_LAST_BACKUP_BOOKMARKS = "last_backup_bookmarks"
         private const val KEY_AUTO_RESTORE_CHECKED = "auto_restore_checked"
         private const val JSON_MIME_TYPE = "application/json"
         private const val JSON_BUFFER_BYTES = 32 * 1024

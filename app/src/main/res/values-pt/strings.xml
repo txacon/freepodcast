@@ -287,4 +287,25 @@
     <string name="settings_stats_listened">Ouvido: %1$s</string>
     <string name="settings_stats_saved">Tempo economizado: %1$s</string>
     <string name="settings_stats_help">Calculado 100% no seu dispositivo sem nenhum rastreamento. O tempo economizado vem da velocidade de reprodução e do corte de silêncios.</string>
+
+    <!-- Podcast quick filters, buffer specs, cloud backup status &amp; timer labels -->
+    <string name="podcast_filter_top">Populares</string>
+    <string name="podcast_filter_local">Local</string>
+    <string name="podcast_tag_tech">Tecnologia</string>
+    <string name="podcast_tag_news">Notícias</string>
+    <string name="podcast_tag_comedy">Comédia</string>
+    <string name="podcast_tag_history">História</string>
+    <string name="podcast_tag_science">Ciência</string>
+    <string name="podcast_tag_society">Sociedade</string>
+    <string name="settings_buffer_battery_spec">Pré-carrega 30 s–2 min em rajadas · Antena descansa mais · Ideal para uso diário</string>
+    <string name="settings_buffer_low_coverage_spec">Pré-carrega 45 s–4 min antes · Absorve túneis e quedas de sinal · Usa um pouco mais de RAM</string>
+    <string name="settings_buffer_low_data_spec">Pré-carrega só 15 s–45 s · Evita gastar megabytes ao trocar · Ideal para planos limitados</string>
+    <string name="settings_buffer_applied">Perfil de buffer ativo</string>
+    <string name="settings_auto_backup_ready">Backup na nuvem pronto para o Google Drive do Android</string>
+    <string name="settings_auto_backup_details">%1$s · %2$s · %3$d programas · %4$d marcadores</string>
+    <string name="settings_auto_backup_none">Nenhum backup na nuvem criado ainda</string>
+    <string name="settings_auto_backup_now">Atualizar agora</string>
+    <string name="msg_auto_backup_updated">Backup na nuvem atualizado</string>
+    <string name="notif_timer_minutes">⏱ %1$d min</string>
+    <string name="notif_timer_end_of_episode">⏱ Fim do ep.</string>
 </resources>

@@ -21,11 +21,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BatterySaver
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -44,10 +47,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.freepodcast.R
+import com.freepodcast.core.backup.AutoBackupStatus
 import com.freepodcast.core.settings.AppSettings
 import com.freepodcast.core.settings.AppThemeMode
 import com.freepodcast.core.settings.AutoBackupFrequency
 import com.freepodcast.core.settings.BufferProfile
+import com.freepodcast.core.stats.ListeningStats
 import com.freepodcast.ui.components.StudioBrandWordmark
 import com.freepodcast.ui.components.StudioCircularIconButton
 import com.freepodcast.ui.components.StudioHairlineDivider
@@ -55,6 +60,7 @@ import com.freepodcast.ui.components.StudioPillChip
 import com.freepodcast.ui.components.StudioSectionLabel
 import com.freepodcast.ui.components.StudioUtilityPill
 import com.freepodcast.ui.theme.StudioColors
+import java.util.Locale
 import kotlin.math.abs
 
 private val SeekBackOptionsSeconds = listOf(10, 15, 30)
@@ -76,8 +82,12 @@ private val SyncIntervalOptionsHours = listOf(6, 12, 24, 0)
 fun SettingsModalSheet(
     settings: AppSettings,
     cacheSizeLabel: String,
-    lastAutoBackupTimestamp: Long,
+    autoBackupStatus: AutoBackupStatus,
+    listeningStats: ListeningStats,
+    settingsFeedbackMessage: String?,
+    isBackupBusy: Boolean,
     onDismiss: () -> Unit,
+    onDismissFeedback: () -> Unit,
     onSetWifiOnlyDownloadsAndSync: (Boolean) -> Unit,
     onSetBlockStreamingOnMobileData: (Boolean) -> Unit,
     onSetBufferProfile: (BufferProfile) -> Unit,
@@ -90,6 +100,7 @@ fun SettingsModalSheet(
     onSetSyncIntervalHours: (Int) -> Unit,
     onSetGlobalAutoCleanup: (Boolean) -> Unit,
     onSetAutoBackupFrequency: (AutoBackupFrequency) -> Unit,
+    onUpdateCloudBackupNow: () -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
     onClearCache: () -> Unit,
     onExportBackup: () -> Unit,
@@ -111,7 +122,7 @@ fun SettingsModalSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -128,6 +139,56 @@ fun SettingsModalSheet(
                     contentDescription = stringResource(R.string.label_close),
                     onClick = onDismiss,
                 )
+            }
+
+            if (isBackupBusy) {
+                LinearProgressIndicator(
+                    color = StudioColors.Amber,
+                    trackColor = StudioColors.Divider,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .padding(bottom = 8.dp),
+                )
+            }
+
+            if (!settingsFeedbackMessage.isNullOrBlank()) {
+                Surface(
+                    color = StudioColors.SurfaceElevated,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, StudioColors.Amber.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CheckCircle,
+                            contentDescription = null,
+                            tint = StudioColors.Amber,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = settingsFeedbackMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = StudioColors.TextPrimary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        StudioCircularIconButton(
+                            icon = Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.label_close),
+                            onClick = onDismissFeedback,
+                            size = 26.dp,
+                            iconSize = 14.dp,
+                        )
+                    }
+                }
             }
 
             LazyColumn(
@@ -173,11 +234,17 @@ fun SettingsModalSheet(
                 item(key = "backup") {
                     BackupSectionCard(
                         settings = settings,
-                        lastAutoBackupTimestamp = lastAutoBackupTimestamp,
+                        autoBackupStatus = autoBackupStatus,
+                        isBackupBusy = isBackupBusy,
                         onSetAutoBackupFrequency = onSetAutoBackupFrequency,
+                        onUpdateCloudBackupNow = onUpdateCloudBackupNow,
                         onExportBackup = onExportBackup,
                         onRestoreBackup = onRestoreBackup,
                     )
+                }
+
+                item(key = "stats") {
+                    LocalStatsSectionCard(stats = listeningStats)
                 }
 
                 item(key = "appearance") {
@@ -294,18 +361,32 @@ private fun NetworkSectionCard(
                 BufferProfile.LOW_COVERAGE -> R.string.settings_buffer_low_coverage_help
                 BufferProfile.LOW_DATA -> R.string.settings_buffer_low_data_help
             }
+            val bufferSpecRes = when (settings.bufferProfile) {
+                BufferProfile.BATTERY_SAVER -> R.string.settings_buffer_battery_spec
+                BufferProfile.LOW_COVERAGE -> R.string.settings_buffer_low_coverage_spec
+                BufferProfile.LOW_DATA -> R.string.settings_buffer_low_data_spec
+            }
             Surface(
                 color = StudioColors.SurfaceElevated,
                 shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, StudioColors.Amber.copy(alpha = 0.28f)),
+                border = BorderStroke(1.dp, StudioColors.Amber.copy(alpha = 0.35f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
-                    text = stringResource(bufferHelpRes),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = StudioColors.TextSecondary,
+                Column(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                )
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = stringResource(bufferSpecRes),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = StudioColors.Amber,
+                    )
+                    Text(
+                        text = stringResource(bufferHelpRes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StudioColors.TextSecondary,
+                    )
+                }
             }
         }
     }
@@ -444,21 +525,31 @@ private fun StorageSectionCard(
 @Composable
 private fun BackupSectionCard(
     settings: AppSettings,
-    lastAutoBackupTimestamp: Long,
+    autoBackupStatus: AutoBackupStatus,
+    isBackupBusy: Boolean,
     onSetAutoBackupFrequency: (AutoBackupFrequency) -> Unit,
+    onUpdateCloudBackupNow: () -> Unit,
     onExportBackup: () -> Unit,
     onRestoreBackup: () -> Unit,
 ) {
     val context = LocalContext.current
-    val formattedLastBackup = remember(lastAutoBackupTimestamp, context) {
-        if (lastAutoBackupTimestamp <= 0L) {
+    val formattedLastBackup = remember(autoBackupStatus.lastBackupAtMs, context) {
+        if (autoBackupStatus.lastBackupAtMs <= 0L) {
             null
         } else {
             DateUtils.formatDateTime(
                 context,
-                lastAutoBackupTimestamp,
+                autoBackupStatus.lastBackupAtMs,
                 DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH,
             )
+        }
+    }
+    val formattedSize = remember(autoBackupStatus.sizeBytes) {
+        val bytes = autoBackupStatus.sizeBytes
+        when {
+            bytes <= 0L -> "0 KB"
+            bytes < 1024L * 1024L -> "${(bytes / 1024L).coerceAtLeast(1L)} KB"
+            else -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
         }
     }
 
@@ -491,23 +582,62 @@ private fun BackupSectionCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = StudioColors.TextSecondary,
             )
-            if (settings.autoBackupFrequency != AutoBackupFrequency.OFF) {
-                Surface(
-                    color = StudioColors.SurfaceElevated,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, StudioColors.Amber.copy(alpha = 0.28f)),
-                    modifier = Modifier.fillMaxWidth(),
+
+            Surface(
+                color = StudioColors.SurfaceElevated,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (autoBackupStatus.exists) {
+                        StudioColors.Amber.copy(alpha = 0.35f)
+                    } else {
+                        StudioColors.Border
+                    },
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = if (formattedLastBackup != null) {
-                            stringResource(R.string.settings_auto_backup_last, formattedLastBackup)
-                        } else {
-                            stringResource(R.string.settings_auto_backup_pending)
-                        },
+                        text = stringResource(
+                            if (autoBackupStatus.exists) {
+                                R.string.settings_auto_backup_ready
+                            } else {
+                                R.string.settings_auto_backup_none
+                            },
+                        ),
                         style = MaterialTheme.typography.labelMedium,
-                        color = StudioColors.Amber,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        color = if (autoBackupStatus.exists) StudioColors.Amber else StudioColors.TextSecondary,
                     )
+                    if (autoBackupStatus.exists && formattedLastBackup != null) {
+                        Text(
+                            text = stringResource(
+                                R.string.settings_auto_backup_details,
+                                formattedLastBackup,
+                                formattedSize,
+                                autoBackupStatus.showsCount,
+                                autoBackupStatus.bookmarksCount,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = StudioColors.TextSecondary,
+                        )
+                    } else if (settings.autoBackupFrequency != AutoBackupFrequency.OFF) {
+                        Text(
+                            text = stringResource(R.string.settings_auto_backup_pending),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = StudioColors.TextSecondary,
+                        )
+                    }
+                    if (!isBackupBusy) {
+                        StudioUtilityPill(
+                            label = stringResource(R.string.settings_auto_backup_now),
+                            leadingIcon = Icons.Outlined.CloudUpload,
+                            highlighted = !autoBackupStatus.exists,
+                            onClick = onUpdateCloudBackupNow,
+                        )
+                    }
                 }
             }
         }
@@ -540,6 +670,64 @@ private fun BackupSectionCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun LocalStatsSectionCard(
+    stats: ListeningStats,
+) {
+    val listenedText = remember(stats.totalListenedMs) { formatCompactHoursMinutes(stats.totalListenedMs) }
+    val savedText = remember(stats.timeSavedMs) { formatCompactHoursMinutes(stats.timeSavedMs) }
+
+    SettingsSectionBlock(title = stringResource(R.string.settings_section_stats)) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SettingsChipWrapRow {
+                Surface(
+                    color = StudioColors.SurfaceElevated,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, StudioColors.Border),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_stats_listened, listenedText),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = StudioColors.TextPrimary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+                Surface(
+                    color = StudioColors.AmberTint,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, StudioColors.Amber.copy(alpha = 0.45f)),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_stats_saved, savedText),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = StudioColors.Amber,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.settings_stats_help),
+                style = MaterialTheme.typography.bodySmall,
+                color = StudioColors.TextSecondary,
+            )
+        }
+    }
+}
+
+private fun formatCompactHoursMinutes(durationMs: Long): String {
+    val totalMinutes = (durationMs / 60_000L).coerceAtLeast(0L)
+    val hours = totalMinutes / 60L
+    val mins = totalMinutes % 60L
+    return when {
+        hours > 0L && mins > 0L -> "${hours}h ${mins}m"
+        hours > 0L -> "${hours}h"
+        else -> "${mins}m"
     }
 }
 

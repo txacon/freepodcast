@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,6 +55,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -86,6 +89,7 @@ import androidx.compose.ui.unit.sp
 import com.freepodcast.R
 import com.freepodcast.data.local.db.dao.QueueEpisodeItem
 import com.freepodcast.data.local.db.entity.BookmarkEntity
+import com.freepodcast.data.repository.EpisodeChapter
 import com.freepodcast.playback.LiveStreamMetadata
 import com.freepodcast.playback.PlayerUiState
 import com.freepodcast.playback.SleepTimerMode
@@ -93,11 +97,13 @@ import com.freepodcast.ui.components.StudioArtworkBox
 import com.freepodcast.ui.components.StudioCircularIconButton
 import com.freepodcast.ui.components.StudioHairlineDivider
 import com.freepodcast.ui.components.StudioLiveBadge
+import com.freepodcast.ui.components.StudioPillChip
 import com.freepodcast.ui.components.StudioSectionLabel
 import com.freepodcast.ui.components.StudioSegmentedControl
 import com.freepodcast.ui.components.StudioUtilityPill
 import com.freepodcast.ui.theme.StudioColors
 import java.util.Locale
+import kotlin.math.abs
 
 @Composable
 fun MiniPlayerBar(
@@ -205,13 +211,20 @@ fun MiniPlayerBar(
 @Composable
 fun FullPlayerScreen(
     state: PlayerUiState,
+    activeTab: Int,
+    onActiveTabChange: (Int) -> Unit,
     queueItems: List<QueueEpisodeItem>,
     bookmarks: List<BookmarkEntity>,
+    chapters: List<EpisodeChapter>,
+    skipSilenceEnabled: Boolean,
+    voiceBoostEnabled: Boolean,
     onTogglePlayPause: () -> Unit,
     onSeekBack: () -> Unit,
     onSeekForward: () -> Unit,
     onSeekTo: (Long) -> Unit,
-    onCycleSpeed: () -> Unit,
+    onSetPlaybackSpeed: (Float) -> Unit,
+    onSetSkipSilenceEnabled: (Boolean) -> Unit,
+    onSetVoiceBoostEnabled: (Boolean) -> Unit,
     onSetSleepTimerMinutes: (Int) -> Unit,
     onSetSleepTimerEndOfEpisode: () -> Unit,
     onCancelSleepTimer: () -> Unit,
@@ -227,7 +240,6 @@ fun FullPlayerScreen(
     seekForwardSeconds: Int = 30,
     modifier: Modifier = Modifier,
 ) {
-    var activeTab by remember { mutableIntStateOf(0) }
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     Column(
@@ -252,7 +264,7 @@ fun FullPlayerScreen(
                     stringResource(R.string.tab_info),
                 ),
                 selectedIndex = activeTab,
-                onSelect = { activeTab = it },
+                onSelect = onActiveTabChange,
                 modifier = if (isLandscape) Modifier.widthIn(max = 520.dp) else Modifier.fillMaxWidth(),
             )
         }
@@ -261,11 +273,15 @@ fun FullPlayerScreen(
             0 -> PlayerControlsPane(
                 state = state,
                 queueCount = queueItems.size,
+                skipSilenceEnabled = skipSilenceEnabled,
+                voiceBoostEnabled = voiceBoostEnabled,
                 onTogglePlayPause = onTogglePlayPause,
                 onSeekBack = onSeekBack,
                 onSeekForward = onSeekForward,
                 onSeekTo = onSeekTo,
-                onCycleSpeed = onCycleSpeed,
+                onSetPlaybackSpeed = onSetPlaybackSpeed,
+                onSetSkipSilenceEnabled = onSetSkipSilenceEnabled,
+                onSetVoiceBoostEnabled = onSetVoiceBoostEnabled,
                 onSetSleepTimerMinutes = onSetSleepTimerMinutes,
                 onSetSleepTimerEndOfEpisode = onSetSleepTimerEndOfEpisode,
                 onCancelSleepTimer = onCancelSleepTimer,
@@ -288,6 +304,7 @@ fun FullPlayerScreen(
             else -> UnifiedInfoPane(
                 state = state,
                 bookmarks = bookmarks,
+                chapters = chapters,
                 onSeekTo = onSeekTo,
                 onAddBookmark = onAddBookmark,
                 onDeleteBookmark = onDeleteBookmark,
@@ -300,11 +317,15 @@ fun FullPlayerScreen(
 private fun PlayerControlsPane(
     state: PlayerUiState,
     queueCount: Int,
+    skipSilenceEnabled: Boolean,
+    voiceBoostEnabled: Boolean,
     onTogglePlayPause: () -> Unit,
     onSeekBack: () -> Unit,
     onSeekForward: () -> Unit,
     onSeekTo: (Long) -> Unit,
-    onCycleSpeed: () -> Unit,
+    onSetPlaybackSpeed: (Float) -> Unit,
+    onSetSkipSilenceEnabled: (Boolean) -> Unit,
+    onSetVoiceBoostEnabled: (Boolean) -> Unit,
     onSetSleepTimerMinutes: (Int) -> Unit,
     onSetSleepTimerEndOfEpisode: () -> Unit,
     onCancelSleepTimer: () -> Unit,
@@ -429,7 +450,11 @@ private fun PlayerControlsPane(
                     state = state,
                     showTimerMenu = showTimerMenu,
                     onShowTimerMenuChange = { showTimerMenu = it },
-                    onCycleSpeed = onCycleSpeed,
+                    skipSilenceEnabled = skipSilenceEnabled,
+                    voiceBoostEnabled = voiceBoostEnabled,
+                    onSetPlaybackSpeed = onSetPlaybackSpeed,
+                    onSetSkipSilenceEnabled = onSetSkipSilenceEnabled,
+                    onSetVoiceBoostEnabled = onSetVoiceBoostEnabled,
                     onSetSleepTimerMinutes = onSetSleepTimerMinutes,
                     onSetSleepTimerEndOfEpisode = onSetSleepTimerEndOfEpisode,
                     onCancelSleepTimer = onCancelSleepTimer,
@@ -501,7 +526,11 @@ private fun PlayerControlsPane(
                 state = state,
                 showTimerMenu = showTimerMenu,
                 onShowTimerMenuChange = { showTimerMenu = it },
-                onCycleSpeed = onCycleSpeed,
+                skipSilenceEnabled = skipSilenceEnabled,
+                voiceBoostEnabled = voiceBoostEnabled,
+                onSetPlaybackSpeed = onSetPlaybackSpeed,
+                onSetSkipSilenceEnabled = onSetSkipSilenceEnabled,
+                onSetVoiceBoostEnabled = onSetVoiceBoostEnabled,
                 onSetSleepTimerMinutes = onSetSleepTimerMinutes,
                 onSetSleepTimerEndOfEpisode = onSetSleepTimerEndOfEpisode,
                 onCancelSleepTimer = onCancelSleepTimer,
@@ -725,33 +754,132 @@ private fun PlayerUtilityPills(
     state: PlayerUiState,
     showTimerMenu: Boolean,
     onShowTimerMenuChange: (Boolean) -> Unit,
-    onCycleSpeed: () -> Unit,
+    skipSilenceEnabled: Boolean,
+    voiceBoostEnabled: Boolean,
+    onSetPlaybackSpeed: (Float) -> Unit,
+    onSetSkipSilenceEnabled: (Boolean) -> Unit,
+    onSetVoiceBoostEnabled: (Boolean) -> Unit,
     onSetSleepTimerMinutes: (Int) -> Unit,
     onSetSleepTimerEndOfEpisode: () -> Unit,
     onCancelSleepTimer: () -> Unit,
 ) {
+    var showAudioMenu by remember { mutableStateOf(false) }
+
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (!state.isLiveRadio) {
-            val formattedSpeed = String.format(Locale.US, "%.2g", state.playbackSpeed)
-            StudioUtilityPill(
-                label = "${formattedSpeed}x",
-                leadingIcon = Icons.Outlined.Speed,
-                highlighted = state.playbackSpeed != 1.0f,
-                onClick = onCycleSpeed,
-            )
+            Box {
+                val formattedSpeed = String.format(Locale.US, "%.2g", state.playbackSpeed)
+                val audioActive = abs(state.playbackSpeed - 1.0f) > 0.02f || skipSilenceEnabled || voiceBoostEnabled
+                StudioUtilityPill(
+                    label = "${formattedSpeed}x · ${stringResource(R.string.player_audio_options)}",
+                    leadingIcon = Icons.Outlined.Tune,
+                    highlighted = audioActive,
+                    onClick = { showAudioMenu = true },
+                )
+                DropdownMenu(
+                    expanded = showAudioMenu,
+                    onDismissRequest = { showAudioMenu = false },
+                    containerColor = StudioColors.SurfaceElevated,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .widthIn(min = 250.dp, max = 300.dp)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            listOf(1.0f, 1.25f, 1.5f, 1.75f, 2.0f).forEach { spd ->
+                                val lbl = String.format(Locale.US, "%.2gx", spd)
+                                StudioPillChip(
+                                    label = lbl,
+                                    selected = abs(state.playbackSpeed - spd) < 0.03f,
+                                    onClick = { onSetPlaybackSpeed(spd) },
+                                )
+                            }
+                        }
+                        if (state.subscriptionId != null) {
+                            Text(
+                                text = stringResource(R.string.player_speed_saved_for_show),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StudioColors.TextSecondary,
+                            )
+                        }
+                        StudioHairlineDivider()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_skip_silence_title),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = StudioColors.TextPrimary,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp),
+                            )
+                            Switch(
+                                checked = skipSilenceEnabled,
+                                onCheckedChange = onSetSkipSilenceEnabled,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = StudioColors.OnAmber,
+                                    checkedTrackColor = StudioColors.Amber,
+                                    uncheckedThumbColor = StudioColors.TextSecondary,
+                                    uncheckedTrackColor = StudioColors.Surface,
+                                    uncheckedBorderColor = StudioColors.Border,
+                                ),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_voice_boost_title),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = StudioColors.TextPrimary,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp),
+                            )
+                            Switch(
+                                checked = voiceBoostEnabled,
+                                onCheckedChange = onSetVoiceBoostEnabled,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = StudioColors.OnAmber,
+                                    checkedTrackColor = StudioColors.Amber,
+                                    uncheckedThumbColor = StudioColors.TextSecondary,
+                                    uncheckedTrackColor = StudioColors.Surface,
+                                    uncheckedBorderColor = StudioColors.Border,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         Box {
-            val timerLabel = when (val mode = state.sleepTimerMode) {
+            val remainingMins = remember(state.sleepTimerMode, state.timerTick, state.positionMs) {
+                when (val mode = state.sleepTimerMode) {
+                    is SleepTimerMode.Countdown -> ((mode.remainingSeconds() + 59L) / 60L).coerceAtLeast(1L).toInt()
+                    else -> 0
+                }
+            }
+            val timerLabel = when (state.sleepTimerMode) {
                 SleepTimerMode.Off -> stringResource(R.string.player_timer)
                 SleepTimerMode.EndOfEpisode -> stringResource(R.string.player_timer_end_of_episode)
                 is SleepTimerMode.Countdown -> stringResource(
                     R.string.player_timer_minutes,
-                    (mode.remainingSeconds() / 60L).coerceAtLeast(1L).toInt(),
+                    remainingMins,
                 )
             }
             StudioUtilityPill(
@@ -807,6 +935,15 @@ private fun PlayerUtilityPills(
                         },
                     )
                 }
+                StudioHairlineDivider()
+                Text(
+                    text = stringResource(R.string.player_timer_shake_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = StudioColors.TextSecondary,
+                    modifier = Modifier
+                        .widthIn(max = 220.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
             }
         }
     }
@@ -1044,6 +1181,7 @@ private fun QueueEpisodeRow(
 private fun UnifiedInfoPane(
     state: PlayerUiState,
     bookmarks: List<BookmarkEntity>,
+    chapters: List<EpisodeChapter>,
     onSeekTo: (Long) -> Unit,
     onAddBookmark: (positionMs: Long, note: String) -> Unit,
     onDeleteBookmark: (Long) -> Unit,
@@ -1170,6 +1308,60 @@ private fun UnifiedInfoPane(
                         label = stringResource(R.string.info_quality),
                         value = qualityText,
                     )
+                }
+            }
+
+            if (chapters.isNotEmpty()) {
+                val activeChapterIndex = remember(chapters, state.positionMs) {
+                    chapters.indexOfLast { it.startMs <= state.positionMs }
+                }
+                StudioSectionLabel(text = stringResource(R.string.info_chapters))
+                InfoCard {
+                    chapters.forEachIndexed { index, chapter ->
+                        if (index > 0) {
+                            StudioHairlineDivider()
+                        }
+                        val isCurrent = index == activeChapterIndex
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSeekTo(chapter.startMs) }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Surface(
+                                color = if (isCurrent) StudioColors.Amber else StudioColors.SurfaceElevated,
+                                shape = CircleShape,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isCurrent) StudioColors.Amber else StudioColors.Border,
+                                ),
+                            ) {
+                                Text(
+                                    text = formatDuration(chapter.startMs),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFeatureSettings = "tnum",
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = if (isCurrent) StudioColors.OnAmber else StudioColors.TextSecondary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                            }
+                            Text(
+                                text = chapter.title,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isCurrent) StudioColors.Amber else StudioColors.TextPrimary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (isCurrent) {
+                                StudioLiveBadge(text = stringResource(R.string.info_chapter_now))
+                            }
+                        }
+                    }
                 }
             }
 

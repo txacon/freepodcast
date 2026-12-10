@@ -270,4 +270,42 @@
     <!-- Home screen widget -->
     <string name="widget_empty_title">FreePodcast</string>
     <string name="widget_empty_subtitle">Oynatıcıyı açmak için dokunun</string>
+
+    <!-- Audio options, chapters, shortcuts &amp; local stats -->
+    <string name="player_audio_options">Ses</string>
+    <string name="player_speed_saved_for_show">Bu podcast için kaydedildi</string>
+    <string name="info_chapters">Bölümler</string>
+    <string name="info_chapter_now">Şimdi</string>
+    <string name="player_timer_shake_hint">+10 dk eklemek için son 30 sn içinde hafifçe sallayın</string>
+    <string name="shortcut_resume_short">Sürdür</string>
+    <string name="shortcut_resume_long">Oynatmayı sürdür</string>
+    <string name="shortcut_new_short">Yeni</string>
+    <string name="shortcut_new_long">Yeni bölümler</string>
+    <string name="shortcut_explore_short">Keşfet</string>
+    <string name="shortcut_explore_long">Podcast ve radyoları keşfet</string>
+    <string name="settings_section_stats">Yerel dinleme özeti</string>
+    <string name="settings_stats_listened">Dinlenen: %1$s</string>
+    <string name="settings_stats_saved">Kazanılan süre: %1$s</string>
+    <string name="settings_stats_help">Hiçbir izleme olmadan %100 cihazınızda hesaplanır. Kazanılan süre oynatma hızı ve sessizlik atlamadan gelir.</string>
+
+    <!-- Podcast quick filters, buffer specs, cloud backup status &amp; timer labels -->
+    <string name="podcast_filter_top">Popüler</string>
+    <string name="podcast_filter_local">Yerel</string>
+    <string name="podcast_tag_tech">Teknoloji</string>
+    <string name="podcast_tag_news">Haber</string>
+    <string name="podcast_tag_comedy">Komedi</string>
+    <string name="podcast_tag_history">Tarih</string>
+    <string name="podcast_tag_science">Bilim</string>
+    <string name="podcast_tag_society">Toplum</string>
+    <string name="settings_buffer_battery_spec">30 sn–2 dk aralıklarla önyükler · Anten daha uzun dinlenir · Günlük kullanım için en iyi</string>
+    <string name="settings_buffer_low_coverage_spec">45 sn–4 dk önden yükler · Tünel ve sinyal düşüşlerini telafi eder · Biraz daha fazla RAM kullanır</string>
+    <string name="settings_buffer_low_data_spec">Yalnızca 15 sn–45 sn önyükler · Geçişlerde boşa megabayt harcamaz · Kotalı paketler için en iyi</string>
+    <string name="settings_buffer_applied">Arabellek profili etkin</string>
+    <string name="settings_auto_backup_ready">Android Google Drive için bulut yedeği hazır</string>
+    <string name="settings_auto_backup_details">%1$s · %2$s · %3$d yayın · %4$d yer imi</string>
+    <string name="settings_auto_backup_none">Henüz bulut yedeği oluşturulmadı</string>
+    <string name="settings_auto_backup_now">Şimdi güncelle</string>
+    <string name="msg_auto_backup_updated">Bulut yedeği güncellendi</string>
+    <string name="notif_timer_minutes">⏱ %1$d dk</string>
+    <string name="notif_timer_end_of_episode">⏱ Bölüm sonu</string>
 </resources>

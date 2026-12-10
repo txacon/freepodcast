@@ -40,9 +40,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +65,7 @@ import com.freepodcast.ui.screens.HomeScreen
 import com.freepodcast.ui.screens.MiniPlayerBar
 import com.freepodcast.ui.screens.SettingsModalSheet
 import com.freepodcast.ui.state.FreePodcastViewModel
+import com.freepodcast.ui.state.ShortcutNavigationAction
 import com.freepodcast.ui.theme.StudioColors
 import java.util.Locale
 
@@ -79,17 +82,22 @@ fun FreePodcastRoot(
 ) {
     var activeTab by rememberSaveable { mutableStateOf(RootTab.HOME) }
     var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
+    var openRecentTrigger by remember { mutableIntStateOf(0) }
+    val tabStateHolder = rememberSaveableStateHolder()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val shareOpmlTitle = stringResource(R.string.chooser_share_opml)
 
     val subscriptions by viewModel.subscriptions.collectAsStateWithLifecycle()
+    val homeFilter by viewModel.homeFilter.collectAsStateWithLifecycle()
     val hasPodcastSubscriptions by viewModel.hasPodcastSubscriptions.collectAsStateWithLifecycle()
     val subscribedUrls by viewModel.subscribedUrls.collectAsStateWithLifecycle()
     val queueItems by viewModel.queueItems.collectAsStateWithLifecycle()
     val historyItems by viewModel.historyItems.collectAsStateWithLifecycle()
     val currentEpisodeBookmarks by viewModel.currentEpisodeBookmarks.collectAsStateWithLifecycle()
+    val currentEpisodeChapters by viewModel.currentEpisodeChapters.collectAsStateWithLifecycle()
+    val playerSubTab by viewModel.playerSubTab.collectAsStateWithLifecycle()
     val recentEpisodes by viewModel.recentEpisodes.collectAsStateWithLifecycle()
     val hasMoreRecentEpisodes by viewModel.hasMoreRecentEpisodes.collectAsStateWithLifecycle()
     val downloadedItems by viewModel.downloadedItems.collectAsStateWithLifecycle()
@@ -100,6 +108,10 @@ fun FreePodcastRoot(
     val episodeSortOrder by viewModel.episodeSortOrder.collectAsStateWithLifecycle()
     val hasMoreSelectedEpisodes by viewModel.hasMoreSelectedEpisodes.collectAsStateWithLifecycle()
     val isRefreshingFeed by viewModel.isRefreshingFeed.collectAsStateWithLifecycle()
+    val exploreQuery by viewModel.exploreQuery.collectAsStateWithLifecycle()
+    val exploreFilter by viewModel.exploreFilter.collectAsStateWithLifecycle()
+    val selectedPodcastFilter by viewModel.selectedPodcastFilter.collectAsStateWithLifecycle()
+    val selectedRadioFilter by viewModel.selectedRadioFilter.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
     val isSearching by viewModel.isSearching.collectAsStateWithLifecycle()
     val isSubscribing by viewModel.isSubscribing.collectAsStateWithLifecycle()
@@ -110,8 +122,25 @@ fun FreePodcastRoot(
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val listeningStats by viewModel.listeningStats.collectAsStateWithLifecycle()
     val cacheSizeBytes by viewModel.cacheSizeBytes.collectAsStateWithLifecycle()
-    val lastAutoBackupTimestamp by viewModel.lastAutoBackupTimestamp.collectAsStateWithLifecycle()
+    val autoBackupStatus by viewModel.autoBackupStatus.collectAsStateWithLifecycle()
+    val settingsFeedbackMessage by viewModel.settingsFeedbackMessage.collectAsStateWithLifecycle()
+    val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
+    val shortcutNavigation by viewModel.shortcutNavigation.collectAsStateWithLifecycle()
+
+    LaunchedEffect(shortcutNavigation) {
+        when (shortcutNavigation) {
+            ShortcutNavigationAction.RESUME -> activeTab = RootTab.PLAYER
+            ShortcutNavigationAction.NEW_EPISODES -> {
+                activeTab = RootTab.HOME
+                openRecentTrigger++
+            }
+            ShortcutNavigationAction.EXPLORE -> activeTab = RootTab.EXPLORE
+            null -> return@LaunchedEffect
+        }
+        viewModel.consumeShortcutNavigation()
+    }
 
     val restoreBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -196,111 +225,131 @@ fun FreePodcastRoot(
             }
         },
     ) { innerPadding ->
-        when (activeTab) {
-            RootTab.HOME -> HomeScreen(
-                subscriptions = subscriptions,
-                recentEpisodes = recentEpisodes,
-                hasMoreRecentEpisodes = hasMoreRecentEpisodes,
-                historyItems = historyItems,
-                downloadedItems = downloadedItems,
-                downloadedEpisodeIds = downloadedEpisodeIds,
-                activeDownloadEpisodeIds = activeDownloadEpisodeIds,
-                selectedSubscription = selectedSubscription,
-                selectedEpisodes = selectedEpisodes,
-                episodeSortOrder = episodeSortOrder,
-                hasMoreSelectedEpisodes = hasMoreSelectedEpisodes,
-                isRefreshingFeed = isRefreshingFeed,
-                onSubscriptionClick = viewModel::onSubscriptionTap,
-                onToggleFavorite = viewModel::toggleSubscriptionFavorite,
-                onToggleAutoCleanup = viewModel::toggleSelectedAutoCleanup,
-                onToggleAutoDownload = viewModel::toggleSelectedAutoDownload,
-                onRefreshSelectedFeed = viewModel::refreshSelectedFeed,
-                onSelectSortOrder = viewModel::setEpisodeSortOrder,
-                onLoadMoreSelectedEpisodes = viewModel::loadMoreSelectedEpisodes,
-                onOpenRecentEpisodes = { viewModel.loadRecentEpisodes(reset = true) },
-                onLoadMoreRecentEpisodes = { viewModel.loadRecentEpisodes(reset = false) },
-                onPlayHistoryItem = viewModel::playHistoryItem,
-                onClearHistory = viewModel::clearHistory,
-                onDismissSubscription = { viewModel.selectSubscription(null) },
-                onUnsubscribe = viewModel::unsubscribe,
-                onPlayEpisode = viewModel::playEpisode,
-                onPlayNextEpisode = viewModel::playNext,
-                onAddToQueue = viewModel::addToQueue,
-                onDownloadEpisode = viewModel::downloadEpisode,
-                onDeleteDownload = viewModel::deleteDownload,
-                onDeletePlayedDownloads = viewModel::deletePlayedDownloads,
-                onDeleteAllDownloads = viewModel::deleteAllDownloads,
-                onExportDownloadAsAlarm = viewModel::exportDownloadAsAlarm,
-                onOpenDownloads = viewModel::refreshDownloads,
-                onOpenSettings = {
-                    viewModel.refreshCacheSize()
-                    viewModel.refreshBackupStatus()
-                    showSettingsSheet = true
-                },
-                modifier = Modifier.padding(innerPadding),
-            )
-            RootTab.EXPLORE -> ExploreScreen(
-                results = searchResults,
-                subscribedUrls = subscribedUrls,
-                isSearching = isSearching,
-                isSubscribing = isSubscribing,
-                hasSubscriptionsToExport = hasPodcastSubscriptions,
-                previewPodcast = previewPodcast,
-                previewFeed = previewFeed,
-                isLoadingPreview = isLoadingPreview,
-                previewError = previewError,
-                onSearch = viewModel::searchDirectory,
-                onClearSearch = viewModel::loadDefaultDirectory,
-                onRetry = viewModel::retryDirectorySearch,
-                onOpenPodcastPreview = viewModel::openPodcastPreview,
-                onDismissPodcastPreview = viewModel::dismissPodcastPreview,
-                onRetryPodcastPreview = viewModel::retryPodcastPreview,
-                onPlayPreviewEpisode = viewModel::playPreviewEpisode,
-                onBrowseRadioFilter = viewModel::browseRadioByFilter,
-                onSubscribePodcast = viewModel::subscribePodcast,
-                onPlayRadio = viewModel::playRadioStation,
-                onToggleRadioSubscription = viewModel::toggleRadioSubscription,
-                onAddRssUrl = viewModel::subscribeRssUrl,
-                onAddManualRadio = viewModel::subscribeManualRadio,
-                onImportOpml = viewModel::importOpml,
-                onExportOpmlToDownloads = viewModel::exportOpmlToDownloads,
-                onShareOpml = {
-                    viewModel.prepareOpmlShareFile { uri ->
-                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/xml"
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        tabStateHolder.SaveableStateProvider(key = activeTab.name) {
+            when (activeTab) {
+                RootTab.HOME -> HomeScreen(
+                    subscriptions = subscriptions,
+                    filter = homeFilter,
+                    onFilterChange = viewModel::setHomeFilter,
+                    openRecentTrigger = openRecentTrigger,
+                    recentEpisodes = recentEpisodes,
+                    hasMoreRecentEpisodes = hasMoreRecentEpisodes,
+                    historyItems = historyItems,
+                    downloadedItems = downloadedItems,
+                    downloadedEpisodeIds = downloadedEpisodeIds,
+                    activeDownloadEpisodeIds = activeDownloadEpisodeIds,
+                    selectedSubscription = selectedSubscription,
+                    selectedEpisodes = selectedEpisodes,
+                    episodeSortOrder = episodeSortOrder,
+                    hasMoreSelectedEpisodes = hasMoreSelectedEpisodes,
+                    isRefreshingFeed = isRefreshingFeed,
+                    onSubscriptionClick = viewModel::onSubscriptionTap,
+                    onToggleFavorite = viewModel::toggleSubscriptionFavorite,
+                    onToggleAutoCleanup = viewModel::toggleSelectedAutoCleanup,
+                    onToggleAutoDownload = viewModel::toggleSelectedAutoDownload,
+                    onRefreshSelectedFeed = viewModel::refreshSelectedFeed,
+                    onSelectSortOrder = viewModel::setEpisodeSortOrder,
+                    onLoadMoreSelectedEpisodes = viewModel::loadMoreSelectedEpisodes,
+                    onOpenRecentEpisodes = { viewModel.loadRecentEpisodes(reset = true) },
+                    onLoadMoreRecentEpisodes = { viewModel.loadRecentEpisodes(reset = false) },
+                    onPlayHistoryItem = viewModel::playHistoryItem,
+                    onClearHistory = viewModel::clearHistory,
+                    onDismissSubscription = { viewModel.selectSubscription(null) },
+                    onUnsubscribe = viewModel::unsubscribe,
+                    onPlayEpisode = viewModel::playEpisode,
+                    onPlayNextEpisode = viewModel::playNext,
+                    onAddToQueue = viewModel::addToQueue,
+                    onDownloadEpisode = viewModel::downloadEpisode,
+                    onDeleteDownload = viewModel::deleteDownload,
+                    onDeletePlayedDownloads = viewModel::deletePlayedDownloads,
+                    onDeleteAllDownloads = viewModel::deleteAllDownloads,
+                    onExportDownloadAsAlarm = viewModel::exportDownloadAsAlarm,
+                    onOpenDownloads = viewModel::refreshDownloads,
+                    onOpenSettings = {
+                        viewModel.refreshCacheSize()
+                        viewModel.refreshBackupStatus()
+                        viewModel.clearSettingsFeedback()
+                        showSettingsSheet = true
+                    },
+                    modifier = Modifier.padding(innerPadding),
+                )
+                RootTab.EXPLORE -> ExploreScreen(
+                    query = exploreQuery,
+                    filter = exploreFilter,
+                    selectedPodcastFilter = selectedPodcastFilter,
+                    selectedRadioFilter = selectedRadioFilter,
+                    results = searchResults,
+                    subscribedUrls = subscribedUrls,
+                    isSearching = isSearching,
+                    isSubscribing = isSubscribing,
+                    hasSubscriptionsToExport = hasPodcastSubscriptions,
+                    previewPodcast = previewPodcast,
+                    previewFeed = previewFeed,
+                    isLoadingPreview = isLoadingPreview,
+                    previewError = previewError,
+                    onQueryChange = viewModel::setExploreQuery,
+                    onFilterChange = viewModel::setExploreFilter,
+                    onSelectPodcastFilter = viewModel::selectPodcastFilter,
+                    onSelectRadioFilter = viewModel::selectRadioFilter,
+                    onSearch = viewModel::searchDirectory,
+                    onClearSearch = viewModel::loadDefaultDirectory,
+                    onRetry = viewModel::retryDirectorySearch,
+                    onOpenPodcastPreview = viewModel::openPodcastPreview,
+                    onDismissPodcastPreview = viewModel::dismissPodcastPreview,
+                    onRetryPodcastPreview = viewModel::retryPodcastPreview,
+                    onPlayPreviewEpisode = viewModel::playPreviewEpisode,
+                    onSubscribePodcast = viewModel::subscribePodcast,
+                    onPlayRadio = viewModel::playRadioStation,
+                    onToggleRadioSubscription = viewModel::toggleRadioSubscription,
+                    onAddRssUrl = viewModel::subscribeRssUrl,
+                    onAddManualRadio = viewModel::subscribeManualRadio,
+                    onImportOpml = viewModel::importOpml,
+                    onExportOpmlToDownloads = viewModel::exportOpmlToDownloads,
+                    onShareOpml = {
+                        viewModel.prepareOpmlShareFile { uri ->
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/xml"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(sendIntent, shareOpmlTitle))
                         }
-                        context.startActivity(Intent.createChooser(sendIntent, shareOpmlTitle))
-                    }
-                },
-                onExportOpmlSaf = viewModel::exportOpml,
-                modifier = Modifier.padding(innerPadding),
-            )
-            RootTab.PLAYER -> FullPlayerScreen(
-                state = playerState,
-                queueItems = queueItems,
-                bookmarks = currentEpisodeBookmarks,
-                onTogglePlayPause = viewModel.playerHolder::togglePlayPause,
-                onSeekBack = viewModel.playerHolder::seekBack,
-                onSeekForward = viewModel.playerHolder::seekForward,
-                onSeekTo = viewModel.playerHolder::seekTo,
-                onCycleSpeed = viewModel.playerHolder::cycleSpeed,
-                onSetSleepTimerMinutes = viewModel.playerHolder::setSleepTimerMinutes,
-                onSetSleepTimerEndOfEpisode = viewModel.playerHolder::setSleepTimerEndOfEpisode,
-                onCancelSleepTimer = viewModel.playerHolder::cancelSleepTimer,
-                onPlayQueueAt = viewModel::playQueueAt,
-                onResumeQueue = viewModel::resumeQueue,
-                onMoveQueueItem = viewModel::moveQueueItem,
-                onRemoveQueueItem = viewModel::removeFromQueue,
-                onClearQueue = viewModel::clearQueue,
-                onAddBookmark = viewModel::addBookmark,
-                onDeleteBookmark = viewModel::deleteBookmark,
-                onClearError = viewModel::clearPlaybackError,
-                seekBackSeconds = settings.seekBackSeconds,
-                seekForwardSeconds = settings.seekForwardSeconds,
-                modifier = Modifier.padding(innerPadding),
-            )
+                    },
+                    onExportOpmlSaf = viewModel::exportOpml,
+                    modifier = Modifier.padding(innerPadding),
+                )
+                RootTab.PLAYER -> FullPlayerScreen(
+                    state = playerState,
+                    activeTab = playerSubTab,
+                    onActiveTabChange = viewModel::setPlayerSubTab,
+                    queueItems = queueItems,
+                    bookmarks = currentEpisodeBookmarks,
+                    chapters = currentEpisodeChapters,
+                    skipSilenceEnabled = settings.skipSilenceEnabled,
+                    voiceBoostEnabled = settings.voiceBoostEnabled,
+                    onTogglePlayPause = viewModel.playerHolder::togglePlayPause,
+                    onSeekBack = viewModel.playerHolder::seekBack,
+                    onSeekForward = viewModel.playerHolder::seekForward,
+                    onSeekTo = viewModel.playerHolder::seekTo,
+                    onSetPlaybackSpeed = viewModel::setPlaybackSpeedForCurrentShow,
+                    onSetSkipSilenceEnabled = viewModel::setSkipSilenceEnabled,
+                    onSetVoiceBoostEnabled = viewModel::setVoiceBoostEnabled,
+                    onSetSleepTimerMinutes = viewModel.playerHolder::setSleepTimerMinutes,
+                    onSetSleepTimerEndOfEpisode = viewModel.playerHolder::setSleepTimerEndOfEpisode,
+                    onCancelSleepTimer = viewModel.playerHolder::cancelSleepTimer,
+                    onPlayQueueAt = viewModel::playQueueAt,
+                    onResumeQueue = viewModel::resumeQueue,
+                    onMoveQueueItem = viewModel::moveQueueItem,
+                    onRemoveQueueItem = viewModel::removeFromQueue,
+                    onClearQueue = viewModel::clearQueue,
+                    onAddBookmark = viewModel::addBookmark,
+                    onDeleteBookmark = viewModel::deleteBookmark,
+                    onClearError = viewModel::clearPlaybackError,
+                    seekBackSeconds = settings.seekBackSeconds,
+                    seekForwardSeconds = settings.seekForwardSeconds,
+                    modifier = Modifier.padding(innerPadding),
+                )
+            }
         }
     }
 
@@ -312,8 +361,15 @@ fun FreePodcastRoot(
         SettingsModalSheet(
             settings = settings,
             cacheSizeLabel = cacheLabel,
-            lastAutoBackupTimestamp = lastAutoBackupTimestamp,
-            onDismiss = { showSettingsSheet = false },
+            autoBackupStatus = autoBackupStatus,
+            listeningStats = listeningStats,
+            settingsFeedbackMessage = settingsFeedbackMessage,
+            isBackupBusy = isBackupBusy,
+            onDismiss = {
+                viewModel.clearSettingsFeedback()
+                showSettingsSheet = false
+            },
+            onDismissFeedback = viewModel::clearSettingsFeedback,
             onSetWifiOnlyDownloadsAndSync = viewModel::setWifiOnlyDownloadsAndSync,
             onSetBlockStreamingOnMobileData = viewModel::setBlockStreamingOnMobileData,
             onSetBufferProfile = viewModel::setBufferProfile,
@@ -326,6 +382,7 @@ fun FreePodcastRoot(
             onSetSyncIntervalHours = viewModel::setSyncIntervalHours,
             onSetGlobalAutoCleanup = viewModel::setGlobalAutoCleanup,
             onSetAutoBackupFrequency = viewModel::setAutoBackupFrequency,
+            onUpdateCloudBackupNow = viewModel::updateCloudBackupNow,
             onSetThemeMode = viewModel::setThemeMode,
             onClearCache = viewModel::clearTemporaryCache,
             onExportBackup = viewModel::exportFullBackup,

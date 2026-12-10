@@ -49,6 +49,7 @@ class SleepTimerController(
 ) {
     private val appContext = context.applicationContext
     private val alarmManager = appContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+    private val shakeDetector = ShakeToExtendDetector(appContext)
 
     private val _mode = MutableStateFlow<SleepTimerMode>(SleepTimerMode.Off)
     val mode: StateFlow<SleepTimerMode> = _mode.asStateFlow()
@@ -56,6 +57,7 @@ class SleepTimerController(
     private var timerJob: Job? = null
     private var activeTimerToken: Long = 0L
     private var activeEndElapsedMs: Long = 0L
+    private var fadeStartedForToken: Long = -1L
     private var pendingAlarmIntent: PendingIntent? = null
     private var isReceiverRegistered: Boolean = false
     private var isReleased: Boolean = false
@@ -67,15 +69,7 @@ class SleepTimerController(
             if (token != activeTimerToken) return
 
             pendingAlarmIntent = null
-            val endElapsedMs = activeEndElapsedMs
-            timerJob?.cancel()
-            timerJob = scope.launch {
-                val remainingUntilFadeMs = (endElapsedMs - FADE_OUT_DURATION_MS) - SystemClock.elapsedRealtime()
-                if (remainingUntilFadeMs > 0L) {
-                    delay(remainingUntilFadeMs)
-                }
-                startFadeAndFinish(endElapsedMs)
-            }
+            enterFinalWindowAndFade(token, activeEndElapsedMs)
         }
     }
 
@@ -85,15 +79,16 @@ class SleepTimerController(
         cancel()
 
         val token = ++activeTimerToken
+        fadeStartedForToken = -1L
         val totalMs = minutes * 60_000L
         val endElapsedMs = SystemClock.elapsedRealtime() + totalMs
         activeEndElapsedMs = endElapsedMs
         _mode.value = SleepTimerMode.Countdown(endElapsedMs)
 
-        val sleepUntilFadeMs = (totalMs - FADE_OUT_DURATION_MS).coerceAtLeast(0L)
-        if (sleepUntilFadeMs > DIRECT_DELAY_THRESHOLD_MS && alarmManager != null) {
+        val sleepUntilWindowMs = (totalMs - SHAKE_WINDOW_MS).coerceAtLeast(0L)
+        if (sleepUntilWindowMs > 0L && alarmManager != null) {
             ensureReceiverRegistered()
-            val triggerAtElapsedMs = endElapsedMs - FADE_OUT_DURATION_MS
+            val triggerAtElapsedMs = endElapsedMs - SHAKE_WINDOW_MS
             val intent = Intent(ACTION_SLEEP_FADE)
                 .setPackage(appContext.packageName)
                 .putExtra(EXTRA_TIMER_TOKEN, token)
@@ -109,14 +104,22 @@ class SleepTimerController(
                 triggerAtElapsedMs,
                 pendingIntent,
             )
-        } else {
-            timerJob = scope.launch {
-                if (sleepUntilFadeMs > 0L) {
-                    delay(sleepUntilFadeMs)
-                }
-                startFadeAndFinish(endElapsedMs)
-            }
         }
+
+        // Primary coroutine path stays accurate to the millisecond while the foreground service is active.
+        timerJob = scope.launch {
+            if (sleepUntilWindowMs > 0L) {
+                delay(sleepUntilWindowMs)
+            }
+            enterFinalWindowAndFade(token, endElapsedMs)
+        }
+    }
+
+    fun extendByMinutes(minutes: Int = EXTEND_MINUTES) {
+        if (isReleased) return
+        shakeDetector.stop()
+        setPlayerVolume(1.0f)
+        startMinutes(minutes)
     }
 
     fun startEndOfEpisode() {
@@ -134,9 +137,11 @@ class SleepTimerController(
 
     fun cancel() {
         activeTimerToken++
+        fadeStartedForToken = -1L
         timerJob?.cancel()
         timerJob = null
         cancelScheduledAlarm()
+        shakeDetector.stop()
         setPauseAtEndOfMediaItem(false)
         setPlayerVolume(1.0f)
         _mode.value = SleepTimerMode.Off
@@ -145,10 +150,35 @@ class SleepTimerController(
     fun release() {
         isReleased = true
         cancel()
+        shakeDetector.stop()
         if (isReceiverRegistered) {
             runCatching { appContext.unregisterReceiver(fadeReceiver) }
             isReceiverRegistered = false
         }
+    }
+
+    private fun enterFinalWindowAndFade(token: Long, endElapsedMs: Long) {
+        if (isReleased || token != activeTimerToken || fadeStartedForToken == token) return
+        fadeStartedForToken = token
+        cancelScheduledAlarm()
+        val previousJob = timerJob
+        timerJob = scope.launch {
+            shakeDetector.start {
+                scope.launch {
+                    if (!isReleased && token == activeTimerToken) {
+                        extendByMinutes(EXTEND_MINUTES)
+                    }
+                }
+            }
+            val remainingUntilFadeMs = (endElapsedMs - FADE_OUT_DURATION_MS) - SystemClock.elapsedRealtime()
+            if (remainingUntilFadeMs > 0L) {
+                delay(remainingUntilFadeMs)
+            }
+            if (!isReleased && token == activeTimerToken) {
+                startFadeAndFinish(token, endElapsedMs)
+            }
+        }
+        previousJob?.cancel()
     }
 
     private fun ensureReceiverRegistered() {
@@ -170,11 +200,13 @@ class SleepTimerController(
         pendingAlarmIntent = null
     }
 
-    private suspend fun startFadeAndFinish(endElapsedMs: Long) {
+    private suspend fun startFadeAndFinish(token: Long, endElapsedMs: Long) {
         val fadeDurationMs = (endElapsedMs - SystemClock.elapsedRealtime())
             .coerceIn(0L, FADE_OUT_DURATION_MS)
         runFadeOut(fadeDurationMs)
-        finishTimer()
+        if (!isReleased && token == activeTimerToken) {
+            finishTimer()
+        }
     }
 
     private suspend fun runFadeOut(durationMs: Long) {
@@ -189,8 +221,10 @@ class SleepTimerController(
 
     private fun finishTimer() {
         activeTimerToken++
+        fadeStartedForToken = -1L
         timerJob = null
         cancelScheduledAlarm()
+        shakeDetector.stop()
         setPauseAtEndOfMediaItem(false)
         _mode.value = SleepTimerMode.Off
         onTimerExpired()
@@ -202,8 +236,9 @@ class SleepTimerController(
         private const val ACTION_SLEEP_FADE = "com.freepodcast.playback.ACTION_SLEEP_FADE"
         private const val EXTRA_TIMER_TOKEN = "sleep_timer_token"
         private const val ALARM_REQUEST_CODE = 4201
-        private const val DIRECT_DELAY_THRESHOLD_MS = 15_000L
+        private const val SHAKE_WINDOW_MS = 30_000L
         private const val FADE_OUT_DURATION_MS = 10_000L
+        private const val EXTEND_MINUTES = 10
         private const val FADE_STEPS = 20
     }
 }
