@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -14,20 +15,28 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Radio
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -38,6 +47,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,9 +57,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.fromHtml
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.freepodcast.data.local.db.dao.QueueEpisodeItem
 import com.freepodcast.playback.PlayerUiState
 import com.freepodcast.playback.SleepTimerMode
 import java.util.Locale
@@ -70,7 +82,15 @@ fun MiniPlayerBar(
             .clickable(onClick = onExpand),
     ) {
         Column {
-            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+            if (state.isBuffering) {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp),
+                )
+            } else {
+                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -125,6 +145,7 @@ fun MiniPlayerBar(
 @Composable
 fun FullPlayerScreen(
     state: PlayerUiState,
+    queueItems: List<QueueEpisodeItem>,
     onTogglePlayPause: () -> Unit,
     onSeekBack: () -> Unit,
     onSeekForward: () -> Unit,
@@ -133,30 +154,27 @@ fun FullPlayerScreen(
     onSetSleepTimerMinutes: (Int) -> Unit,
     onSetSleepTimerEndOfEpisode: () -> Unit,
     onCancelSleepTimer: () -> Unit,
+    onPlayQueueAt: (Int) -> Unit,
+    onResumeQueue: () -> Unit,
+    onMoveQueueItem: (Int, Int) -> Unit,
+    onRemoveQueueItem: (Long, Int) -> Unit,
+    onClearQueue: () -> Unit,
+    onClearError: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    if (!state.hasMedia) {
-        Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = "Nada en reproducción",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        return
-    }
-
     var activeTab by remember { mutableIntStateOf(0) }
 
     Column(modifier = modifier.fillMaxSize()) {
         TabRow(selectedTabIndex = activeTab) {
             Tab(selected = activeTab == 0, onClick = { activeTab = 0 }, text = { Text("Reproductor") })
-            Tab(selected = activeTab == 1, onClick = { activeTab = 1 }, text = { Text("Notas") })
+            Tab(selected = activeTab == 1, onClick = { activeTab = 1 }, text = { Text("Cola (${queueItems.size})") })
+            Tab(selected = activeTab == 2, onClick = { activeTab = 2 }, text = { Text("Notas") })
         }
 
-        if (activeTab == 0) {
-            PlayerControlsPane(
+        when (activeTab) {
+            0 -> PlayerControlsPane(
                 state = state,
+                queueCount = queueItems.size,
                 onTogglePlayPause = onTogglePlayPause,
                 onSeekBack = onSeekBack,
                 onSeekForward = onSeekForward,
@@ -165,9 +183,24 @@ fun FullPlayerScreen(
                 onSetSleepTimerMinutes = onSetSleepTimerMinutes,
                 onSetSleepTimerEndOfEpisode = onSetSleepTimerEndOfEpisode,
                 onCancelSleepTimer = onCancelSleepTimer,
+                onResumeQueue = onResumeQueue,
+                onClearError = onClearError,
             )
-        } else {
-            EpisodeNotesPane(descriptionHtml = state.descriptionHtml)
+
+            1 -> PlaybackQueuePane(
+                state = state,
+                queueItems = queueItems,
+                onPlayQueueAt = onPlayQueueAt,
+                onResumeQueue = onResumeQueue,
+                onMoveQueueItem = onMoveQueueItem,
+                onRemoveQueueItem = onRemoveQueueItem,
+                onClearQueue = onClearQueue,
+            )
+
+            else -> EpisodeNotesPane(
+                hasMedia = state.hasMedia,
+                descriptionHtml = state.descriptionHtml,
+            )
         }
     }
 }
@@ -175,6 +208,7 @@ fun FullPlayerScreen(
 @Composable
 private fun PlayerControlsPane(
     state: PlayerUiState,
+    queueCount: Int,
     onTogglePlayPause: () -> Unit,
     onSeekBack: () -> Unit,
     onSeekForward: () -> Unit,
@@ -183,8 +217,46 @@ private fun PlayerControlsPane(
     onSetSleepTimerMinutes: (Int) -> Unit,
     onSetSleepTimerEndOfEpisode: () -> Unit,
     onCancelSleepTimer: () -> Unit,
+    onResumeQueue: () -> Unit,
+    onClearError: () -> Unit,
 ) {
+    if (!state.hasMedia) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            if (state.errorMessage != null) {
+                PlaybackErrorBanner(
+                    message = state.errorMessage,
+                    onRetry = {
+                        onClearError()
+                        onTogglePlayPause()
+                    },
+                    onDismiss = onClearError,
+                )
+                Spacer(modifier = Modifier.height(24.dp))
+            }
+            Text(
+                text = "Nada en reproducción",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (queueCount > 0) {
+                Spacer(modifier = Modifier.height(16.dp))
+                FilledTonalButton(onClick = onResumeQueue) {
+                    Text("Reanudar cola ($queueCount)")
+                }
+            }
+        }
+        return
+    }
+
     var showTimerMenu by remember { mutableStateOf(false) }
+    var isDragging by remember(state.episodeId) { mutableStateOf(false) }
+    var dragPositionMs by remember(state.episodeId) { mutableLongStateOf(0L) }
 
     Column(
         modifier = Modifier
@@ -193,9 +265,21 @@ private fun PlayerControlsPane(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
+        if (state.errorMessage != null) {
+            PlaybackErrorBanner(
+                message = state.errorMessage,
+                onRetry = {
+                    onClearError()
+                    onTogglePlayPause()
+                },
+                onDismiss = onClearError,
+            )
+        }
+
+        val artWidthFraction = if (state.errorMessage != null) 0.56f else 0.72f
         Box(
             modifier = Modifier
-                .fillMaxWidth(0.72f)
+                .fillMaxWidth(artWidthFraction)
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(14.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
@@ -219,6 +303,7 @@ private fun PlayerControlsPane(
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -227,6 +312,7 @@ private fun PlayerControlsPane(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
             )
         }
 
@@ -243,18 +329,30 @@ private fun PlayerControlsPane(
                 )
             }
         } else {
+            val maxDur = state.durationMs.coerceAtLeast(1L).toFloat()
+            val displayedPositionMs = if (isDragging) {
+                dragPositionMs
+            } else {
+                state.positionMs.coerceIn(0L, state.durationMs.coerceAtLeast(0L))
+            }
             Column(modifier = Modifier.fillMaxWidth()) {
-                val maxDur = state.durationMs.coerceAtLeast(1L).toFloat()
                 Slider(
-                    value = state.positionMs.coerceIn(0L, state.durationMs.coerceAtLeast(0L)).toFloat(),
-                    onValueChange = { onSeekTo(it.toLong()) },
+                    value = displayedPositionMs.toFloat(),
+                    onValueChange = {
+                        isDragging = true
+                        dragPositionMs = it.toLong()
+                    },
+                    onValueChangeFinished = {
+                        isDragging = false
+                        onSeekTo(dragPositionMs)
+                    },
                     valueRange = 0f..maxDur,
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(formatDuration(state.positionMs), style = MaterialTheme.typography.labelSmall)
+                    Text(formatDuration(displayedPositionMs), style = MaterialTheme.typography.labelSmall)
                     Text(formatDuration(state.durationMs), style = MaterialTheme.typography.labelSmall)
                 }
             }
@@ -274,11 +372,19 @@ private fun PlayerControlsPane(
                 onClick = onTogglePlayPause,
                 modifier = Modifier.size(64.dp),
             ) {
-                Icon(
-                    imageVector = if (state.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                    contentDescription = if (state.isPlaying) "Pausar" else "Reproducir",
-                    modifier = Modifier.size(32.dp),
-                )
+                if (state.isBuffering) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(26.dp),
+                        strokeWidth = 2.5.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                } else {
+                    Icon(
+                        imageVector = if (state.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                        contentDescription = if (state.isPlaying) "Pausar" else "Reproducir",
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
             }
             if (!state.isLiveRadio) {
                 TextButton(onClick = onSeekForward) {
@@ -347,7 +453,241 @@ private fun PlayerControlsPane(
 }
 
 @Composable
-private fun EpisodeNotesPane(descriptionHtml: String) {
+private fun PlaybackErrorBanner(
+    message: String,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = RoundedCornerShape(8.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = "Cerrar",
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+                TextButton(onClick = onRetry) {
+                    Text(
+                        text = "Reintentar",
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaybackQueuePane(
+    state: PlayerUiState,
+    queueItems: List<QueueEpisodeItem>,
+    onPlayQueueAt: (Int) -> Unit,
+    onResumeQueue: () -> Unit,
+    onMoveQueueItem: (Int, Int) -> Unit,
+    onRemoveQueueItem: (Long, Int) -> Unit,
+    onClearQueue: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        if (state.isLiveRadio && queueItems.isNotEmpty()) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = "Radio en vivo activa · Tu cola está pausada",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp),
+                    )
+                    FilledTonalButton(onClick = onResumeQueue) {
+                        Text("Reanudar cola")
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = "Cola de episodios",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            if (queueItems.isNotEmpty()) {
+                TextButton(onClick = onClearQueue) {
+                    Text("Vaciar")
+                }
+            }
+        }
+
+        if (queueItems.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "La cola está vacía.\nAñade episodios desde Inicio.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 16.dp),
+            ) {
+                itemsIndexed(queueItems, key = { _, item -> item.episode.id }) { index, item ->
+                    val isCurrent = !state.isLiveRadio && item.episode.id == state.episodeId
+                    QueueEpisodeRow(
+                        item = item,
+                        isCurrent = isCurrent,
+                        canMoveUp = index > 0,
+                        canMoveDown = index < queueItems.lastIndex,
+                        onPlay = { onPlayQueueAt(index) },
+                        onMoveUp = { onMoveQueueItem(index, index - 1) },
+                        onMoveDown = { onMoveQueueItem(index, index + 1) },
+                        onRemove = { onRemoveQueueItem(item.episode.id, index) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueEpisodeRow(
+    item: QueueEpisodeItem,
+    isCurrent: Boolean,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onPlay: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val titleColor = if (isCurrent) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val metaColor = if (isCurrent) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onPlay)
+            .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.episode.title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = titleColor,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            val durationText = if (item.episode.durationMs > 0L) {
+                "${item.showTitle} · ${formatDuration(item.episode.durationMs)}"
+            } else {
+                item.showTitle
+            }
+            Text(
+                text = durationText,
+                style = MaterialTheme.typography.labelSmall,
+                color = metaColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(
+            onClick = onMoveUp,
+            enabled = canMoveUp,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.KeyboardArrowUp,
+                contentDescription = "Subir",
+            )
+        }
+        IconButton(
+            onClick = onMoveDown,
+            enabled = canMoveDown,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.KeyboardArrowDown,
+                contentDescription = "Bajar",
+            )
+        }
+        IconButton(
+            onClick = onRemove,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Close,
+                contentDescription = "Quitar de la cola",
+            )
+        }
+    }
+}
+
+@Composable
+private fun EpisodeNotesPane(
+    hasMedia: Boolean,
+    descriptionHtml: String,
+) {
+    if (!hasMedia) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(
+                text = "Sin notas activas.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+
     val parsedText = remember(descriptionHtml) {
         if (descriptionHtml.isBlank()) {
             AnnotatedString("Sin descripción disponible.")

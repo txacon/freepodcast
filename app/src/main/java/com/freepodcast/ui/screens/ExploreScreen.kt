@@ -24,17 +24,19 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.RssFeed
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Star
-import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -63,39 +65,50 @@ private enum class ExploreFilter {
     RADIO,
 }
 
+private enum class AddSourceType {
+    PODCAST,
+    RADIO,
+}
+
 @Composable
 fun ExploreScreen(
     results: UnifiedSearchResult,
-    favoriteRadioUrls: Set<String>,
+    subscribedUrls: Set<String>,
     isSearching: Boolean,
+    isSubscribing: Boolean,
+    hasSubscriptionsToExport: Boolean,
     onSearch: (String) -> Unit,
+    onClearSearch: () -> Unit,
+    onRetry: () -> Unit,
     onSubscribePodcast: (PodcastSearchResult) -> Unit,
     onPlayRadio: (RadioStationResult) -> Unit,
-    onToggleRadioFavorite: (RadioStationResult) -> Unit,
+    onToggleRadioSubscription: (RadioStationResult) -> Unit,
     onAddRssUrl: (String) -> Unit,
+    onAddManualRadio: (title: String, streamUrl: String) -> Unit,
     onImportOpml: (android.net.Uri) -> Unit,
-    onExportOpml: (android.net.Uri) -> Unit,
+    onExportOpmlToDownloads: () -> Unit,
+    onShareOpml: () -> Unit,
+    onExportOpmlSaf: (android.net.Uri) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(ExploreFilter.ALL) }
-    var onlyFavoriteRadios by remember { mutableStateOf(false) }
-    var showRssDialog by remember { mutableStateOf(false) }
+    var showAddSourceDialog by remember { mutableStateOf(false) }
+    var showExportDialog by remember { mutableStateOf(false) }
 
     val importOpmlLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri -> uri?.let(onImportOpml) }
 
     val exportOpmlLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("text/x-opml"),
-    ) { uri -> uri?.let(onExportOpml) }
+        contract = ActivityResultContracts.CreateDocument("text/xml"),
+    ) { uri -> uri?.let(onExportOpmlSaf) }
 
-    val displayedStations = remember(results.stations, favoriteRadioUrls, onlyFavoriteRadios) {
-        if (onlyFavoriteRadios) {
-            results.stations.filter { it.streamUrl in favoriteRadioUrls }
-        } else {
-            results.stations
-        }
+    val visiblePodcasts = remember(results.podcasts, filter) {
+        if (filter == ExploreFilter.RADIO) emptyList() else results.podcasts
+    }
+    val visibleStations = remember(results.stations, filter) {
+        if (filter == ExploreFilter.PODCASTS) emptyList() else results.stations
     }
 
     Column(
@@ -110,10 +123,24 @@ fun ExploreScreen(
             placeholder = { Text("Buscar podcasts o radios...") },
             singleLine = true,
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-            trailingIcon = {
-                IconButton(onClick = { onSearch(query) }) {
-                    Icon(Icons.Outlined.PlayArrow, contentDescription = "Buscar")
+            trailingIcon = if (query.isNotEmpty()) {
+                {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = {
+                                query = ""
+                                onClearSearch()
+                            },
+                        ) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Limpiar búsqueda")
+                        }
+                        IconButton(onClick = { onSearch(query) }) {
+                            Icon(Icons.Outlined.PlayArrow, contentDescription = "Buscar")
+                        }
+                    }
                 }
+            } else {
+                null
             },
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSearch(query) }),
@@ -129,53 +156,35 @@ fun ExploreScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FilterChip(
-                selected = filter == ExploreFilter.ALL && !onlyFavoriteRadios,
-                onClick = {
-                    filter = ExploreFilter.ALL
-                    onlyFavoriteRadios = false
-                },
+                selected = filter == ExploreFilter.ALL,
+                onClick = { filter = ExploreFilter.ALL },
                 label = { Text("Todo") },
             )
             FilterChip(
                 selected = filter == ExploreFilter.PODCASTS,
-                onClick = {
-                    filter = ExploreFilter.PODCASTS
-                    onlyFavoriteRadios = false
-                },
+                onClick = { filter = ExploreFilter.PODCASTS },
                 label = { Text("Podcasts") },
             )
             FilterChip(
-                selected = filter == ExploreFilter.RADIO && !onlyFavoriteRadios,
-                onClick = {
-                    filter = ExploreFilter.RADIO
-                    onlyFavoriteRadios = false
-                },
+                selected = filter == ExploreFilter.RADIO,
+                onClick = { filter = ExploreFilter.RADIO },
                 label = { Text("Radios") },
-            )
-            FilterChip(
-                selected = onlyFavoriteRadios,
-                onClick = {
-                    onlyFavoriteRadios = !onlyFavoriteRadios
-                    if (onlyFavoriteRadios) filter = ExploreFilter.RADIO
-                },
-                leadingIcon = {
-                    Icon(Icons.Outlined.Star, contentDescription = null, modifier = Modifier.size(16.dp))
-                },
-                label = { Text("Radios fav.") },
             )
         }
 
         Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth(),
         ) {
             OutlinedButton(
-                onClick = { showRssDialog = true },
+                onClick = { showAddSourceDialog = true },
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
             ) {
                 Icon(Icons.Outlined.RssFeed, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("URL RSS", style = MaterialTheme.typography.labelMedium)
+                Text("Añadir URL", style = MaterialTheme.typography.labelMedium)
             }
             OutlinedButton(
                 onClick = { importOpmlLauncher.launch(arrayOf("*/*")) },
@@ -184,99 +193,267 @@ fun ExploreScreen(
                 Text("Importar OPML", style = MaterialTheme.typography.labelMedium)
             }
             OutlinedButton(
-                onClick = { exportOpmlLauncher.launch("freepodcast.opml") },
+                onClick = { showExportDialog = true },
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
             ) {
                 Text("Exportar", style = MaterialTheme.typography.labelMedium)
             }
         }
 
-        if (isSearching) {
+        if (isSearching || isSubscribing) {
             Spacer(modifier = Modifier.height(6.dp))
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (filter != ExploreFilter.RADIO && !onlyFavoriteRadios && results.podcasts.isNotEmpty()) {
-                item(key = "hdr_podcasts") {
+        if (!isSearching && visiblePodcasts.isEmpty() && visibleStations.isEmpty()) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
                     Text(
-                        text = if (query.isBlank()) "Podcasts recomendados" else "Podcasts",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
+                        text = "No se encontraron resultados.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                }
-                items(results.podcasts, key = { "pod_${it.feedUrl}" }) { podcast ->
-                    PodcastDirectoryRow(
-                        podcast = podcast,
-                        onSubscribe = { onSubscribePodcast(podcast) },
-                    )
+                    OutlinedButton(onClick = onRetry) {
+                        Text("Reintentar")
+                    }
                 }
             }
-
-            if (filter != ExploreFilter.PODCASTS && displayedStations.isNotEmpty()) {
-                item(key = "hdr_radios") {
-                    Text(
-                        text = when {
-                            onlyFavoriteRadios -> "Radios favoritas"
-                            query.isBlank() -> "Radios populares"
-                            else -> "Radio en vivo"
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (visiblePodcasts.isNotEmpty()) {
+                    item(key = "hdr_podcasts") {
+                        Text(
+                            text = if (query.isBlank()) "Podcasts recomendados" else "Podcasts",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    items(visiblePodcasts, key = { "pod_${it.feedUrl}" }) { podcast ->
+                        PodcastDirectoryRow(
+                            podcast = podcast,
+                            isSubscribed = podcast.feedUrl in subscribedUrls,
+                            onSubscribe = { onSubscribePodcast(podcast) },
+                        )
+                    }
                 }
-                items(displayedStations, key = { "rad_${it.streamUrl}" }) { station ->
-                    val isFav = station.streamUrl in favoriteRadioUrls
-                    RadioDirectoryRow(
-                        station = station,
-                        isFavorite = isFav,
-                        onToggleFavorite = { onToggleRadioFavorite(station) },
-                        onPlay = { onPlayRadio(station) },
-                    )
+
+                if (visibleStations.isNotEmpty()) {
+                    item(key = "hdr_radios") {
+                        Text(
+                            text = if (query.isBlank()) "Radios populares" else "Radio en vivo",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                    items(visibleStations, key = { "rad_${it.streamUrl}" }) { station ->
+                        RadioDirectoryRow(
+                            station = station,
+                            isSubscribed = station.streamUrl in subscribedUrls,
+                            onPlay = { onPlayRadio(station) },
+                            onToggleSubscription = { onToggleRadioSubscription(station) },
+                        )
+                    }
                 }
             }
         }
     }
 
-    if (showRssDialog) {
-        var urlInput by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showRssDialog = false },
-            title = { Text("Añadir feed RSS") },
-            text = {
-                OutlinedTextField(
-                    value = urlInput,
-                    onValueChange = { urlInput = it },
-                    placeholder = { Text("https://ejemplo.com/feed.xml") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+    if (showAddSourceDialog) {
+        AddSourceDialog(
+            onDismiss = { showAddSourceDialog = false },
+            onAddPodcast = { url ->
+                onAddRssUrl(url)
+                showAddSourceDialog = false
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (urlInput.isNotBlank()) onAddRssUrl(urlInput)
-                        showRssDialog = false
-                    },
-                ) { Text("Añadir") }
+            onAddRadio = { title, url ->
+                onAddManualRadio(title, url)
+                showAddSourceDialog = false
             },
-            dismissButton = {
-                TextButton(onClick = { showRssDialog = false }) { Text("Cancelar") }
+        )
+    }
+
+    if (showExportDialog) {
+        ExportOpmlDialog(
+            hasSubscriptionsToExport = hasSubscriptionsToExport,
+            onDismiss = { showExportDialog = false },
+            onExportToDownloads = {
+                onExportOpmlToDownloads()
+                showExportDialog = false
+            },
+            onShareOpml = {
+                onShareOpml()
+                showExportDialog = false
+            },
+            onChooseFolder = {
+                exportOpmlLauncher.launch("freepodcast.opml")
+                showExportDialog = false
             },
         )
     }
 }
 
 @Composable
+private fun AddSourceDialog(
+    onDismiss: () -> Unit,
+    onAddPodcast: (String) -> Unit,
+    onAddRadio: (title: String, streamUrl: String) -> Unit,
+) {
+    var sourceType by remember { mutableStateOf(AddSourceType.PODCAST) }
+    var urlInput by remember { mutableStateOf("") }
+    var nameInput by remember { mutableStateOf("") }
+    var urlError by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Añadir fuente") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = sourceType == AddSourceType.PODCAST,
+                        onClick = {
+                            sourceType = AddSourceType.PODCAST
+                            urlError = null
+                        },
+                        label = { Text("Podcast (RSS)") },
+                    )
+                    FilterChip(
+                        selected = sourceType == AddSourceType.RADIO,
+                        onClick = {
+                            sourceType = AddSourceType.RADIO
+                            urlError = null
+                        },
+                        label = { Text("Radio (Stream)") },
+                    )
+                }
+
+                OutlinedTextField(
+                    value = urlInput,
+                    onValueChange = {
+                        urlInput = it
+                        if (urlError != null) urlError = null
+                    },
+                    placeholder = { Text("https://...") },
+                    singleLine = true,
+                    isError = urlError != null,
+                    supportingText = urlError?.let { error -> { Text(error) } },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (sourceType == AddSourceType.RADIO) {
+                    OutlinedTextField(
+                        value = nameInput,
+                        onValueChange = { nameInput = it },
+                        label = { Text("Nombre (opcional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val trimmedUrl = urlInput.trim()
+                    val isValidUrl = trimmedUrl.startsWith("http://", ignoreCase = true) ||
+                        trimmedUrl.startsWith("https://", ignoreCase = true)
+                    if (!isValidUrl) {
+                        urlError = "La URL debe empezar por http:// o https://"
+                        return@TextButton
+                    }
+                    when (sourceType) {
+                        AddSourceType.PODCAST -> onAddPodcast(trimmedUrl)
+                        AddSourceType.RADIO -> onAddRadio(nameInput.trim(), trimmedUrl)
+                    }
+                },
+            ) {
+                Text("Añadir")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar")
+            }
+        },
+    )
+}
+
+@Composable
+private fun ExportOpmlDialog(
+    hasSubscriptionsToExport: Boolean,
+    onDismiss: () -> Unit,
+    onExportToDownloads: () -> Unit,
+    onShareOpml: () -> Unit,
+    onChooseFolder: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Exportar OPML") },
+        text = {
+            if (!hasSubscriptionsToExport) {
+                Text("No tienes podcasts suscritos para exportar.")
+            } else {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    FilledTonalButton(
+                        onClick = onExportToDownloads,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Guardar en Descargas")
+                    }
+                    OutlinedButton(
+                        onClick = onShareOpml,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Compartir archivo OPML")
+                    }
+                    TextButton(
+                        onClick = onChooseFolder,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Elegir carpeta manualmente")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (!hasSubscriptionsToExport) {
+                TextButton(onClick = onDismiss) {
+                    Text("Cerrar")
+                }
+            }
+        },
+        dismissButton = if (hasSubscriptionsToExport) {
+            {
+                TextButton(onClick = onDismiss) {
+                    Text("Cancelar")
+                }
+            }
+        } else {
+            null
+        },
+    )
+}
+
+@Composable
 private fun PodcastDirectoryRow(
     podcast: PodcastSearchResult,
+    isSubscribed: Boolean,
     onSubscribe: () -> Unit,
 ) {
     Row(
@@ -302,8 +479,15 @@ private fun PodcastDirectoryRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onSubscribe) {
-            Icon(Icons.Outlined.Add, contentDescription = "Suscribirse")
+        IconButton(
+            onClick = onSubscribe,
+            enabled = !isSubscribed,
+        ) {
+            Icon(
+                imageVector = if (isSubscribed) Icons.Outlined.Check else Icons.Outlined.Add,
+                contentDescription = if (isSubscribed) "Suscrito" else "Suscribirse",
+                tint = if (isSubscribed) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+            )
         }
     }
 }
@@ -311,9 +495,9 @@ private fun PodcastDirectoryRow(
 @Composable
 private fun RadioDirectoryRow(
     station: RadioStationResult,
-    isFavorite: Boolean,
-    onToggleFavorite: () -> Unit,
+    isSubscribed: Boolean,
     onPlay: () -> Unit,
+    onToggleSubscription: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -338,15 +522,15 @@ private fun RadioDirectoryRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onToggleFavorite) {
-            Icon(
-                imageVector = if (isFavorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
-                contentDescription = if (isFavorite) "Quitar de favoritas" else "Marcar favorita",
-                tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
         IconButton(onClick = onPlay) {
             Icon(Icons.Outlined.PlayArrow, contentDescription = "Escuchar")
+        }
+        IconButton(onClick = onToggleSubscription) {
+            Icon(
+                imageVector = if (isSubscribed) Icons.Outlined.Check else Icons.Outlined.Add,
+                contentDescription = if (isSubscribed) "Quitar de suscripciones" else "Suscribirse",
+                tint = if (isSubscribed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

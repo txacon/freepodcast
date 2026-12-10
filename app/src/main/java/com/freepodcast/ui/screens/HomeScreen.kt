@@ -17,27 +17,36 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DownloadDone
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Radio
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
@@ -51,12 +60,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.freepodcast.data.local.db.dao.DownloadedEpisodeItem
+import com.freepodcast.data.local.db.dao.EpisodeSortOrder
 import com.freepodcast.data.local.db.dao.EpisodeSummary
+import com.freepodcast.data.local.db.dao.RecentEpisodeItem
 import com.freepodcast.data.local.db.entity.SourceType
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
 import java.util.Locale
@@ -74,21 +86,36 @@ private enum class HomeFilter {
     RADIOS,
 }
 
+private val TileActionScrim = Color.Black.copy(alpha = 0.55f)
+private val FavoriteStarTint = Color(0xFFFFD54F)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     subscriptions: List<SubscriptionEntity>,
-    recentEpisodes: List<EpisodeSummary>,
+    recentEpisodes: List<RecentEpisodeItem>,
+    hasMoreRecentEpisodes: Boolean,
     downloadedItems: List<DownloadedEpisodeItem>,
     downloadedEpisodeIds: Set<Long>,
+    activeDownloadEpisodeIds: Set<Long>,
     selectedSubscription: SubscriptionEntity?,
     selectedEpisodes: List<EpisodeSummary>,
+    episodeSortOrder: EpisodeSortOrder,
+    hasMoreSelectedEpisodes: Boolean,
+    isRefreshingFeed: Boolean,
     onSubscriptionClick: (SubscriptionEntity) -> Unit,
     onToggleFavorite: (SubscriptionEntity) -> Unit,
     onToggleAutoCleanup: () -> Unit,
+    onRefreshSelectedFeed: () -> Unit,
+    onSelectSortOrder: (EpisodeSortOrder) -> Unit,
+    onLoadMoreSelectedEpisodes: () -> Unit,
+    onOpenRecentEpisodes: () -> Unit,
+    onLoadMoreRecentEpisodes: () -> Unit,
     onDismissSubscription: () -> Unit,
     onUnsubscribe: (Long) -> Unit,
     onPlayEpisode: (EpisodeSummary, String?) -> Unit,
+    onPlayNextEpisode: (EpisodeSummary) -> Unit,
+    onAddToQueue: (EpisodeSummary) -> Unit,
     onDownloadEpisode: (EpisodeSummary) -> Unit,
     onDeleteDownload: (Long) -> Unit,
     onDeletePlayedDownloads: () -> Unit,
@@ -98,6 +125,8 @@ fun HomeScreen(
 ) {
     var quickSheet by remember { mutableStateOf(HomeQuickSheet.NONE) }
     var filter by remember { mutableStateOf(HomeFilter.ALL) }
+    var pendingUnsubscribe by remember { mutableStateOf<SubscriptionEntity?>(null) }
+    var showConfirmClearDownloads by remember { mutableStateOf(false) }
 
     val filteredSubscriptions = remember(subscriptions, filter) {
         when (filter) {
@@ -119,7 +148,10 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             FilledTonalButton(
-                onClick = { quickSheet = HomeQuickSheet.NEW_EPISODES },
+                onClick = {
+                    onOpenRecentEpisodes()
+                    quickSheet = HomeQuickSheet.NEW_EPISODES
+                },
                 modifier = Modifier.weight(1f),
             ) {
                 Icon(Icons.Outlined.NewReleases, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -199,6 +231,7 @@ fun HomeScreen(
                         subscription = sub,
                         onClick = { onSubscriptionClick(sub) },
                         onToggleFavorite = { onToggleFavorite(sub) },
+                        onRequestUnsubscribe = { pendingUnsubscribe = sub },
                     )
                 }
             }
@@ -215,7 +248,7 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
                         text = selectedSubscription.title,
@@ -224,13 +257,38 @@ fun HomeScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
+                    IconButton(onClick = onRefreshSelectedFeed) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = "Actualizar feed")
+                    }
                     FilterChip(
                         selected = selectedSubscription.autoCleanupPlayed,
                         onClick = onToggleAutoCleanup,
                         label = { Text("Auto-limpieza", style = MaterialTheme.typography.labelSmall) },
                     )
-                    IconButton(onClick = { onUnsubscribe(selectedSubscription.id) }) {
+                    IconButton(onClick = { pendingUnsubscribe = selectedSubscription }) {
                         Icon(Icons.Outlined.DeleteOutline, contentDescription = "Eliminar suscripción")
+                    }
+                }
+                if (isRefreshingFeed) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    EpisodeSortOrder.entries.forEach { order ->
+                        FilterChip(
+                            selected = episodeSortOrder == order,
+                            onClick = { onSelectSortOrder(order) },
+                            label = { Text(order.displayLabel()) },
+                        )
                     }
                 }
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
@@ -239,16 +297,24 @@ fun HomeScreen(
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
                     items(selectedEpisodes, key = { it.id }) { episode ->
-                        val isDownloaded = episode.id in downloadedEpisodeIds
                         EpisodeRow(
                             episode = episode,
-                            isDownloaded = isDownloaded,
+                            isDownloaded = episode.id in downloadedEpisodeIds,
+                            isDownloading = episode.id in activeDownloadEpisodeIds,
                             onPlay = {
                                 onPlayEpisode(episode, selectedSubscription.title)
                                 onDismissSubscription()
                             },
+                            onPlayNext = { onPlayNextEpisode(episode) },
+                            onAddToQueue = { onAddToQueue(episode) },
                             onDownload = { onDownloadEpisode(episode) },
                             onDeleteDownload = { onDeleteDownload(episode.id) },
+                        )
+                    }
+                    if (hasMoreSelectedEpisodes) {
+                        loadMoreFooter(
+                            key = "load_more_selected",
+                            onLoadMore = onLoadMoreSelectedEpisodes,
                         )
                     }
                 }
@@ -270,17 +336,26 @@ fun HomeScreen(
                     )
                 } else {
                     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                        items(recentEpisodes, key = { it.id }) { episode ->
-                            val isDownloaded = episode.id in downloadedEpisodeIds
+                        items(recentEpisodes, key = { it.episode.id }) { item ->
                             EpisodeRow(
-                                episode = episode,
-                                isDownloaded = isDownloaded,
+                                episode = item.episode,
+                                showTitle = item.showTitle,
+                                isDownloaded = item.episode.id in downloadedEpisodeIds,
+                                isDownloading = item.episode.id in activeDownloadEpisodeIds,
                                 onPlay = {
-                                    onPlayEpisode(episode, null)
+                                    onPlayEpisode(item.episode, item.showTitle)
                                     quickSheet = HomeQuickSheet.NONE
                                 },
-                                onDownload = { onDownloadEpisode(episode) },
-                                onDeleteDownload = { onDeleteDownload(episode.id) },
+                                onPlayNext = { onPlayNextEpisode(item.episode) },
+                                onAddToQueue = { onAddToQueue(item.episode) },
+                                onDownload = { onDownloadEpisode(item.episode) },
+                                onDeleteDownload = { onDeleteDownload(item.episode.id) },
+                            )
+                        }
+                        if (hasMoreRecentEpisodes) {
+                            loadMoreFooter(
+                                key = "load_more_recent",
+                                onLoadMore = onLoadMoreRecentEpisodes,
                             )
                         }
                     }
@@ -313,7 +388,7 @@ fun HomeScreen(
                             TextButton(onClick = onDeletePlayedDownloads) {
                                 Text("Limpiar escuchados", style = MaterialTheme.typography.labelMedium)
                             }
-                            TextButton(onClick = onDeleteAllDownloads) {
+                            TextButton(onClick = { showConfirmClearDownloads = true }) {
                                 Text("Vaciar", style = MaterialTheme.typography.labelMedium)
                             }
                         }
@@ -344,6 +419,70 @@ fun HomeScreen(
             }
         }
     }
+
+    pendingUnsubscribe?.let { sub ->
+        AlertDialog(
+            onDismissRequest = { pendingUnsubscribe = null },
+            title = { Text("¿Eliminar suscripción?") },
+            text = { Text("Se quitará «${sub.title}» de tu biblioteca.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onUnsubscribe(sub.id)
+                        pendingUnsubscribe = null
+                    },
+                ) {
+                    Text("Eliminar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingUnsubscribe = null }) {
+                    Text("Cancelar")
+                }
+            },
+        )
+    }
+
+    if (showConfirmClearDownloads) {
+        AlertDialog(
+            onDismissRequest = { showConfirmClearDownloads = false },
+            title = { Text("¿Vaciar todas las descargas?") },
+            text = { Text("Se borrarán los archivos locales descargados.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDeleteAllDownloads()
+                        showConfirmClearDownloads = false
+                    },
+                ) {
+                    Text("Vaciar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showConfirmClearDownloads = false }) {
+                    Text("Cancelar")
+                }
+            },
+        )
+    }
+}
+
+private fun LazyListScope.loadMoreFooter(
+    key: String,
+    onLoadMore: () -> Unit,
+) {
+    item(key = key) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            TextButton(onClick = onLoadMore) {
+                Text("Cargar más")
+            }
+        }
+    }
 }
 
 @Composable
@@ -351,7 +490,10 @@ private fun SubscriptionTile(
     subscription: SubscriptionEntity,
     onClick: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onRequestUnsubscribe: () -> Unit,
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -385,16 +527,15 @@ private fun SubscriptionTile(
                 onClick = onToggleFavorite,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .size(32.dp),
+                    .padding(6.dp)
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(TileActionScrim),
             ) {
                 Icon(
                     imageVector = if (subscription.isFavorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
-                    contentDescription = "Favorita",
-                    tint = if (subscription.isFavorite) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    },
+                    contentDescription = if (subscription.isFavorite) "Quitar de favoritas" else "Marcar favorita",
+                    tint = if (subscription.isFavorite) FavoriteStarTint else Color.White,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -414,6 +555,47 @@ private fun SubscriptionTile(
                     )
                 }
             }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp),
+            ) {
+                IconButton(
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(TileActionScrim),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.MoreVert,
+                        contentDescription = "Opciones de suscripción",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(if (subscription.isFavorite) "Quitar de favoritas" else "Marcar favorita")
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onToggleFavorite()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Eliminar suscripción") },
+                        onClick = {
+                            menuExpanded = false
+                            onRequestUnsubscribe()
+                        },
+                    )
+                }
+            }
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
@@ -429,10 +611,20 @@ private fun SubscriptionTile(
 private fun EpisodeRow(
     episode: EpisodeSummary,
     isDownloaded: Boolean,
+    isDownloading: Boolean,
     onPlay: () -> Unit,
+    onPlayNext: () -> Unit,
+    onAddToQueue: () -> Unit,
     onDownload: () -> Unit,
     onDeleteDownload: () -> Unit,
+    showTitle: String? = null,
 ) {
+    var queueMenuExpanded by remember { mutableStateOf(false) }
+    val metadata = remember(episode.durationMs, episode.playbackPositionMs, episode.isPlayed) {
+        formatEpisodeMetadata(episode)
+    }
+    val hasActiveProgress = episode.playbackPositionMs > 0L && episode.durationMs > 0L && !episode.isPlayed
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -447,22 +639,82 @@ private fun EpisodeRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (episode.durationMs > 0L) {
-                val mins = (episode.durationMs / 60_000L).coerceAtLeast(1L)
+            if (!showTitle.isNullOrBlank()) {
                 Text(
-                    text = if (episode.isPlayed) "$mins min · Escuchado" else "$mins min",
+                    text = showTitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (metadata != null) {
+                Text(
+                    text = metadata,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (hasActiveProgress) {
+                val progress = (episode.playbackPositionMs.toFloat() / episode.durationMs.toFloat())
+                    .coerceIn(0f, 1f)
+                Spacer(modifier = Modifier.height(4.dp))
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp)),
                 )
             }
         }
-        if (isDownloaded) {
-            IconButton(onClick = onDeleteDownload) {
-                Icon(Icons.Outlined.DownloadDone, contentDescription = "Eliminar descarga")
+        when {
+            isDownloading -> {
+                Box(
+                    modifier = Modifier.size(48.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                    )
+                }
             }
-        } else {
-            IconButton(onClick = onDownload) {
-                Icon(Icons.Outlined.Download, contentDescription = "Descargar")
+            isDownloaded -> {
+                IconButton(onClick = onDeleteDownload) {
+                    Icon(Icons.Outlined.DownloadDone, contentDescription = "Eliminar descarga")
+                }
+            }
+            else -> {
+                IconButton(onClick = onDownload) {
+                    Icon(Icons.Outlined.Download, contentDescription = "Descargar")
+                }
+            }
+        }
+        Box {
+            IconButton(onClick = { queueMenuExpanded = true }) {
+                Icon(Icons.Outlined.MoreVert, contentDescription = "Opciones de cola")
+            }
+            DropdownMenu(
+                expanded = queueMenuExpanded,
+                onDismissRequest = { queueMenuExpanded = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Reproducir siguiente") },
+                    onClick = {
+                        queueMenuExpanded = false
+                        onPlayNext()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Añadir a la cola") },
+                    onClick = {
+                        queueMenuExpanded = false
+                        onAddToQueue()
+                    },
+                )
             }
         }
         IconButton(onClick = onPlay) {
@@ -507,6 +759,29 @@ private fun DownloadedEpisodeRow(
             Icon(Icons.Outlined.DeleteOutline, contentDescription = "Borrar archivo")
         }
     }
+}
+
+private fun EpisodeSortOrder.displayLabel(): String = when (this) {
+    EpisodeSortOrder.NEWEST -> "Recientes"
+    EpisodeSortOrder.OLDEST -> "Antiguos"
+    EpisodeSortOrder.SHORTEST -> "Más cortos"
+    EpisodeSortOrder.UNPLAYED_FIRST -> "Sin escuchar"
+}
+
+private fun formatEpisodeMetadata(episode: EpisodeSummary): String? {
+    val parts = mutableListOf<String>()
+    if (episode.durationMs > 0L) {
+        val mins = (episode.durationMs / 60_000L).coerceAtLeast(1L)
+        parts.add("$mins min")
+    }
+    when {
+        episode.isPlayed -> parts.add("Escuchado")
+        episode.playbackPositionMs > 0L && episode.durationMs > episode.playbackPositionMs -> {
+            val remainingMins = ((episode.durationMs - episode.playbackPositionMs) / 60_000L).coerceAtLeast(1L)
+            parts.add("$remainingMins min restantes")
+        }
+    }
+    return if (parts.isEmpty()) null else parts.joinToString(" · ")
 }
 
 private fun formatBytes(bytes: Long): String {
