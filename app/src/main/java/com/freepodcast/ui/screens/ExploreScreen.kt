@@ -3,6 +3,7 @@ package com.freepodcast.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -26,6 +28,8 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.RssFeed
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -62,10 +66,12 @@ private enum class ExploreFilter {
 @Composable
 fun ExploreScreen(
     results: UnifiedSearchResult,
+    favoriteRadioUrls: Set<String>,
     isSearching: Boolean,
     onSearch: (String) -> Unit,
     onSubscribePodcast: (PodcastSearchResult) -> Unit,
-    onSubscribeAndPlayRadio: (RadioStationResult) -> Unit,
+    onPlayRadio: (RadioStationResult) -> Unit,
+    onToggleRadioFavorite: (RadioStationResult) -> Unit,
     onAddRssUrl: (String) -> Unit,
     onImportOpml: (android.net.Uri) -> Unit,
     onExportOpml: (android.net.Uri) -> Unit,
@@ -73,6 +79,7 @@ fun ExploreScreen(
 ) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(ExploreFilter.ALL) }
+    var onlyFavoriteRadios by remember { mutableStateOf(false) }
     var showRssDialog by remember { mutableStateOf(false) }
 
     val importOpmlLauncher = rememberLauncherForActivityResult(
@@ -82,6 +89,14 @@ fun ExploreScreen(
     val exportOpmlLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/x-opml"),
     ) { uri -> uri?.let(onExportOpml) }
+
+    val displayedStations = remember(results.stations, favoriteRadioUrls, onlyFavoriteRadios) {
+        if (onlyFavoriteRadios) {
+            results.stations.filter { it.streamUrl in favoriteRadioUrls }
+        } else {
+            results.stations
+        }
+    }
 
     Column(
         modifier = modifier
@@ -107,23 +122,46 @@ fun ExploreScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
         Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FilterChip(
-                selected = filter == ExploreFilter.ALL,
-                onClick = { filter = ExploreFilter.ALL },
+                selected = filter == ExploreFilter.ALL && !onlyFavoriteRadios,
+                onClick = {
+                    filter = ExploreFilter.ALL
+                    onlyFavoriteRadios = false
+                },
                 label = { Text("Todo") },
             )
             FilterChip(
                 selected = filter == ExploreFilter.PODCASTS,
-                onClick = { filter = ExploreFilter.PODCASTS },
+                onClick = {
+                    filter = ExploreFilter.PODCASTS
+                    onlyFavoriteRadios = false
+                },
                 label = { Text("Podcasts") },
             )
             FilterChip(
-                selected = filter == ExploreFilter.RADIO,
-                onClick = { filter = ExploreFilter.RADIO },
+                selected = filter == ExploreFilter.RADIO && !onlyFavoriteRadios,
+                onClick = {
+                    filter = ExploreFilter.RADIO
+                    onlyFavoriteRadios = false
+                },
                 label = { Text("Radios") },
+            )
+            FilterChip(
+                selected = onlyFavoriteRadios,
+                onClick = {
+                    onlyFavoriteRadios = !onlyFavoriteRadios
+                    if (onlyFavoriteRadios) filter = ExploreFilter.RADIO
+                },
+                leadingIcon = {
+                    Icon(Icons.Outlined.Star, contentDescription = null, modifier = Modifier.size(16.dp))
+                },
+                label = { Text("Radios fav.") },
             )
         }
 
@@ -165,43 +203,42 @@ fun ExploreScreen(
             contentPadding = PaddingValues(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (filter != ExploreFilter.RADIO && results.podcasts.isNotEmpty()) {
+            if (filter != ExploreFilter.RADIO && !onlyFavoriteRadios && results.podcasts.isNotEmpty()) {
                 item(key = "hdr_podcasts") {
                     Text(
-                        text = "Podcasts",
+                        text = if (query.isBlank()) "Podcasts recomendados" else "Podcasts",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
                 items(results.podcasts, key = { "pod_${it.feedUrl}" }) { podcast ->
-                    DirectoryRow(
-                        title = podcast.title,
-                        subtitle = "${podcast.subtitle} · ${podcast.provider.name}",
-                        artworkUrl = podcast.artworkUrl,
-                        actionIcon = Icons.Outlined.Add,
-                        actionDescription = "Suscribirse",
-                        onAction = { onSubscribePodcast(podcast) },
+                    PodcastDirectoryRow(
+                        podcast = podcast,
+                        onSubscribe = { onSubscribePodcast(podcast) },
                     )
                 }
             }
 
-            if (filter != ExploreFilter.PODCASTS && results.stations.isNotEmpty()) {
+            if (filter != ExploreFilter.PODCASTS && displayedStations.isNotEmpty()) {
                 item(key = "hdr_radios") {
                     Text(
-                        text = "Radio en vivo",
+                        text = when {
+                            onlyFavoriteRadios -> "Radios favoritas"
+                            query.isBlank() -> "Radios populares"
+                            else -> "Radio en vivo"
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(top = 6.dp),
                     )
                 }
-                items(results.stations, key = { "rad_${it.streamUrl}" }) { station ->
-                    DirectoryRow(
-                        title = station.title,
-                        subtitle = station.subtitle.ifBlank { "Stream en vivo" },
-                        artworkUrl = station.artworkUrl,
-                        actionIcon = Icons.Outlined.PlayArrow,
-                        actionDescription = "Escuchar y guardar",
-                        onAction = { onSubscribeAndPlayRadio(station) },
+                items(displayedStations, key = { "rad_${it.streamUrl}" }) { station ->
+                    val isFav = station.streamUrl in favoriteRadioUrls
+                    RadioDirectoryRow(
+                        station = station,
+                        isFavorite = isFav,
+                        onToggleFavorite = { onToggleRadioFavorite(station) },
+                        onPlay = { onPlayRadio(station) },
                     )
                 }
             }
@@ -238,13 +275,9 @@ fun ExploreScreen(
 }
 
 @Composable
-private fun DirectoryRow(
-    title: String,
-    subtitle: String,
-    artworkUrl: String?,
-    actionIcon: androidx.compose.ui.graphics.vector.ImageVector,
-    actionDescription: String,
-    onAction: () -> Unit,
+private fun PodcastDirectoryRow(
+    podcast: PodcastSearchResult,
+    onSubscribe: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -252,42 +285,93 @@ private fun DirectoryRow(
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (!artworkUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = artworkUrl,
-                    contentDescription = title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Icon(Icons.Outlined.Radio, contentDescription = null, modifier = Modifier.size(22.dp))
-            }
-        }
+        DirectoryArtwork(artworkUrl = podcast.artworkUrl, contentDescription = podcast.title)
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = title,
+                text = podcast.title,
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = subtitle,
+                text = "${podcast.subtitle} · ${podcast.provider.name}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onAction) {
-            Icon(actionIcon, contentDescription = actionDescription)
+        IconButton(onClick = onSubscribe) {
+            Icon(Icons.Outlined.Add, contentDescription = "Suscribirse")
+        }
+    }
+}
+
+@Composable
+private fun RadioDirectoryRow(
+    station: RadioStationResult,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+    onPlay: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        DirectoryArtwork(artworkUrl = station.artworkUrl, contentDescription = station.title)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = station.title,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = station.subtitle.ifBlank { "Stream en vivo" },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(onClick = onToggleFavorite) {
+            Icon(
+                imageVector = if (isFavorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                contentDescription = if (isFavorite) "Quitar de favoritas" else "Marcar favorita",
+                tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        IconButton(onClick = onPlay) {
+            Icon(Icons.Outlined.PlayArrow, contentDescription = "Escuchar")
+        }
+    }
+}
+
+@Composable
+private fun DirectoryArtwork(
+    artworkUrl: String?,
+    contentDescription: String,
+) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!artworkUrl.isNullOrBlank()) {
+            AsyncImage(
+                model = artworkUrl,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Icon(Icons.Outlined.Radio, contentDescription = null, modifier = Modifier.size(22.dp))
         }
     }
 }

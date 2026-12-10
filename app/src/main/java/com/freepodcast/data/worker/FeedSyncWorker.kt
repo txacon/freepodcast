@@ -30,10 +30,9 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Batched background RSS refresh + auto-cleanup worker.
- * - Runs at most once every 12h on unmetered (Wi-Fi) networks when battery is not low.
- * - Fetches feeds in bounded parallel bursts (`limitedParallelism(4)`) into memory.
- * - Commits ALL newly parsed episodes, subscription metadata, and cleanup deletions in
- *   batched SQLite WAL transactions (zero DB queries inside loops).
+ * - Processes feeds in bounded chunks (`FEED_CHUNK_SIZE = 8`, `limitedParallelism(4)`) so
+ *   parsed XML episodes do not accumulate unboundedly in RAM across large subscription lists.
+ * - Commits each chunk's episodes (in sub-chunks of 250) and metadata in a single Room WAL transaction.
  */
 class FeedSyncWorker(
     appContext: Context,
@@ -48,62 +47,65 @@ class FeedSyncWorker(
         val podcasts = db.subscriptionDao().getByType(SourceType.PODCAST)
         val now = System.currentTimeMillis()
         val syncDispatcher = Dispatchers.IO.limitedParallelism(MAX_CONCURRENT_FEEDS)
+        var anyTransientError = false
 
-        val fetchResults = coroutineScope {
-            podcasts.map { sub ->
-                async(syncDispatcher) {
-                    fetchSingleFeed(httpClient, sub)
-                }
-            }.awaitAll()
-        }
-
-        val updatedFeeds = fetchResults.filterIsInstance<FetchResult.Updated>()
-        if (updatedFeeds.isNotEmpty()) {
-            val allEpisodes = updatedFeeds.flatMap { result ->
-                result.parsed.episodes.map { ep ->
-                    EpisodeEntity(
-                        subscriptionId = result.subscription.id,
-                        guid = ep.guid,
-                        title = ep.title,
-                        descriptionHtml = ep.descriptionHtml,
-                        audioUrl = ep.audioUrl,
-                        mimeType = ep.mimeType,
-                        durationMs = ep.durationMs,
-                        publishedAt = ep.publishedAt,
-                        artworkUrl = ep.artworkUrl,
-                    )
-                }
+        for (feedChunk in podcasts.chunked(FEED_CHUNK_SIZE)) {
+            val fetchResults = coroutineScope {
+                feedChunk.map { sub ->
+                    async(syncDispatcher) {
+                        fetchSingleFeed(httpClient, sub)
+                    }
+                }.awaitAll()
             }
 
-            // Single WAL transaction for all updated feeds & episodes.
-            db.withTransaction {
-                if (allEpisodes.isNotEmpty()) {
-                    db.episodeDao().insertNewEpisodes(allEpisodes)
+            if (fetchResults.any { it is FetchResult.TransientError }) {
+                anyTransientError = true
+            }
+
+            val updatedFeeds = fetchResults.filterIsInstance<FetchResult.Updated>()
+            if (updatedFeeds.isNotEmpty()) {
+                val chunkEpisodes = updatedFeeds.flatMap { result ->
+                    result.parsed.episodes.map { ep ->
+                        EpisodeEntity(
+                            subscriptionId = result.subscription.id,
+                            guid = ep.guid,
+                            title = ep.title,
+                            descriptionHtml = ep.descriptionHtml,
+                            audioUrl = ep.audioUrl,
+                            mimeType = ep.mimeType,
+                            durationMs = ep.durationMs,
+                            publishedAt = ep.publishedAt,
+                            artworkUrl = ep.artworkUrl,
+                        )
+                    }
                 }
-                val subDao = db.subscriptionDao()
-                for (item in updatedFeeds) {
-                    subDao.updateSyncMetadata(
-                        id = item.subscription.id,
-                        title = item.parsed.title.ifBlank { item.subscription.title },
-                        author = item.parsed.author.ifBlank { item.subscription.author },
-                        description = item.parsed.description.ifBlank { item.subscription.description },
-                        artworkUrl = item.parsed.artworkUrl,
-                        websiteUrl = item.parsed.websiteUrl,
-                        etag = item.etag,
-                        lastModified = item.lastModified,
-                        syncedAt = now,
-                    )
+
+                db.withTransaction {
+                    val episodeDao = db.episodeDao()
+                    chunkEpisodes.chunked(EPISODE_INSERT_BATCH_SIZE).forEach { batch ->
+                        episodeDao.insertNewEpisodes(batch)
+                    }
+                    val subDao = db.subscriptionDao()
+                    for (item in updatedFeeds) {
+                        subDao.updateSyncMetadata(
+                            id = item.subscription.id,
+                            title = item.parsed.title.ifBlank { item.subscription.title },
+                            author = item.parsed.author.ifBlank { item.subscription.author },
+                            description = item.parsed.description.ifBlank { item.subscription.description },
+                            artworkUrl = item.parsed.artworkUrl,
+                            websiteUrl = item.parsed.websiteUrl,
+                            etag = item.etag,
+                            lastModified = item.lastModified,
+                            syncedAt = now,
+                        )
+                    }
                 }
             }
         }
 
         cleanupPlayedDownloads(db)
 
-        if (fetchResults.any { it is FetchResult.TransientError }) {
-            Result.retry()
-        } else {
-            Result.success()
-        }
+        if (anyTransientError) Result.retry() else Result.success()
     }
 
     private fun fetchSingleFeed(
@@ -175,6 +177,8 @@ class FeedSyncWorker(
         private const val UNIQUE_WORK_NAME = "freepodcast_batched_feed_sync"
         private const val SYNC_INTERVAL_HOURS = 12L
         private const val MAX_CONCURRENT_FEEDS = 4
+        private const val FEED_CHUNK_SIZE = 8
+        private const val EPISODE_INSERT_BATCH_SIZE = 250
         private const val SQL_BATCH_LIMIT = 500
 
         fun schedulePeriodicSync(context: Context) {

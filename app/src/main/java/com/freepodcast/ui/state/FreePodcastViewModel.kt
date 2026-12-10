@@ -4,7 +4,8 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.freepodcast.data.local.db.entity.EpisodeEntity
+import com.freepodcast.data.local.db.dao.DownloadedEpisodeItem
+import com.freepodcast.data.local.db.dao.EpisodeSummary
 import com.freepodcast.data.local.db.entity.SourceType
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
 import com.freepodcast.data.remote.directory.UnifiedDirectoryRepository
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -44,16 +46,23 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     val subscriptions: StateFlow<List<SubscriptionEntity>> = libraryRepo.observeSubscriptions()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val recentEpisodes: StateFlow<List<EpisodeEntity>> = libraryRepo.observeRecentEpisodes()
+    val favoriteRadioUrls: StateFlow<Set<String>> = libraryRepo.observeFavoriteRadioUrls()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    val recentEpisodes: StateFlow<List<EpisodeSummary>> = libraryRepo.observeRecentEpisodes()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val downloadedEpisodes: StateFlow<List<EpisodeEntity>> = libraryRepo.observeDownloadedEpisodes()
+    val downloadedItems: StateFlow<List<DownloadedEpisodeItem>> = libraryRepo.observeDownloadedEpisodeItems()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val downloadedEpisodeIds: StateFlow<Set<Long>> = downloadedItems
+        .map { list -> list.map { it.episode.id }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     private val _selectedSubscription = MutableStateFlow<SubscriptionEntity?>(null)
     val selectedSubscription: StateFlow<SubscriptionEntity?> = _selectedSubscription.asStateFlow()
 
-    val selectedEpisodes: StateFlow<List<EpisodeEntity>> = _selectedSubscription
+    val selectedEpisodes: StateFlow<List<EpisodeSummary>> = _selectedSubscription
         .flatMapLatest { sub ->
             if (sub == null) flowOf(emptyList())
             else libraryRepo.observeEpisodesForSubscription(sub.id)
@@ -68,6 +77,10 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+
+    init {
+        loadDefaultDirectory()
+    }
 
     fun setUiVisible(visible: Boolean) {
         playerHolder.setUiVisible(visible)
@@ -88,25 +101,74 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun playEpisode(episode: EpisodeEntity, showTitle: String? = null) {
+    fun toggleSubscriptionFavorite(subscription: SubscriptionEntity) {
         viewModelScope.launch {
-            val playableUri = libraryRepo.resolvePlayableUri(episode)
-            val resolvedTitle = showTitle
-                ?: libraryRepo.getSubscription(episode.subscriptionId)?.title
-                ?: "Podcast"
-            playerHolder.playEpisode(episode, resolvedTitle, playableUri)
+            libraryRepo.setFavorite(subscription.id, !subscription.isFavorite)
         }
     }
 
-    fun downloadEpisode(episode: EpisodeEntity) {
+    fun toggleSelectedAutoCleanup() {
+        val current = _selectedSubscription.value ?: return
+        val next = !current.autoCleanupPlayed
+        _selectedSubscription.value = current.copy(autoCleanupPlayed = next)
+        viewModelScope.launch {
+            libraryRepo.setAutoCleanup(current.id, next)
+        }
+    }
+
+    fun playEpisode(episode: EpisodeSummary, showTitle: String? = null) {
+        viewModelScope.launch {
+            val payload = libraryRepo.getPlayableEpisodePayload(episode.id, showTitle) ?: return@launch
+            playerHolder.playEpisode(payload.episode, payload.showTitle, payload.playableUri)
+        }
+    }
+
+    fun downloadEpisode(episode: EpisodeSummary) {
         viewModelScope.launch {
             libraryRepo.enqueueDownload(episode)
             _statusMessage.value = "Descarga iniciada"
         }
     }
 
+    fun deleteDownload(episodeId: Long) {
+        viewModelScope.launch {
+            libraryRepo.deleteDownload(episodeId)
+            _statusMessage.value = "Descarga eliminada"
+        }
+    }
+
+    fun deletePlayedDownloads() {
+        viewModelScope.launch {
+            val count = libraryRepo.deletePlayedDownloads()
+            _statusMessage.value = if (count > 0) {
+                "Eliminados $count episodios escuchados"
+            } else {
+                "No hay descargas escuchadas"
+            }
+        }
+    }
+
+    fun deleteAllDownloads() {
+        viewModelScope.launch {
+            val count = libraryRepo.deleteAllDownloads()
+            _statusMessage.value = if (count > 0) {
+                "Liberadas $count descargas"
+            } else {
+                "Sin descargas para eliminar"
+            }
+        }
+    }
+
     fun refreshDownloads() {
         viewModelScope.launch { libraryRepo.syncDownloadStatuses() }
+    }
+
+    fun loadDefaultDirectory() {
+        viewModelScope.launch {
+            _isSearching.value = true
+            _searchResults.value = directoryRepo.loadDefaultCatalog()
+            _isSearching.value = false
+        }
     }
 
     fun searchDirectory(query: String) {
@@ -132,11 +194,18 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    fun subscribeAndPlayRadio(station: RadioStationResult) {
+    fun playRadioStation(station: RadioStationResult) {
+        playerHolder.playRadioResult(station)
+    }
+
+    fun toggleDirectoryRadioFavorite(station: RadioStationResult) {
         viewModelScope.launch {
-            libraryRepo.subscribeRadioStation(station)
-            playerHolder.playRadioResult(station)
-            _statusMessage.value = "Emisora guardada"
+            val isNowFavorite = libraryRepo.toggleRadioFavoriteFromDirectory(station)
+            _statusMessage.value = if (isNowFavorite) {
+                "Emisora añadida a favoritas"
+            } else {
+                "Emisora quitada de favoritas"
+            }
         }
     }
 
@@ -169,7 +238,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
                 _statusMessage.value = "No se pudo guardar el archivo OPML"
                 return@launch
             }
-            out.bufferedWriter().use { it.write(xml) }
+            out.bufferedWriter(Charsets.UTF_8).use { it.write(xml) }
             _statusMessage.value = "Lista OPML exportada"
         }
     }

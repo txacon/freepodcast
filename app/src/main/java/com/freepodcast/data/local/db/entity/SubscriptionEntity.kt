@@ -14,9 +14,10 @@ enum class SourceType {
     tableName = "subscriptions",
     indices = [
         Index(value = ["feed_url"], unique = true),
-        Index(value = ["source_type"]),
+        Index(value = ["source_type", "is_favorite"]),
         Index(value = ["title"]),
         Index(value = ["auto_cleanup_played"]),
+        Index(value = ["is_favorite"]),
     ],
 )
 data class SubscriptionEntity(
@@ -67,6 +68,9 @@ data class SubscriptionEntity(
 
     @ColumnInfo(name = "auto_cleanup_played")
     val autoCleanupPlayed: Boolean = true,
+
+    @ColumnInfo(name = "is_favorite")
+    val isFavorite: Boolean = false,
 
     @ColumnInfo(name = "created_at")
     val createdAt: Long = System.currentTimeMillis(),

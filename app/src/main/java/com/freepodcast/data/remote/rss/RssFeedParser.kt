@@ -3,6 +3,7 @@ package com.freepodcast.data.remote.rss
 import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlPullParserException
+import java.io.BufferedInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.time.Instant
@@ -29,11 +30,15 @@ object RssFeedParser {
         DateTimeFormatter.ISO_ZONED_DATE_TIME,
     )
 
+    private const val STREAM_BUFFER_BYTES = 32 * 1024
+
     @Throws(XmlPullParserException::class, IOException::class)
     fun parse(inputStream: InputStream): ParsedFeed {
+        val buffered = inputStream as? BufferedInputStream
+            ?: BufferedInputStream(inputStream, STREAM_BUFFER_BYTES)
         val parser = Xml.newPullParser().apply {
             setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
-            setInput(inputStream, null)
+            setInput(buffered, null)
         }
         parser.nextTag()
         return readRss(parser)

@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "podcasts": [
+    {
+      "title": "Talking Kotlin",
+      "subtitle": "JetBrains · Kotlin",
+      "feedUrl": "https://talkingkotlin.com/feed"
+    },
+    {
+      "title": "Android Developers Backstage",
+      "subtitle": "Google Android Engineering",
+      "feedUrl": "https://adbackstage.libsyn.com/rss"
+    }
+  ],
+  "radios": [
+    {
+      "title": "SomaFM: Groove Salad",
+      "subtitle": "AAC · 128kbps · Ambient / Chill",
+      "streamUrl": "http://ice2.somafm.com/groovesalad-128-aac",
+      "codec": "AAC",
+      "bitrateKbps": 128,
+      "isHls": false,
+      "countryCode": "US"
+    },
+    {
+      "title": "SomaFM: Groove Salad (HLS)",
+      "subtitle": "HLS · 320kbps · Ambient / Chill",
+      "streamUrl": "https://hls.somafm.com/hls/groovesalad/320k/program.m3u8",
+      "codec": "AAC",
+      "bitrateKbps": 320,
+      "isHls": true,
+      "countryCode": "US"
+    },
+    {
+      "title": "Radio Paradise: Main Mix",
+      "subtitle": "AAC · 320kbps · Eclectic Rock",
+      "streamUrl": "http://stream.radioparadise.com/aac-320",
+      "codec": "AAC",
+      "bitrateKbps": 320,
+      "isHls": false,
+      "countryCode": "US"
+    }
+  ]
+}

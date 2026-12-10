@@ -1,6 +1,7 @@
 package com.freepodcast.domain.model
 
 enum class DirectoryProvider {
+    BUILTIN,
     ITUNES,
     FYYD,
     PODCAST_INDEX,

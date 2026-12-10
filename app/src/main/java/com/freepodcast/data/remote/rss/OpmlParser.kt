@@ -4,6 +4,7 @@ import android.util.Xml
 import com.freepodcast.data.local.db.entity.SourceType
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
 import org.xmlpull.v1.XmlPullParser
+import java.io.BufferedInputStream
 import java.io.InputStream
 import java.io.StringWriter
 
@@ -18,10 +19,14 @@ data class OpmlEntry(
  */
 object OpmlParser {
 
+    private const val STREAM_BUFFER_BYTES = 32 * 1024
+
     fun parse(inputStream: InputStream): List<OpmlEntry> {
+        val buffered = inputStream as? BufferedInputStream
+            ?: BufferedInputStream(inputStream, STREAM_BUFFER_BYTES)
         val parser = Xml.newPullParser().apply {
             setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-            setInput(inputStream, null)
+            setInput(buffered, null)
         }
 
         val entries = ArrayList<OpmlEntry>()

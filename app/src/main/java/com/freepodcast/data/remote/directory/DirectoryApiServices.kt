@@ -44,12 +44,18 @@ data class FyydPodcastDto(
     val author: String? = null,
     val xmlURL: String? = null,
     val imgURL: String? = null,
+    val thumbImageURL: String? = null,
 )
 
 interface FyydApiService {
     @GET("0.2/search/podcast")
     suspend fun searchPodcasts(
         @Query("title") query: String,
+        @Query("count") limit: Int = 20,
+    ): FyydSearchResponse
+
+    @GET("0.2/feature/podcast/hot")
+    suspend fun getHotPodcasts(
         @Query("count") limit: Int = 20,
     ): FyydSearchResponse
 }
@@ -106,5 +112,11 @@ interface RadioBrowserApiService {
         @Query("hidebroken") hideBroken: Boolean = true,
         @Query("order") order: String = "clickcount",
         @Query("reverse") reverse: Boolean = true,
+    ): List<RadioBrowserStationDto>
+
+    @GET("json/stations/topvote")
+    suspend fun getTopStations(
+        @Query("limit") limit: Int = 30,
+        @Query("hidebroken") hideBroken: Boolean = true,
     ): List<RadioBrowserStationDto>
 }

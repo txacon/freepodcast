@@ -45,8 +45,10 @@ fun FreePodcastRoot(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val subscriptions by viewModel.subscriptions.collectAsStateWithLifecycle()
+    val favoriteRadioUrls by viewModel.favoriteRadioUrls.collectAsStateWithLifecycle()
     val recentEpisodes by viewModel.recentEpisodes.collectAsStateWithLifecycle()
-    val downloadedEpisodes by viewModel.downloadedEpisodes.collectAsStateWithLifecycle()
+    val downloadedItems by viewModel.downloadedItems.collectAsStateWithLifecycle()
+    val downloadedEpisodeIds by viewModel.downloadedEpisodeIds.collectAsStateWithLifecycle()
     val selectedSubscription by viewModel.selectedSubscription.collectAsStateWithLifecycle()
     val selectedEpisodes by viewModel.selectedEpisodes.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
@@ -54,7 +56,6 @@ fun FreePodcastRoot(
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
 
-    // Activate UI progress ticker only while the Activity is in STARTED state.
     LifecycleStartEffect(Unit) {
         viewModel.setUiVisible(true)
         onStopOrDispose {
@@ -107,23 +108,31 @@ fun FreePodcastRoot(
             RootTab.HOME -> HomeScreen(
                 subscriptions = subscriptions,
                 recentEpisodes = recentEpisodes,
-                downloadedEpisodes = downloadedEpisodes,
+                downloadedItems = downloadedItems,
+                downloadedEpisodeIds = downloadedEpisodeIds,
                 selectedSubscription = selectedSubscription,
                 selectedEpisodes = selectedEpisodes,
                 onSubscriptionClick = viewModel::onSubscriptionTap,
+                onToggleFavorite = viewModel::toggleSubscriptionFavorite,
+                onToggleAutoCleanup = viewModel::toggleSelectedAutoCleanup,
                 onDismissSubscription = { viewModel.selectSubscription(null) },
                 onUnsubscribe = viewModel::unsubscribe,
                 onPlayEpisode = viewModel::playEpisode,
                 onDownloadEpisode = viewModel::downloadEpisode,
+                onDeleteDownload = viewModel::deleteDownload,
+                onDeletePlayedDownloads = viewModel::deletePlayedDownloads,
+                onDeleteAllDownloads = viewModel::deleteAllDownloads,
                 onOpenDownloads = viewModel::refreshDownloads,
                 modifier = Modifier.padding(innerPadding),
             )
             RootTab.EXPLORE -> ExploreScreen(
                 results = searchResults,
+                favoriteRadioUrls = favoriteRadioUrls,
                 isSearching = isSearching,
                 onSearch = viewModel::searchDirectory,
                 onSubscribePodcast = viewModel::subscribePodcast,
-                onSubscribeAndPlayRadio = viewModel::subscribeAndPlayRadio,
+                onPlayRadio = viewModel::playRadioStation,
+                onToggleRadioFavorite = viewModel::toggleDirectoryRadioFavorite,
                 onAddRssUrl = viewModel::subscribeRssUrl,
                 onImportOpml = viewModel::importOpml,
                 onExportOpml = viewModel::exportOpml,
