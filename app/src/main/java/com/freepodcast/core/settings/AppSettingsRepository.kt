@@ -27,6 +27,8 @@ data class AppSettings(
     val seekBackSeconds: Int = 15,
     val seekForwardSeconds: Int = 30,
     val defaultPlaybackSpeed: Float = 1.0f,
+    val skipSilenceEnabled: Boolean = false,
+    val voiceBoostEnabled: Boolean = false,
     val syncIntervalHours: Int = 12,
     val globalAutoCleanup: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.OLED_BLACK,
@@ -90,6 +92,14 @@ class AppSettingsRepository private constructor(context: Context) {
     fun setDefaultPlaybackSpeed(speed: Float) {
         val normalized = speed.coerceIn(MIN_SPEED, MAX_SPEED)
         updateSettings { it.copy(defaultPlaybackSpeed = normalized) }
+    }
+
+    fun setSkipSilenceEnabled(enabled: Boolean) {
+        updateSettings { it.copy(skipSilenceEnabled = enabled) }
+    }
+
+    fun setVoiceBoostEnabled(enabled: Boolean) {
+        updateSettings { it.copy(voiceBoostEnabled = enabled) }
     }
 
     fun setSyncIntervalHours(hours: Int) {
@@ -163,6 +173,14 @@ class AppSettingsRepository private constructor(context: Context) {
                 KEY_DEFAULT_PLAYBACK_SPEED,
                 defaults.defaultPlaybackSpeed,
             ).coerceIn(MIN_SPEED, MAX_SPEED),
+            skipSilenceEnabled = prefs.getBoolean(
+                KEY_SKIP_SILENCE,
+                defaults.skipSilenceEnabled,
+            ),
+            voiceBoostEnabled = prefs.getBoolean(
+                KEY_VOICE_BOOST,
+                defaults.voiceBoostEnabled,
+            ),
             syncIntervalHours = normalizeSyncInterval(
                 prefs.getInt(KEY_SYNC_INTERVAL_HOURS, defaults.syncIntervalHours),
             ),
@@ -186,6 +204,8 @@ class AppSettingsRepository private constructor(context: Context) {
             .putInt(KEY_SEEK_BACK_SECONDS, settings.seekBackSeconds)
             .putInt(KEY_SEEK_FORWARD_SECONDS, settings.seekForwardSeconds)
             .putFloat(KEY_DEFAULT_PLAYBACK_SPEED, settings.defaultPlaybackSpeed)
+            .putBoolean(KEY_SKIP_SILENCE, settings.skipSilenceEnabled)
+            .putBoolean(KEY_VOICE_BOOST, settings.voiceBoostEnabled)
             .putInt(KEY_SYNC_INTERVAL_HOURS, settings.syncIntervalHours)
             .putBoolean(KEY_GLOBAL_AUTO_CLEANUP, settings.globalAutoCleanup)
             .putString(KEY_THEME_MODE, settings.themeMode.name)
@@ -211,6 +231,8 @@ class AppSettingsRepository private constructor(context: Context) {
         private const val KEY_SEEK_BACK_SECONDS = "seek_back_seconds"
         private const val KEY_SEEK_FORWARD_SECONDS = "seek_forward_seconds"
         private const val KEY_DEFAULT_PLAYBACK_SPEED = "default_playback_speed"
+        private const val KEY_SKIP_SILENCE = "skip_silence"
+        private const val KEY_VOICE_BOOST = "voice_boost"
         private const val KEY_SYNC_INTERVAL_HOURS = "sync_interval_hours"
         private const val KEY_GLOBAL_AUTO_CLEANUP = "global_auto_cleanup"
         private const val KEY_THEME_MODE = "theme_mode"

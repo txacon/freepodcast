@@ -156,6 +156,45 @@ class PlayerControllerHolder(
         mc.play()
     }
 
+    fun playPreviewEpisode(
+        title: String,
+        showTitle: String,
+        audioUrl: String,
+        artworkUrl: String?,
+        descriptionHtml: String,
+        defaultSpeed: Float = 1.0f,
+    ) {
+        val mc = controller ?: return
+        _uiState.update { it.copy(errorMessage = null) }
+        val extras = Bundle().apply {
+            putBoolean(FreePodcastMediaService.EXTRA_IS_LIVE_RADIO, false)
+            putString(FreePodcastMediaService.EXTRA_DESCRIPTION_HTML, descriptionHtml)
+            putString(FreePodcastMediaService.EXTRA_STREAM_URL, audioUrl)
+            putBoolean(FreePodcastMediaService.EXTRA_IS_LOCAL_FILE, false)
+        }
+        val metadata = MediaMetadata.Builder()
+            .setTitle(title)
+            .setArtist(showTitle)
+            .setAlbumTitle(showTitle)
+            .setArtworkUri(artworkUrl?.takeIf { it.isNotBlank() }?.let(Uri::parse))
+            .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
+            .setIsPlayable(true)
+            .setIsBrowsable(false)
+            .setExtras(extras)
+            .build()
+
+        val mediaItem = MediaItem.Builder()
+            .setMediaId("preview_${audioUrl.hashCode()}")
+            .setUri(audioUrl)
+            .setMediaMetadata(metadata)
+            .build()
+
+        mc.setMediaItem(mediaItem)
+        mc.setPlaybackSpeed(defaultSpeed.coerceIn(0.5f, 2.5f))
+        mc.prepare()
+        mc.play()
+    }
+
     fun playQueue(payloads: List<PlayableEpisodePayload>, startIndex: Int = 0) {
         val mc = controller ?: return
         if (payloads.isEmpty()) return

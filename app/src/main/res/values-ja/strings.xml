@@ -13,6 +13,7 @@
     <!-- Home header & filters -->
     <string name="home_title">ホーム</string>
     <string name="home_new_episodes">新着</string>
+    <string name="home_history">履歴</string>
     <string name="home_downloads_count">保存済み (%1$d)</string>
     <string name="filter_all">すべて</string>
     <string name="filter_favorites">お気に入り</string>
@@ -23,6 +24,7 @@
     <string name="empty_favorites">お気に入りの局や番組はありません。\n「探す」や「ホーム」で星をタップしてください。</string>
     <string name="empty_subscriptions">登録がありません。\n「探す」からポッドキャストやラジオを検索できます。</string>
     <string name="empty_recent_episodes">未再生のエピソードはありません。</string>
+    <string name="empty_history">最近の再生履歴はまだありません。</string>
     <string name="empty_downloads">ダウンロード済みのエピソードはありません。</string>
     <string name="empty_search_results">結果が見つかりませんでした。</string>
 
@@ -31,6 +33,7 @@
     <string name="label_podcast">ポッドキャスト</string>
     <string name="label_live_radio">ライブ配信</string>
     <string name="label_auto_cleanup">自動削除</string>
+    <string name="label_auto_download">自動保存</string>
     <string name="label_load_more">もっと見る</string>
     <string name="label_retry">再試行</string>
     <string name="label_cancel">キャンセル</string>
@@ -61,6 +64,7 @@
     <string name="action_more_options">その他のオプション</string>
     <string name="action_subscribe">登録</string>
     <string name="action_subscribed">登録済み</string>
+    <string name="action_add_bookmark">ブックマーク</string>
     <string name="action_listen">聴く</string>
     <string name="action_search">検索</string>
     <string name="action_clear_search">検索をクリア</string>
@@ -106,6 +110,21 @@
     <string name="export_choose_folder">フォルダを手動で選択</string>
     <string name="chooser_share_opml">OPMLを共有</string>
 
+    <!-- Podcast preview & Radio filters -->
+    <string name="preview_loading">エピソードを読み込み中…</string>
+    <string name="preview_error">このポッドキャストフィードを読み込めませんでした。</string>
+    <string name="preview_episodes_count">最新 %1$d 件のエピソード (プレビュー)</string>
+    <string name="preview_no_episodes">このフィードにエピソードが見つかりませんでした。</string>
+    <string name="preview_playing_notice">登録せずにプレビュー再生中</string>
+    <string name="radio_filter_top">人気</string>
+    <string name="radio_filter_my_country">国内</string>
+    <string name="radio_tag_news">ニュース</string>
+    <string name="radio_tag_music">音楽</string>
+    <string name="radio_tag_jazz">ジャズ</string>
+    <string name="radio_tag_electronic">エレクトロ</string>
+    <string name="radio_tag_classical">クラシック</string>
+    <string name="radio_tag_rock">ロック</string>
+
     <!-- Player, Queue & Info tab -->
     <string name="player_nothing_playing">再生中の項目はありません</string>
     <string name="player_connecting">接続中…</string>
@@ -131,6 +150,10 @@
     <string name="info_quality">音質</string>
     <string name="info_stream_url">ストリームURL</string>
     <string name="info_no_notes">説明はありません。</string>
+    <string name="info_timestamps_hint">ノート内のタイムスタンプをタップすると、その場面に直接ジャンプできます。</string>
+    <string name="info_bookmarks">ブックマーク</string>
+    <string name="dialog_bookmark_title">%1$s にブックマークを保存</string>
+    <string name="hint_bookmark_note">メモ (任意・おすすめの本など)</string>
 
     <!-- Status / Snackbar messages -->
     <string name="msg_added_to_queue">キューに追加しました</string>
@@ -160,6 +183,8 @@
     <string name="msg_alarm_export_error">アラームに保存できませんでした</string>
     <string name="msg_playback_error">再生エラー (%1$s)</string>
     <string name="msg_voice_no_match">「%1$s」に一致する番組やラジオが見つかりません</string>
+    <string name="msg_bookmark_saved">ブックマークを保存しました</string>
+    <string name="msg_bookmark_deleted">ブックマークを削除しました</string>
 
     <!-- MediaLibrary browser node titles -->
     <string name="library_root_title">FreePodcast</string>
@@ -177,6 +202,7 @@
     <string name="settings_section_network">ネットワークとモバイル通信</string>
     <string name="settings_section_playback">バッテリーと再生</string>
     <string name="settings_section_storage">更新とストレージ</string>
+    <string name="settings_section_backup">バックアップと復元</string>
     <string name="settings_section_appearance">言語と外観</string>
 
     <string name="settings_wifi_only_title">Wi-Fi接続時のみダウンロード・更新</string>
@@ -199,6 +225,10 @@
     <string name="settings_seconds_short">%1$d秒</string>
     <string name="settings_default_speed_title">ポッドキャストの標準速度</string>
     <string name="settings_default_speed_help">ポッドキャスト再生時の初期速度です。ライブラジオは常に通常の1x速度で再生されます。</string>
+    <string name="settings_skip_silence_title">無音部分を短縮</string>
+    <string name="settings_skip_silence_help">ポッドキャストの長い無音や間を短くして時間を節約します。ライブ配信には影響しません。</string>
+    <string name="settings_voice_boost_title">声の強調</string>
+    <string name="settings_voice_boost_help">小さな声を自然に持ち上げ、屋外や電車・バスの中でもポッドキャストを聴き取りやすくします。</string>
 
     <string name="settings_sync_interval_title">ポッドキャストの自動更新</string>
     <string name="settings_sync_interval_help">登録番組を一度に短時間でまとめて確認し、端末のスリープ時間を長く保ちます。間隔が長いほど節電になります。</string>
@@ -209,6 +239,10 @@
     <string name="settings_clear_cache_title">一時キャッシュを削除</string>
     <string name="settings_clear_cache_help">一時的な番組画像や通信キャッシュ（%1$s）を削除します。登録番組やダウンロード済みエピソードは消えません。</string>
     <string name="settings_clear_cache_action">削除</string>
+    <string name="settings_backup_title">ローカル完全バックアップ</string>
+    <string name="settings_backup_help">登録したポッドキャスト、ラジオ局、お気に入り、再生位置、ブックマーク、設定をすべて1つのローカルファイルに保存します。</string>
+    <string name="settings_backup_export">保存</string>
+    <string name="settings_backup_import">復元</string>
 
     <string name="settings_theme_title">テーマ</string>
     <string name="settings_theme_oled">OLED黒</string>
@@ -222,4 +256,11 @@
     <string name="msg_mobile_streaming_blocked">設定によりモバイル通信でのストリーミングがブロックされています。Wi-Fiに接続するか、保存済みの番組を再生してください。</string>
     <string name="msg_cache_cleared">一時キャッシュを削除しました</string>
     <string name="msg_language_settings_hint">アプリの言語を変更するには、Androidの設定でシステム言語を変更してください。</string>
+    <string name="msg_backup_saved">バックアップを %1$s に保存しました</string>
+    <string name="msg_backup_restored">バックアップを復元しました (%1$d 番組)</string>
+    <string name="msg_backup_error">バックアップファイルを処理できませんでした</string>
+
+    <!-- Home screen widget -->
+    <string name="widget_empty_title">FreePodcast</string>
+    <string name="widget_empty_subtitle">タップしてプレーヤーを開く</string>
 </resources>

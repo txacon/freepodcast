@@ -74,6 +74,8 @@ fun SettingsModalSheet(
     onSetBlockStreamingOnMobileData: (Boolean) -> Unit,
     onSetBufferProfile: (BufferProfile) -> Unit,
     onSetHardwareOffloadEnabled: (Boolean) -> Unit,
+    onSetSkipSilenceEnabled: (Boolean) -> Unit,
+    onSetVoiceBoostEnabled: (Boolean) -> Unit,
     onSetSeekBackSeconds: (Int) -> Unit,
     onSetSeekForwardSeconds: (Int) -> Unit,
     onSetDefaultPlaybackSpeed: (Float) -> Unit,
@@ -139,6 +141,8 @@ fun SettingsModalSheet(
                     PlaybackSectionCard(
                         settings = settings,
                         onSetHardwareOffloadEnabled = onSetHardwareOffloadEnabled,
+                        onSetSkipSilenceEnabled = onSetSkipSilenceEnabled,
+                        onSetVoiceBoostEnabled = onSetVoiceBoostEnabled,
                         onSetSeekBackSeconds = onSetSeekBackSeconds,
                         onSetSeekForwardSeconds = onSetSeekForwardSeconds,
                         onSetDefaultPlaybackSpeed = onSetDefaultPlaybackSpeed,
@@ -285,6 +289,8 @@ private fun NetworkSectionCard(
 private fun PlaybackSectionCard(
     settings: AppSettings,
     onSetHardwareOffloadEnabled: (Boolean) -> Unit,
+    onSetSkipSilenceEnabled: (Boolean) -> Unit,
+    onSetVoiceBoostEnabled: (Boolean) -> Unit,
     onSetSeekBackSeconds: (Int) -> Unit,
     onSetSeekForwardSeconds: (Int) -> Unit,
     onSetDefaultPlaybackSpeed: (Float) -> Unit,
@@ -295,6 +301,20 @@ private fun PlaybackSectionCard(
             help = stringResource(R.string.settings_offload_help),
             checked = settings.hardwareOffloadEnabled,
             onCheckedChange = onSetHardwareOffloadEnabled,
+        )
+        StudioHairlineDivider()
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_skip_silence_title),
+            help = stringResource(R.string.settings_skip_silence_help),
+            checked = settings.skipSilenceEnabled,
+            onCheckedChange = onSetSkipSilenceEnabled,
+        )
+        StudioHairlineDivider()
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_voice_boost_title),
+            help = stringResource(R.string.settings_voice_boost_help),
+            checked = settings.voiceBoostEnabled,
+            onCheckedChange = onSetVoiceBoostEnabled,
         )
         StudioHairlineDivider()
         Column(

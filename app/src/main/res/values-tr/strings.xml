@@ -13,6 +13,7 @@
     <!-- Home header & filters -->
     <string name="home_title">Ana Sayfa</string>
     <string name="home_new_episodes">Yeni</string>
+    <string name="home_history">Geçmiş</string>
     <string name="home_downloads_count">İndirilen (%1$d)</string>
     <string name="filter_all">Tümü</string>
     <string name="filter_favorites">Favoriler</string>
@@ -23,6 +24,7 @@
     <string name="empty_favorites">Favori istasyon veya podcast yok.\nKeşfet veya Ana Sayfa\'da yıldıza dokunun.</string>
     <string name="empty_subscriptions">Henüz abonelik yok.\nPodcast veya radyo bulmak için Keşfet\'i kullanın.</string>
     <string name="empty_recent_episodes">Dinlenmemiş bölüm yok.</string>
+    <string name="empty_history">Henüz son dinleme geçmişi yok.</string>
     <string name="empty_downloads">İndirilmiş bölüm yok.</string>
     <string name="empty_search_results">Sonuç bulunamadı.</string>
 
@@ -31,6 +33,7 @@
     <string name="label_podcast">Podcast</string>
     <string name="label_live_radio">Canlı radyo</string>
     <string name="label_auto_cleanup">Oto-temizlik</string>
+    <string name="label_auto_download">Otomatik indir</string>
     <string name="label_load_more">Daha fazla</string>
     <string name="label_retry">Tekrar dene</string>
     <string name="label_cancel">İptal</string>
@@ -61,6 +64,7 @@
     <string name="action_more_options">Diğer seçenekler</string>
     <string name="action_subscribe">Abone ol</string>
     <string name="action_subscribed">Abone olundu</string>
+    <string name="action_add_bookmark">Anı işaretle</string>
     <string name="action_listen">Dinle</string>
     <string name="action_search">Ara</string>
     <string name="action_clear_search">Aramayı temizle</string>
@@ -106,6 +110,21 @@
     <string name="export_choose_folder">Klasörü manuel seç</string>
     <string name="chooser_share_opml">OPML Paylaş</string>
 
+    <!-- Podcast preview & Radio filters -->
+    <string name="preview_loading">Bölümler yükleniyor…</string>
+    <string name="preview_error">Bu podcast akışı yüklenemedi.</string>
+    <string name="preview_episodes_count">Son %1$d bölüm (önizleme)</string>
+    <string name="preview_no_episodes">Bu akışta bölüm bulunamadı.</string>
+    <string name="preview_playing_notice">Abone olmadan önizleme oynatılıyor</string>
+    <string name="radio_filter_top">Popüler</string>
+    <string name="radio_filter_my_country">Yerel</string>
+    <string name="radio_tag_news">Haber</string>
+    <string name="radio_tag_music">Müzik</string>
+    <string name="radio_tag_jazz">Caz</string>
+    <string name="radio_tag_electronic">Elektronik</string>
+    <string name="radio_tag_classical">Klasik</string>
+    <string name="radio_tag_rock">Rock</string>
+
     <!-- Player, Queue & Info tab -->
     <string name="player_nothing_playing">Hiçbir şey oynatılmıyor</string>
     <string name="player_connecting">BAĞLANIYOR…</string>
@@ -131,6 +150,10 @@
     <string name="info_quality">Kalite</string>
     <string name="info_stream_url">Yayın URL\'si</string>
     <string name="info_no_notes">Açıklama mevcut değil.</string>
+    <string name="info_timestamps_hint">Doğrudan o ana atlamak için notlardaki herhangi bir zaman damgasına dokunun.</string>
+    <string name="info_bookmarks">Yer İmleri</string>
+    <string name="dialog_bookmark_title">%1$s konumuna yer imi kaydet</string>
+    <string name="hint_bookmark_note">İsteğe bağlı not (örn. kitap önerisi)</string>
 
     <!-- Status / Snackbar messages -->
     <string name="msg_added_to_queue">Sıraya eklendi</string>
@@ -160,6 +183,8 @@
     <string name="msg_alarm_export_error">Alarmlara kaydedilemedi</string>
     <string name="msg_playback_error">Oynatma hatası (%1$s)</string>
     <string name="msg_voice_no_match">\"%1$s\" için podcast veya radyo bulunamadı</string>
+    <string name="msg_bookmark_saved">Yer imi kaydedildi</string>
+    <string name="msg_bookmark_deleted">Yer imi silindi</string>
 
     <!-- MediaLibrary browser node titles -->
     <string name="library_root_title">FreePodcast</string>
@@ -177,6 +202,7 @@
     <string name="settings_section_network">Ağ ve Mobil Veri</string>
     <string name="settings_section_playback">Pil ve Oynatma</string>
     <string name="settings_section_storage">Eşitleme ve Depolama</string>
+    <string name="settings_section_backup">Yedekleme ve Geri Yükleme</string>
     <string name="settings_section_appearance">Dil ve Görünüm</string>
 
     <string name="settings_wifi_only_title">İndirme ve güncellemeler yalnızca Wi-Fi</string>
@@ -199,6 +225,10 @@
     <string name="settings_seconds_short">%1$d sn</string>
     <string name="settings_default_speed_title">Varsayılan podcast hızı</string>
     <string name="settings_default_speed_help">Podcast bölümleri için başlangıç hızı. Canlı radyo her zaman normal 1x hızda çalar.</string>
+    <string name="settings_skip_silence_title">Uzun sessizlikleri kısalt</string>
+    <string name="settings_skip_silence_help">Zaman kazanmak için podcast\'lerdeki boşlukları ve uzun duraklamaları kısaltır. Canlı radyoyu asla etkilemez.</string>
+    <string name="settings_voice_boost_title">Ses netleştirme</string>
+    <string name="settings_voice_boost_help">Dışarıda veya toplu taşımada podcast\'lerin daha rahat duyulması için kısık sesleri nazikçe yükseltir.</string>
 
     <string name="settings_sync_interval_title">Otomatik podcast yenileme</string>
     <string name="settings_sync_interval_help">Telefonun daha uzun süre uykuda kalması için tüm podcast\'leri tek seferde hızlıca kontrol eder. Uzun aralıklar daha fazla pil tasarrufu sağlar.</string>
@@ -209,6 +239,10 @@
     <string name="settings_clear_cache_title">Geçici önbelleği temizle</string>
     <string name="settings_clear_cache_help">Geçici kapak görsellerini ve ağ önbelleğini (%1$s) siler. Aboneliklerinize ve indirilen bölümlerinize asla dokunulmaz.</string>
     <string name="settings_clear_cache_action">Temizle</string>
+    <string name="settings_backup_title">Tam yerel yedekleme</string>
+    <string name="settings_backup_help">Tüm podcast\'lerinizi, radyo istasyonlarınızı, favorilerinizi, dinleme ilerlemenizi, yer imlerinizi ve ayarlarınızı tek bir yerel dosyaya kaydeder.</string>
+    <string name="settings_backup_export">Yedeği kaydet</string>
+    <string name="settings_backup_import">Geri yükle</string>
 
     <string name="settings_theme_title">Tema</string>
     <string name="settings_theme_oled">OLED Siyah</string>
@@ -222,4 +256,11 @@
     <string name="msg_mobile_streaming_blocked">Mobil veride akış Ayarlar\'da engellendi. Wi-Fi\'ye bağlanın veya indirilen bir bölümü oynatın.</string>
     <string name="msg_cache_cleared">Geçici önbellek temizlendi</string>
     <string name="msg_language_settings_hint">Uygulama dilini güncellemek için Android Ayarları\'ndan sistem dilini değiştirin.</string>
+    <string name="msg_backup_saved">Yedek şuraya kaydedildi: %1$s</string>
+    <string name="msg_backup_restored">Yedek geri yüklendi (%1$d yayın)</string>
+    <string name="msg_backup_error">Yedek dosyası işlenemedi</string>
+
+    <!-- Home screen widget -->
+    <string name="widget_empty_title">FreePodcast</string>
+    <string name="widget_empty_subtitle">Oynatıcıyı açmak için dokunun</string>
 </resources>

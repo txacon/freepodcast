@@ -114,6 +114,16 @@ interface RadioBrowserApiService {
         @Query("reverse") reverse: Boolean = true,
     ): List<RadioBrowserStationDto>
 
+    @GET("json/stations/search")
+    suspend fun browseStations(
+        @Query("countrycode") countryCode: String? = null,
+        @Query("tag") tag: String? = null,
+        @Query("limit") limit: Int = 30,
+        @Query("hidebroken") hideBroken: Boolean = true,
+        @Query("order") order: String = "clickcount",
+        @Query("reverse") reverse: Boolean = true,
+    ): List<RadioBrowserStationDto>
+
     @GET("json/stations/topvote")
     suspend fun getTopStations(
         @Query("limit") limit: Int = 30,

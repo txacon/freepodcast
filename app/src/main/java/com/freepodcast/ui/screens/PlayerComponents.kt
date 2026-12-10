@@ -66,8 +66,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -270,7 +276,7 @@ fun FullPlayerScreen(
                 onClearQueue = onClearQueue,
             )
 
-            else -> UnifiedInfoPane(state = state)
+            else -> UnifiedInfoPane(state = state, onSeekTo = onSeekTo)
         }
     }
 }
@@ -1020,7 +1026,10 @@ private fun QueueEpisodeRow(
 }
 
 @Composable
-private fun UnifiedInfoPane(state: PlayerUiState) {
+private fun UnifiedInfoPane(
+    state: PlayerUiState,
+    onSeekTo: (Long) -> Unit,
+) {
     if (!state.hasMedia) {
         Box(
             modifier = Modifier
@@ -1146,13 +1155,32 @@ private fun UnifiedInfoPane(state: PlayerUiState) {
             StudioSectionLabel(text = stringResource(R.string.info_show_notes))
 
             val noNotesText = stringResource(R.string.info_no_notes)
-            val parsedText = remember(state.descriptionHtml, noNotesText) {
+            val (parsedText, hasClickableTimestamps) = remember(
+                state.descriptionHtml,
+                state.durationMs,
+                noNotesText,
+                onSeekTo,
+            ) {
                 if (state.descriptionHtml.isBlank()) {
-                    AnnotatedString(noNotesText)
+                    AnnotatedString(noNotesText) to false
                 } else {
-                    runCatching { AnnotatedString.fromHtml(state.descriptionHtml) }
+                    val base = runCatching { AnnotatedString.fromHtml(state.descriptionHtml) }
                         .getOrElse { AnnotatedString(state.descriptionHtml) }
+                    annotateClickableTimestamps(
+                        base = base,
+                        accentColor = StudioColors.Amber,
+                        durationMs = state.durationMs,
+                        onTimestampClick = onSeekTo,
+                    )
                 }
+            }
+
+            if (hasClickableTimestamps) {
+                Text(
+                    text = stringResource(R.string.info_timestamps_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = StudioColors.TextSecondary,
+                )
             }
 
             Text(
@@ -1221,6 +1249,48 @@ private fun formatAudioQuality(meta: LiveStreamMetadata): String {
         }
     }
     return parts.joinToString(" · ")
+}
+
+private val TimestampRegex = Regex("""\b(?:(\d{1,2}):)?([0-5]?\d):([0-5]\d)\b""")
+
+private fun annotateClickableTimestamps(
+    base: AnnotatedString,
+    accentColor: Color,
+    durationMs: Long = 0L,
+    onTimestampClick: (Long) -> Unit,
+): Pair<AnnotatedString, Boolean> {
+    val matches = TimestampRegex.findAll(base.text).toList()
+    if (matches.isEmpty()) return base to false
+
+    var hasClickable = false
+    val annotated = buildAnnotatedString {
+        append(base)
+        for (match in matches) {
+            val hours = match.groupValues[1].toLongOrNull() ?: 0L
+            val mins = match.groupValues[2].toLongOrNull() ?: continue
+            val secs = match.groupValues[3].toLongOrNull() ?: continue
+            val ms = (hours * 3_600L + mins * 60L + secs) * 1_000L
+            if (durationMs > 0L && ms >= durationMs) continue
+
+            hasClickable = true
+            addLink(
+                clickable = LinkAnnotation.Clickable(
+                    tag = "ts_$ms",
+                    styles = TextLinkStyles(
+                        style = SpanStyle(
+                            color = accentColor,
+                            fontWeight = FontWeight.Medium,
+                            textDecoration = TextDecoration.Underline,
+                        ),
+                    ),
+                    linkInteractionListener = { onTimestampClick(ms) },
+                ),
+                start = match.range.first,
+                end = match.range.last + 1,
+            )
+        }
+    }
+    return if (hasClickable) (annotated to true) else (base to false)
 }
 
 private fun formatDuration(ms: Long): String {

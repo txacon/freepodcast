@@ -13,6 +13,7 @@
     <!-- Home header & filters -->
     <string name="home_title">الرئيسية</string>
     <string name="home_new_episodes">جديد</string>
+    <string name="home_history">السجل</string>
     <string name="home_downloads_count">التنزيلات (%1$d)</string>
     <string name="filter_all">الكل</string>
     <string name="filter_favorites">المفضلة</string>
@@ -23,6 +24,7 @@
     <string name="empty_favorites">لا توجد محطات أو بودكاست مفضلة.\nاضغط على النجمة في استكشاف أو الرئيسية.</string>
     <string name="empty_subscriptions">لا توجد اشتراكات بعد.\nاستخدم استكشاف للبحث عن بودكاست أو راديو.</string>
     <string name="empty_recent_episodes">لا توجد حلقات غير مشغّلة.</string>
+    <string name="empty_history">لا يوجد سجل تشغيل حديث بعد.</string>
     <string name="empty_downloads">لا توجد حلقات منزّلة.</string>
     <string name="empty_search_results">لم يتم العثور على نتائج.</string>
 
@@ -31,6 +33,7 @@
     <string name="label_podcast">بودكاست</string>
     <string name="label_live_radio">راديو مباشر</string>
     <string name="label_auto_cleanup">تنظيف تلقائي</string>
+    <string name="label_auto_download">تنزيل تلقائي</string>
     <string name="label_load_more">تحميل المزيد</string>
     <string name="label_retry">إعادة المحاولة</string>
     <string name="label_cancel">إلغاء</string>
@@ -61,6 +64,7 @@
     <string name="action_more_options">خيارات إضافية</string>
     <string name="action_subscribe">اشتراك</string>
     <string name="action_subscribed">مشترك</string>
+    <string name="action_add_bookmark">حفظ علامة</string>
     <string name="action_listen">استماع</string>
     <string name="action_search">بحث</string>
     <string name="action_clear_search">مسح البحث</string>
@@ -106,6 +110,21 @@
     <string name="export_choose_folder">اختيار مجلد يدوياً</string>
     <string name="chooser_share_opml">مشاركة OPML</string>
 
+    <!-- Podcast preview & Radio filters -->
+    <string name="preview_loading">جارٍ تحميل الحلقات…</string>
+    <string name="preview_error">تعذّر تحميل خلاصة البودكاست هذه.</string>
+    <string name="preview_episodes_count">أحدث %1$d حلقات (معاينة)</string>
+    <string name="preview_no_episodes">لم يتم العثور على حلقات في هذه الخلاصة.</string>
+    <string name="preview_playing_notice">تشغيل معاينة دون اشتراك</string>
+    <string name="radio_filter_top">الأكثر شيوعاً</string>
+    <string name="radio_filter_my_country">محلي</string>
+    <string name="radio_tag_news">أخبار</string>
+    <string name="radio_tag_music">موسيقى</string>
+    <string name="radio_tag_jazz">جاز</string>
+    <string name="radio_tag_electronic">إلكترونية</string>
+    <string name="radio_tag_classical">كلاسيكية</string>
+    <string name="radio_tag_rock">روك</string>
+
     <!-- Player, Queue & Info tab -->
     <string name="player_nothing_playing">لا يوجد تشغيل حالياً</string>
     <string name="player_connecting">جارٍ الاتصال…</string>
@@ -131,6 +150,10 @@
     <string name="info_quality">الجودة</string>
     <string name="info_stream_url">رابط البث</string>
     <string name="info_no_notes">لا يوجد وصف متاح.</string>
+    <string name="info_timestamps_hint">اضغط على أي طابع زمني في الملاحظات للانتقال مباشرة إلى تلك اللحظة.</string>
+    <string name="info_bookmarks">العلامات</string>
+    <string name="dialog_bookmark_title">حفظ علامة عند %1$s</string>
+    <string name="hint_bookmark_note">ملاحظة اختيارية (مثل كتاب مقترح)</string>
 
     <!-- Status / Snackbar messages -->
     <string name="msg_added_to_queue">تمت الإضافة إلى القائمة</string>
@@ -160,6 +183,8 @@
     <string name="msg_alarm_export_error">تعذّر الحفظ في المنبّهات</string>
     <string name="msg_playback_error">خطأ في التشغيل (%1$s)</string>
     <string name="msg_voice_no_match">لم يتم العثور على بودكاست أو راديو لـ \"%1$s\"</string>
+    <string name="msg_bookmark_saved">تم حفظ العلامة</string>
+    <string name="msg_bookmark_deleted">تمت إزالة العلامة</string>
 
     <!-- MediaLibrary browser node titles -->
     <string name="library_root_title">FreePodcast</string>
@@ -177,6 +202,7 @@
     <string name="settings_section_network">الشبكة وبيانات الجوال</string>
     <string name="settings_section_playback">البطارية والتشغيل</string>
     <string name="settings_section_storage">المزامنة والتخزين</string>
+    <string name="settings_section_backup">النسخ الاحتياطي والاستعادة</string>
     <string name="settings_section_appearance">اللغة والمظهر</string>
 
     <string name="settings_wifi_only_title">Wi-Fi فقط للتنزيلات والتحديثات</string>
@@ -199,6 +225,10 @@
     <string name="settings_seconds_short">%1$d ث</string>
     <string name="settings_default_speed_title">سرعة البودكاست الافتراضية</string>
     <string name="settings_default_speed_help">السرعة المبدئية لحلقات البودكاست. الراديو المباشر يعمل دائماً بالسرعة العادية 1x.</string>
+    <string name="settings_skip_silence_title">تقليص فترات الصمت الطويلة</string>
+    <string name="settings_skip_silence_help">يختصر الفراغات والتوقفات الطويلة في البودكاست لتوفير الوقت. لا يؤثر على الراديو المباشر أبداً.</string>
+    <string name="settings_voice_boost_title">تعزيز الصوت البشري</string>
+    <string name="settings_voice_boost_help">يرفع الأصوات الهادئة برفق لتصبح حلقات البودكاست أوضح في الخارج أو في المواصلات العامة.</string>
 
     <string name="settings_sync_interval_title">التحديث التلقائي للبودكاست</string>
     <string name="settings_sync_interval_help">يتحقق من جميع برامجك معاً في دفعة قصيرة واحدة ليبقى الهاتف في وضع السكون أطول. الفترات الأطول توفّر بطارية أكثر.</string>
@@ -209,6 +239,10 @@
     <string name="settings_clear_cache_title">مسح الذاكرة المؤقتة</string>
     <string name="settings_clear_cache_help">يحذف الصور المؤقتة وذاكرة الشبكة (%1$s). لا يمسّ اشتراكاتك أو حلقاتك المنزّلة أبداً.</string>
     <string name="settings_clear_cache_action">مسح</string>
+    <string name="settings_backup_title">نسخة احتياطية محلية كاملة</string>
+    <string name="settings_backup_help">يحفظ جميع اشتراكات البودكاست ومحطات الراديو والمفضلة وتقدّم التشغيل والعلامات والإعدادات في ملف محلي واحد.</string>
+    <string name="settings_backup_export">حفظ نسخة</string>
+    <string name="settings_backup_import">استعادة</string>
 
     <string name="settings_theme_title">المظهر</string>
     <string name="settings_theme_oled">أسود OLED</string>
@@ -222,4 +256,11 @@
     <string name="msg_mobile_streaming_blocked">البث عبر بيانات الجوال محظور في الإعدادات. اتصل بشبكة Wi-Fi أو شغّل حلقة منزّلة.</string>
     <string name="msg_cache_cleared">تم مسح الذاكرة المؤقتة</string>
     <string name="msg_language_settings_hint">غيّر لغة النظام من إعدادات Android لتحديث لغة التطبيق.</string>
+    <string name="msg_backup_saved">تم حفظ النسخة الاحتياطية في %1$s</string>
+    <string name="msg_backup_restored">تمت استعادة النسخة (%1$d برامج)</string>
+    <string name="msg_backup_error">تعذّرت معالجة ملف النسخة الاحتياطية</string>
+
+    <!-- Home screen widget -->
+    <string name="widget_empty_title">FreePodcast</string>
+    <string name="widget_empty_subtitle">اضغط لفتح المشغّل</string>
 </resources>

@@ -2,9 +2,12 @@ package com.freepodcast.data.remote.directory
 
 import android.content.Context
 import com.freepodcast.core.network.OkHttpFactory
+import com.freepodcast.data.remote.rss.ParsedFeed
+import com.freepodcast.data.remote.rss.RssFeedParser
 import com.freepodcast.domain.model.DirectoryProvider
 import com.freepodcast.domain.model.PodcastSearchResult
 import com.freepodcast.domain.model.RadioStationResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -12,6 +15,7 @@ import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
 import retrofit2.Converter
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -182,6 +186,70 @@ class UnifiedDirectoryRepository(
             .distinctBy { normalizeFeedKey(it.streamUrl) }
     }
 
+    /**
+     * Browses live radio stations filtered by optional ISO [countryCode] and/or genre [tag],
+     * using Radio-Browser failover and merging matching SomaFM stations.
+     */
+    suspend fun browseRadioStations(
+        countryCode: String? = null,
+        tag: String? = null,
+    ): List<RadioStationResult> = supervisorScope {
+        val normalizedCountry = countryCode?.trim()?.takeIf { it.isNotEmpty() }?.uppercase()
+        val normalizedTag = tag?.trim()?.takeIf { it.isNotEmpty() }?.lowercase()
+
+        val remoteTask = async {
+            fetchRadioBrowserWithFailover { api ->
+                api.browseStations(
+                    countryCode = normalizedCountry,
+                    tag = normalizedTag,
+                )
+            }
+        }
+        val somaFmTask = async {
+            val countryMatches = normalizedCountry == null || normalizedCountry == "US"
+            if (!countryMatches) return@async emptyList()
+            val stations = getSomaFmStations()
+            if (normalizedTag != null) {
+                stations.filter { matchesStationQuery(it, normalizedTag) }
+            } else {
+                stations
+            }
+        }
+
+        (remoteTask.await() + somaFmTask.await())
+            .distinctBy { normalizeFeedKey(it.streamUrl) }
+    }
+
+    /**
+     * Fetches and parses a podcast RSS feed for preview via [sharedClient] (populating OkHttp's
+     * disk cache for instant subsequent subscriptions), capping returned episodes to
+     * [PREVIEW_EPISODE_LIMIT].
+     */
+    suspend fun fetchPodcastPreview(feedUrl: String): Result<ParsedFeed> = withContext(Dispatchers.IO) {
+        runCatching {
+            val cleanUrl = feedUrl.trim()
+            require(
+                cleanUrl.startsWith("http://", ignoreCase = true) ||
+                    cleanUrl.startsWith("https://", ignoreCase = true),
+            ) {
+                "Invalid RSS feed URL"
+            }
+            val request = Request.Builder().url(cleanUrl).build()
+            sharedClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    error("HTTP ${response.code} al leer el feed")
+                }
+                val bodyStream = response.body?.byteStream() ?: error("Feed RSS vacío")
+                val parsed = bodyStream.use { RssFeedParser.parse(it) }
+                if (parsed.episodes.size > PREVIEW_EPISODE_LIMIT) {
+                    parsed.copy(episodes = parsed.episodes.take(PREVIEW_EPISODE_LIMIT))
+                } else {
+                    parsed
+                }
+            }
+        }.onFailure { if (it is CancellationException) throw it }
+    }
+
     private suspend fun fetchRadioBrowserWithFailover(
         block: suspend (RadioBrowserApiService) -> List<RadioBrowserStationDto>,
     ): List<RadioStationResult> {
@@ -298,6 +366,7 @@ class UnifiedDirectoryRepository(
     companion object {
         private const val PROVIDER_TIMEOUT_MS = 6_000L
         private const val RADIO_MIRROR_TIMEOUT_MS = 4_500L
+        private const val PREVIEW_EPISODE_LIMIT = 30
         private val RADIO_BROWSER_MIRRORS = listOf(
             "https://de1.api.radio-browser.info/",
             "https://fi1.api.radio-browser.info/",

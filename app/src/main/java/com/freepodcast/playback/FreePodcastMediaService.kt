@@ -2,6 +2,7 @@ package com.freepodcast.playback
 
 import android.app.PendingIntent
 import android.content.Intent
+import android.media.audiofx.LoudnessEnhancer
 import android.os.Bundle
 import androidx.annotation.OptIn
 import androidx.media3.common.C
@@ -57,6 +58,10 @@ class FreePodcastMediaService : MediaLibraryService() {
     private var mediaLibrarySession: MediaLibrarySession? = null
 
     private var hardwareOffloadEnabled: Boolean = true
+    private var skipSilenceEnabled: Boolean = false
+    private var voiceBoostEnabled: Boolean = false
+    private var loudnessEnhancer: LoudnessEnhancer? = null
+    private var loudnessEnhancerSessionId: Int = C.AUDIO_SESSION_ID_UNSET
     private var seekBackMs: Long = 15_000L
     private var seekForwardMs: Long = 30_000L
 
@@ -109,6 +114,8 @@ class FreePodcastMediaService : MediaLibraryService() {
                 lastIsLive = false
                 activeStreamUrl = ""
                 activeIsLocalFile = false
+                applySkipSilence()
+                applyVoiceBoost()
                 publishSessionExtras()
                 return
             }
@@ -133,6 +140,8 @@ class FreePodcastMediaService : MediaLibraryService() {
                 sleepTimerController.cancel()
             }
             updateRoutingForMediaItem(mediaItem)
+            applySkipSilence()
+            applyVoiceBoost()
             publishSessionExtras()
         }
 
@@ -212,6 +221,11 @@ class FreePodcastMediaService : MediaLibraryService() {
 
         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
             updateAudioOffloadPreferences(playbackParameters.speed)
+        }
+
+        override fun onAudioSessionIdChanged(audioSessionId: Int) {
+            applySkipSilence()
+            applyVoiceBoost()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -470,7 +484,11 @@ class FreePodcastMediaService : MediaLibraryService() {
                 hardwareOffloadEnabled = settings.hardwareOffloadEnabled
                 seekBackMs = settings.seekBackSeconds * 1_000L
                 seekForwardMs = settings.seekForwardSeconds * 1_000L
+                skipSilenceEnabled = settings.skipSilenceEnabled
+                voiceBoostEnabled = settings.voiceBoostEnabled
                 updateAudioOffloadPreferences(player.playbackParameters.speed)
+                applySkipSilence()
+                applyVoiceBoost()
             }
         }
 
@@ -497,6 +515,7 @@ class FreePodcastMediaService : MediaLibraryService() {
     override fun onDestroy() {
         snapshotCurrentTrack()
         persistLastTrackedProgress()
+        releaseLoudnessEnhancer()
         sleepTimerController.release()
         serviceScope.cancel()
         mediaLibrarySession?.let { session ->
@@ -678,8 +697,13 @@ class FreePodcastMediaService : MediaLibraryService() {
 
     private fun updateAudioOffloadPreferences(playbackSpeed: Float) {
         // Avoid vendor HAL issues where audio offload locks speed at 1.0x during 1.25x..2.0x playback,
-        // and honor the user's hardware audio offload setting.
-        val targetOffloadMode = if (hardwareOffloadEnabled && playbackSpeed == 1.0f) {
+        // bypasses silence skipping or LoudnessEnhancer DSP, and honor the user's offload setting.
+        val targetOffloadMode = if (
+            hardwareOffloadEnabled &&
+            !skipSilenceEnabled &&
+            !voiceBoostEnabled &&
+            playbackSpeed == 1.0f
+        ) {
             AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
         } else {
             AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED
@@ -697,6 +721,52 @@ class FreePodcastMediaService : MediaLibraryService() {
                 )
                 .build()
         }
+    }
+
+    private fun isCurrentLiveRadio(): Boolean {
+        if (!::player.isInitialized) return false
+        return player.currentMediaItem?.mediaMetadata?.extras
+            ?.getBoolean(EXTRA_IS_LIVE_RADIO, false) == true
+    }
+
+    private fun applySkipSilence() {
+        if (!::player.isInitialized) return
+        player.skipSilenceEnabled = skipSilenceEnabled && !isCurrentLiveRadio()
+    }
+
+    private fun applyVoiceBoost() {
+        if (!::player.isInitialized) return
+        val sessionId = player.audioSessionId
+        if (voiceBoostEnabled &&
+            !isCurrentLiveRadio() &&
+            sessionId != C.AUDIO_SESSION_ID_UNSET &&
+            sessionId > 0
+        ) {
+            runCatching {
+                if (loudnessEnhancer == null || loudnessEnhancerSessionId != sessionId) {
+                    releaseLoudnessEnhancer()
+                    loudnessEnhancer = LoudnessEnhancer(sessionId)
+                    loudnessEnhancerSessionId = sessionId
+                }
+                loudnessEnhancer?.apply {
+                    setTargetGain(VOICE_BOOST_GAIN_MB)
+                    enabled = true
+                }
+            }.onFailure {
+                releaseLoudnessEnhancer()
+            }
+        } else {
+            releaseLoudnessEnhancer()
+        }
+    }
+
+    private fun releaseLoudnessEnhancer() {
+        runCatching {
+            loudnessEnhancer?.enabled = false
+            loudnessEnhancer?.release()
+        }
+        loudnessEnhancer = null
+        loudnessEnhancerSessionId = C.AUDIO_SESSION_ID_UNSET
     }
 
     private fun seekByDeltaMs(deltaMs: Long) {
@@ -751,5 +821,6 @@ class FreePodcastMediaService : MediaLibraryService() {
         const val EXTRA_AUDIO_CODEC = "audio_codec"
         const val EXTRA_AUDIO_BITRATE_KBPS = "audio_bitrate_kbps"
         const val EXTRA_AUDIO_SAMPLE_RATE_HZ = "audio_sample_rate_hz"
+        private const val VOICE_BOOST_GAIN_MB = 750
     }
 }

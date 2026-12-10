@@ -99,6 +99,10 @@ fun FreePodcastRoot(
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
     val isSearching by viewModel.isSearching.collectAsStateWithLifecycle()
     val isSubscribing by viewModel.isSubscribing.collectAsStateWithLifecycle()
+    val previewPodcast by viewModel.previewPodcast.collectAsStateWithLifecycle()
+    val previewFeed by viewModel.previewFeed.collectAsStateWithLifecycle()
+    val isLoadingPreview by viewModel.isLoadingPreview.collectAsStateWithLifecycle()
+    val previewError by viewModel.previewError.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -227,9 +231,18 @@ fun FreePodcastRoot(
                 isSearching = isSearching,
                 isSubscribing = isSubscribing,
                 hasSubscriptionsToExport = hasPodcastSubscriptions,
+                previewPodcast = previewPodcast,
+                previewFeed = previewFeed,
+                isLoadingPreview = isLoadingPreview,
+                previewError = previewError,
                 onSearch = viewModel::searchDirectory,
                 onClearSearch = viewModel::loadDefaultDirectory,
                 onRetry = viewModel::retryDirectorySearch,
+                onOpenPodcastPreview = viewModel::openPodcastPreview,
+                onDismissPodcastPreview = viewModel::dismissPodcastPreview,
+                onRetryPodcastPreview = viewModel::retryPodcastPreview,
+                onPlayPreviewEpisode = viewModel::playPreviewEpisode,
+                onBrowseRadioFilter = viewModel::browseRadioByFilter,
                 onSubscribePodcast = viewModel::subscribePodcast,
                 onPlayRadio = viewModel::playRadioStation,
                 onToggleRadioSubscription = viewModel::toggleRadioSubscription,
@@ -287,6 +300,8 @@ fun FreePodcastRoot(
             onSetBlockStreamingOnMobileData = viewModel::setBlockStreamingOnMobileData,
             onSetBufferProfile = viewModel::setBufferProfile,
             onSetHardwareOffloadEnabled = viewModel::setHardwareOffloadEnabled,
+            onSetSkipSilenceEnabled = viewModel::setSkipSilenceEnabled,
+            onSetVoiceBoostEnabled = viewModel::setVoiceBoostEnabled,
             onSetSeekBackSeconds = viewModel::setSeekBackSeconds,
             onSetSeekForwardSeconds = viewModel::setSeekForwardSeconds,
             onSetDefaultPlaybackSpeed = viewModel::setDefaultPlaybackSpeed,

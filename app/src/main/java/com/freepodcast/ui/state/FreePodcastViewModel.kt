@@ -23,6 +23,8 @@ import com.freepodcast.data.local.db.entity.SourceType
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
 import com.freepodcast.data.remote.directory.UnifiedDirectoryRepository
 import com.freepodcast.data.remote.directory.UnifiedSearchResult
+import com.freepodcast.data.remote.rss.ParsedEpisode
+import com.freepodcast.data.remote.rss.ParsedFeed
 import com.freepodcast.data.repository.LibraryRepository
 import com.freepodcast.domain.model.PodcastSearchResult
 import com.freepodcast.domain.model.RadioStationResult
@@ -120,6 +122,8 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     private var isLoadingMoreSelected = false
     private var recentEpisodesJob: Job? = null
     private var isLoadingRecentEpisodes = false
+    private var previewJob: Job? = null
+    private var radioBrowseJob: Job? = null
     private var lastSearchQuery: String = ""
 
     private val _searchResults = MutableStateFlow(UnifiedSearchResult(emptyList(), emptyList()))
@@ -127,6 +131,18 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
 
     private val _isSearching = MutableStateFlow(false)
     val isSearching: StateFlow<Boolean> = _isSearching.asStateFlow()
+
+    private val _previewPodcast = MutableStateFlow<PodcastSearchResult?>(null)
+    val previewPodcast: StateFlow<PodcastSearchResult?> = _previewPodcast.asStateFlow()
+
+    private val _previewFeed = MutableStateFlow<ParsedFeed?>(null)
+    val previewFeed: StateFlow<ParsedFeed?> = _previewFeed.asStateFlow()
+
+    private val _isLoadingPreview = MutableStateFlow(false)
+    val isLoadingPreview: StateFlow<Boolean> = _isLoadingPreview.asStateFlow()
+
+    private val _previewError = MutableStateFlow(false)
+    val previewError: StateFlow<Boolean> = _previewError.asStateFlow()
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
@@ -457,6 +473,72 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    fun browseRadioByFilter(countryCode: String?, tag: String?) {
+        radioBrowseJob?.cancel()
+        radioBrowseJob = viewModelScope.launch {
+            _isSearching.value = true
+            val stations = directoryRepo.browseRadioStations(
+                countryCode = countryCode,
+                tag = tag,
+            )
+            _searchResults.value = _searchResults.value.copy(stations = stations)
+            _isSearching.value = false
+        }
+    }
+
+    fun openPodcastPreview(podcast: PodcastSearchResult) {
+        _previewPodcast.value = podcast
+        _previewFeed.value = null
+        _previewError.value = false
+        _isLoadingPreview.value = true
+        previewJob?.cancel()
+        previewJob = viewModelScope.launch {
+            directoryRepo.fetchPodcastPreview(podcast.feedUrl)
+                .onSuccess { feed ->
+                    if (_previewPodcast.value?.feedUrl == podcast.feedUrl) {
+                        _previewFeed.value = feed
+                        _isLoadingPreview.value = false
+                    }
+                }
+                .onFailure {
+                    if (_previewPodcast.value?.feedUrl == podcast.feedUrl) {
+                        _previewError.value = true
+                        _isLoadingPreview.value = false
+                    }
+                }
+        }
+    }
+
+    fun retryPodcastPreview() {
+        val current = _previewPodcast.value ?: return
+        openPodcastPreview(current)
+    }
+
+    fun dismissPodcastPreview() {
+        previewJob?.cancel()
+        _previewPodcast.value = null
+        _previewFeed.value = null
+        _isLoadingPreview.value = false
+        _previewError.value = false
+    }
+
+    fun playPreviewEpisode(
+        episode: ParsedEpisode,
+        showTitle: String,
+        fallbackArtworkUrl: String?,
+    ) {
+        if (isMobileStreamingBlocked(isLocalUri = false)) return
+        playerHolder.playPreviewEpisode(
+            title = episode.title,
+            showTitle = showTitle,
+            audioUrl = episode.audioUrl,
+            artworkUrl = episode.artworkUrl ?: fallbackArtworkUrl,
+            descriptionHtml = episode.descriptionHtml,
+            defaultSpeed = settings.value.defaultPlaybackSpeed,
+        )
+        _statusMessage.value = getApplication<Application>().getString(R.string.preview_playing_notice)
+    }
+
     fun subscribePodcast(result: PodcastSearchResult) {
         subscribeRssUrl(result.feedUrl)
     }
@@ -509,6 +591,8 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     fun setBlockStreamingOnMobileData(enabled: Boolean) = settingsRepo.setBlockStreamingOnMobileData(enabled)
     fun setBufferProfile(profile: BufferProfile) = settingsRepo.setBufferProfile(profile)
     fun setHardwareOffloadEnabled(enabled: Boolean) = settingsRepo.setHardwareOffloadEnabled(enabled)
+    fun setSkipSilenceEnabled(enabled: Boolean) = settingsRepo.setSkipSilenceEnabled(enabled)
+    fun setVoiceBoostEnabled(enabled: Boolean) = settingsRepo.setVoiceBoostEnabled(enabled)
     fun setSeekBackSeconds(seconds: Int) = settingsRepo.setSeekBackSeconds(seconds)
     fun setSeekForwardSeconds(seconds: Int) = settingsRepo.setSeekForwardSeconds(seconds)
     fun setDefaultPlaybackSpeed(speed: Float) = settingsRepo.setDefaultPlaybackSpeed(speed)

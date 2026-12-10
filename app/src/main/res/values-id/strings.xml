@@ -13,6 +13,7 @@
     <!-- Home header & filters -->
     <string name="home_title">Beranda</string>
     <string name="home_new_episodes">Baru</string>
+    <string name="home_history">Riwayat</string>
     <string name="home_downloads_count">Unduhan (%1$d)</string>
     <string name="filter_all">Semua</string>
     <string name="filter_favorites">Favorit</string>
@@ -23,6 +24,7 @@
     <string name="empty_favorites">Belum ada stasiun atau podcast favorit.\nKetuk bintang di Jelajah atau Beranda.</string>
     <string name="empty_subscriptions">Belum ada langganan.\nGunakan Jelajah untuk mencari podcast atau radio.</string>
     <string name="empty_recent_episodes">Tidak ada episode tertunda.</string>
+    <string name="empty_history">Belum ada riwayat pemutaran terbaru.</string>
     <string name="empty_downloads">Tidak ada episode yang diunduh.</string>
     <string name="empty_search_results">Tidak ada hasil ditemukan.</string>
 
@@ -31,6 +33,7 @@
     <string name="label_podcast">Podcast</string>
     <string name="label_live_radio">Radio langsung</string>
     <string name="label_auto_cleanup">Auto-hapus</string>
+    <string name="label_auto_download">Auto-unduh</string>
     <string name="label_load_more">Muat lagi</string>
     <string name="label_retry">Coba lagi</string>
     <string name="label_cancel">Batal</string>
@@ -61,6 +64,7 @@
     <string name="action_more_options">Opsi lainnya</string>
     <string name="action_subscribe">Langganan</string>
     <string name="action_subscribed">Berlangganan</string>
+    <string name="action_add_bookmark">Tandai momen</string>
     <string name="action_listen">Dengarkan</string>
     <string name="action_search">Cari</string>
     <string name="action_clear_search">Hapus pencarian</string>
@@ -106,6 +110,21 @@
     <string name="export_choose_folder">Pilih folder manual</string>
     <string name="chooser_share_opml">Bagikan OPML</string>
 
+    <!-- Podcast preview & Radio filters -->
+    <string name="preview_loading">Memuat episode…</string>
+    <string name="preview_error">Tidak dapat memuat feed podcast ini.</string>
+    <string name="preview_episodes_count">%1$d episode terbaru (pratinjau)</string>
+    <string name="preview_no_episodes">Tidak ada episode di feed ini.</string>
+    <string name="preview_playing_notice">Memutar pratinjau tanpa berlangganan</string>
+    <string name="radio_filter_top">Populer</string>
+    <string name="radio_filter_my_country">Lokal</string>
+    <string name="radio_tag_news">Berita</string>
+    <string name="radio_tag_music">Musik</string>
+    <string name="radio_tag_jazz">Jazz</string>
+    <string name="radio_tag_electronic">Elektronik</string>
+    <string name="radio_tag_classical">Klasik</string>
+    <string name="radio_tag_rock">Rock</string>
+
     <!-- Player, Queue & Info tab -->
     <string name="player_nothing_playing">Tidak ada yang diputar</string>
     <string name="player_connecting">MENGHUBUNGKAN…</string>
@@ -131,6 +150,10 @@
     <string name="info_quality">Kualitas</string>
     <string name="info_stream_url">URL stream</string>
     <string name="info_no_notes">Deskripsi tidak tersedia.</string>
+    <string name="info_timestamps_hint">Ketuk penanda waktu mana pun di catatan untuk langsung melompat ke momen tersebut.</string>
+    <string name="info_bookmarks">Penanda</string>
+    <string name="dialog_bookmark_title">Simpan penanda di %1$s</string>
+    <string name="hint_bookmark_note">Catatan opsional (mis. rekomendasi buku)</string>
 
     <!-- Status / Snackbar messages -->
     <string name="msg_added_to_queue">Ditambahkan ke antrean</string>
@@ -160,6 +183,8 @@
     <string name="msg_alarm_export_error">Gagal menyimpan ke Alarm</string>
     <string name="msg_playback_error">Kesalahan pemutaran (%1$s)</string>
     <string name="msg_voice_no_match">Podcast atau radio tidak ditemukan untuk \"%1$s\"</string>
+    <string name="msg_bookmark_saved">Penanda disimpan</string>
+    <string name="msg_bookmark_deleted">Penanda dihapus</string>
 
     <!-- MediaLibrary browser node titles -->
     <string name="library_root_title">FreePodcast</string>
@@ -177,6 +202,7 @@
     <string name="settings_section_network">Jaringan &amp; Data Seluler</string>
     <string name="settings_section_playback">Baterai &amp; Pemutaran</string>
     <string name="settings_section_storage">Sinkronisasi &amp; Penyimpanan</string>
+    <string name="settings_section_backup">Cadangkan &amp; Pulihkan</string>
     <string name="settings_section_appearance">Bahasa &amp; Tampilan</string>
 
     <string name="settings_wifi_only_title">Hanya Wi-Fi untuk unduhan &amp; pembaruan</string>
@@ -199,6 +225,10 @@
     <string name="settings_seconds_short">%1$d dtk</string>
     <string name="settings_default_speed_title">Kecepatan bawaan podcast</string>
     <string name="settings_default_speed_help">Kecepatan awal untuk episode podcast. Radio langsung selalu diputar pada kecepatan normal 1x.</string>
+    <string name="settings_skip_silence_title">Pangkas hening panjang</string>
+    <string name="settings_skip_silence_help">Mempersingkat jeda panjang dan bagian hening di podcast agar hemat waktu. Tidak pernah memengaruhi radio langsung.</string>
+    <string name="settings_voice_boost_title">Penguat suara</string>
+    <string name="settings_voice_boost_help">Menaikkan suara pelan secara lembut agar podcast lebih mudah didengar di luar ruangan atau di transportasi umum.</string>
 
     <string name="settings_sync_interval_title">Pembaruan podcast otomatis</string>
     <string name="settings_sync_interval_help">Memeriksa semua podcast sekaligus dalam satu waktu singkat agar ponsel lebih lama beristirahat. Jeda lebih lama makin hemat baterai.</string>
@@ -209,6 +239,10 @@
     <string name="settings_clear_cache_title">Bersihkan cache sementara</string>
     <string name="settings_clear_cache_help">Menghapus gambar sampul sementara dan cache jaringan (%1$s). Langganan dan episode unduhan Anda tidak akan tersentuh.</string>
     <string name="settings_clear_cache_action">Bersihkan</string>
+    <string name="settings_backup_title">Cadangan lokal penuh</string>
+    <string name="settings_backup_help">Menyimpan semua podcast, stasiun radio, favorit, progres pemutaran, penanda, dan pengaturan Anda ke dalam satu file lokal.</string>
+    <string name="settings_backup_export">Simpan cadangan</string>
+    <string name="settings_backup_import">Pulihkan</string>
 
     <string name="settings_theme_title">Tema</string>
     <string name="settings_theme_oled">Hitam OLED</string>
@@ -222,4 +256,11 @@
     <string name="msg_mobile_streaming_blocked">Streaming di data seluler diblokir di Pengaturan. Hubungkan ke Wi-Fi atau putar episode yang sudah diunduh.</string>
     <string name="msg_cache_cleared">Cache sementara dibersihkan</string>
     <string name="msg_language_settings_hint">Ubah bahasa sistem di Pengaturan Android untuk mengganti bahasa aplikasi.</string>
+    <string name="msg_backup_saved">Cadangan disimpan ke %1$s</string>
+    <string name="msg_backup_restored">Cadangan dipulihkan (%1$d acara)</string>
+    <string name="msg_backup_error">Tidak dapat memproses file cadangan</string>
+
+    <!-- Home screen widget -->
+    <string name="widget_empty_title">FreePodcast</string>
+    <string name="widget_empty_subtitle">Ketuk untuk membuka pemutar</string>
 </resources>

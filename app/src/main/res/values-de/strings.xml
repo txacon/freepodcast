@@ -13,6 +13,7 @@
     <!-- Home header & filters -->
     <string name="home_title">Start</string>
     <string name="home_new_episodes">Neu</string>
+    <string name="home_history">Verlauf</string>
     <string name="home_downloads_count">Downloads (%1$d)</string>
     <string name="filter_all">Alle</string>
     <string name="filter_favorites">Favoriten</string>
@@ -23,6 +24,7 @@
     <string name="empty_favorites">Keine Favoriten vorhanden.\nTippe auf den Stern unter Entdecken oder Start.</string>
     <string name="empty_subscriptions">Noch keine Abos.\nSuche unter Entdecken nach Podcasts oder Radio.</string>
     <string name="empty_recent_episodes">Keine ungespielten Folgen.</string>
+    <string name="empty_history">Noch kein aktueller Wiedergabeverlauf.</string>
     <string name="empty_downloads">Keine heruntergeladenen Folgen.</string>
     <string name="empty_search_results">Keine Ergebnisse gefunden.</string>
 
@@ -31,6 +33,7 @@
     <string name="label_podcast">Podcast</string>
     <string name="label_live_radio">Live-Radio</string>
     <string name="label_auto_cleanup">Auto-Berein.</string>
+    <string name="label_auto_download">Auto-Download</string>
     <string name="label_load_more">Mehr laden</string>
     <string name="label_retry">Erneut versuchen</string>
     <string name="label_cancel">Abbrechen</string>
@@ -61,6 +64,7 @@
     <string name="action_more_options">Weitere Optionen</string>
     <string name="action_subscribe">Abonnieren</string>
     <string name="action_subscribed">Abonniert</string>
+    <string name="action_add_bookmark">Moment merken</string>
     <string name="action_listen">Anhören</string>
     <string name="action_search">Suchen</string>
     <string name="action_clear_search">Suche löschen</string>
@@ -106,6 +110,21 @@
     <string name="export_choose_folder">Ordner manuell wählen</string>
     <string name="chooser_share_opml">OPML teilen</string>
 
+    <!-- Podcast preview & Radio filters -->
+    <string name="preview_loading">Folgen werden geladen…</string>
+    <string name="preview_error">Dieser Podcast-Feed konnte nicht geladen werden.</string>
+    <string name="preview_episodes_count">Neueste %1$d Folgen (Vorschau)</string>
+    <string name="preview_no_episodes">Keine Folgen in diesem Feed gefunden.</string>
+    <string name="preview_playing_notice">Vorschau ohne Abo wird abgespielt</string>
+    <string name="radio_filter_top">Beliebt</string>
+    <string name="radio_filter_my_country">Lokal</string>
+    <string name="radio_tag_news">Nachrichten</string>
+    <string name="radio_tag_music">Musik</string>
+    <string name="radio_tag_jazz">Jazz</string>
+    <string name="radio_tag_electronic">Elektronik</string>
+    <string name="radio_tag_classical">Klassik</string>
+    <string name="radio_tag_rock">Rock</string>
+
     <!-- Player, Queue & Info tab -->
     <string name="player_nothing_playing">Nichts wird abgespielt</string>
     <string name="player_connecting">VERBINDEN…</string>
@@ -131,6 +150,10 @@
     <string name="info_quality">Qualität</string>
     <string name="info_stream_url">Stream-URL</string>
     <string name="info_no_notes">Keine Beschreibung verfügbar.</string>
+    <string name="info_timestamps_hint">Tippe auf einen Zeitstempel in den Shownotes, um direkt dorthin zu springen.</string>
+    <string name="info_bookmarks">Lesezeichen</string>
+    <string name="dialog_bookmark_title">Lesezeichen bei %1$s speichern</string>
+    <string name="hint_bookmark_note">Optionale Notiz (z. B. Buchempfehlung)</string>
 
     <!-- Status / Snackbar messages -->
     <string name="msg_added_to_queue">Zur Liste hinzugefügt</string>
@@ -160,6 +183,8 @@
     <string name="msg_alarm_export_error">Speichern im Wecker fehlgeschlagen</string>
     <string name="msg_playback_error">Wiedergabefehler (%1$s)</string>
     <string name="msg_voice_no_match">Kein Podcast oder Radio für „%1$s“ gefunden</string>
+    <string name="msg_bookmark_saved">Lesezeichen gespeichert</string>
+    <string name="msg_bookmark_deleted">Lesezeichen entfernt</string>
 
     <!-- MediaLibrary browser node titles -->
     <string name="library_root_title">FreePodcast</string>
@@ -177,6 +202,7 @@
     <string name="settings_section_network">Netzwerk &amp; mobile Daten</string>
     <string name="settings_section_playback">Akku &amp; Wiedergabe</string>
     <string name="settings_section_storage">Abruf &amp; Speicher</string>
+    <string name="settings_section_backup">Sicherung &amp; Wiederherstellung</string>
     <string name="settings_section_appearance">Sprache &amp; Darstellung</string>
 
     <string name="settings_wifi_only_title">Downloads &amp; Updates nur über WLAN</string>
@@ -199,6 +225,10 @@
     <string name="settings_seconds_short">%1$d s</string>
     <string name="settings_default_speed_title">Standard-Podcast-Tempo</string>
     <string name="settings_default_speed_help">Startgeschwindigkeit für Podcast-Folgen. Live-Radio läuft immer in normalem 1x-Tempo.</string>
+    <string name="settings_skip_silence_title">Lange Pausen kürzen</string>
+    <string name="settings_skip_silence_help">Kürzt Funkstille und lange Sprechpausen in Podcasts, um Zeit zu sparen. Wirkt sich nie auf Live-Radio aus.</string>
+    <string name="settings_voice_boost_title">Stimmen verstärken</string>
+    <string name="settings_voice_boost_help">Hebt leise Stimmen sanft an, damit Podcasts draußen oder in öffentlichen Verkehrsmitteln besser verständlich sind.</string>
 
     <string name="settings_sync_interval_title">Podcasts automatisch prüfen</string>
     <string name="settings_sync_interval_help">Prüft alle Podcasts gebündelt in einem kurzen Schub, damit das Smartphone länger schläft. Längere Abstände sparen mehr Akku.</string>
@@ -209,6 +239,10 @@
     <string name="settings_clear_cache_title">Temporären Cache leeren</string>
     <string name="settings_clear_cache_help">Löscht zwischengespeicherte Cover und Netzwerkdaten (%1$s). Deine Abos und Downloads bleiben unangetastet.</string>
     <string name="settings_clear_cache_action">Leeren</string>
+    <string name="settings_backup_title">Vollständige lokale Sicherung</string>
+    <string name="settings_backup_help">Speichert alle deine Podcasts, Radiosender, Favoriten, Wiedergabestände, Lesezeichen und Einstellungen in einer einzigen lokalen Datei.</string>
+    <string name="settings_backup_export">Sicherung speichern</string>
+    <string name="settings_backup_import">Wiederherstellen</string>
 
     <string name="settings_theme_title">Design</string>
     <string name="settings_theme_oled">OLED-Schwarz</string>
@@ -222,4 +256,11 @@
     <string name="msg_mobile_streaming_blocked">Streaming über mobile Daten ist in den Einstellungen gesperrt. Verbinde dich mit dem WLAN oder spiele eine heruntergeladene Folge ab.</string>
     <string name="msg_cache_cleared">Temporärer Cache geleert</string>
     <string name="msg_language_settings_hint">Ändere die Systemsprache in den Android-Einstellungen, um die App-Sprache anzupassen.</string>
+    <string name="msg_backup_saved">Sicherung gespeichert unter %1$s</string>
+    <string name="msg_backup_restored">Sicherung wiederhergestellt (%1$d Sendungen)</string>
+    <string name="msg_backup_error">Sicherungsdatei konnte nicht verarbeitet werden</string>
+
+    <!-- Home screen widget -->
+    <string name="widget_empty_title">FreePodcast</string>
+    <string name="widget_empty_subtitle">Tippen, um Player zu öffnen</string>
 </resources>

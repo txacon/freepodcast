@@ -47,15 +47,18 @@ import androidx.compose.material.icons.outlined.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,8 +73,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.text.HtmlCompat
 import com.freepodcast.R
 import com.freepodcast.data.remote.directory.UnifiedSearchResult
+import com.freepodcast.data.remote.rss.ParsedEpisode
+import com.freepodcast.data.remote.rss.ParsedFeed
 import com.freepodcast.domain.model.PodcastSearchResult
 import com.freepodcast.domain.model.RadioStationResult
 import com.freepodcast.ui.components.StudioArtworkBox
@@ -81,11 +87,23 @@ import com.freepodcast.ui.components.StudioPillChip
 import com.freepodcast.ui.components.StudioSectionLabel
 import com.freepodcast.ui.components.StudioUtilityPill
 import com.freepodcast.ui.theme.StudioColors
+import java.util.Locale
 
 private enum class ExploreFilter {
     ALL,
     PODCASTS,
     RADIO,
+}
+
+private enum class RadioQuickFilter {
+    TOP,
+    LOCAL,
+    NEWS,
+    MUSIC,
+    JAZZ,
+    ELECTRONIC,
+    CLASSICAL,
+    ROCK,
 }
 
 private enum class AddSourceType {
@@ -100,9 +118,18 @@ fun ExploreScreen(
     isSearching: Boolean,
     isSubscribing: Boolean,
     hasSubscriptionsToExport: Boolean,
+    previewPodcast: PodcastSearchResult?,
+    previewFeed: ParsedFeed?,
+    isLoadingPreview: Boolean,
+    previewError: Boolean,
     onSearch: (String) -> Unit,
     onClearSearch: () -> Unit,
     onRetry: () -> Unit,
+    onOpenPodcastPreview: (PodcastSearchResult) -> Unit,
+    onDismissPodcastPreview: () -> Unit,
+    onRetryPodcastPreview: () -> Unit,
+    onPlayPreviewEpisode: (ParsedEpisode, showTitle: String, fallbackArtworkUrl: String?) -> Unit,
+    onBrowseRadioFilter: (countryCode: String?, tag: String?) -> Unit,
     onSubscribePodcast: (PodcastSearchResult) -> Unit,
     onPlayRadio: (RadioStationResult) -> Unit,
     onToggleRadioSubscription: (RadioStationResult) -> Unit,
@@ -116,6 +143,7 @@ fun ExploreScreen(
 ) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(ExploreFilter.ALL) }
+    var selectedRadioFilter by remember { mutableStateOf(RadioQuickFilter.TOP) }
     var showAddSourceDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
 
@@ -154,9 +182,13 @@ fun ExploreScreen(
                     onQueryChange = { query = it },
                     onClearSearch = {
                         query = ""
+                        selectedRadioFilter = RadioQuickFilter.TOP
                         onClearSearch()
                     },
-                    onSearch = { onSearch(query) },
+                    onSearch = {
+                        selectedRadioFilter = RadioQuickFilter.TOP
+                        onSearch(query)
+                    },
                     modifier = Modifier.weight(1f),
                 )
                 ExploreFilterChipsRow(
@@ -169,6 +201,17 @@ fun ExploreScreen(
                     onExport = { showExportDialog = true },
                 )
             }
+            if (filter == ExploreFilter.RADIO) {
+                Spacer(modifier = Modifier.height(6.dp))
+                RadioQuickFilterRow(
+                    selected = selectedRadioFilter,
+                    onSelect = { quickFilter ->
+                        selectedRadioFilter = quickFilter
+                        triggerRadioFilter(quickFilter, onBrowseRadioFilter)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             Spacer(modifier = Modifier.height(6.dp))
         } else {
             Spacer(modifier = Modifier.height(12.dp))
@@ -177,9 +220,13 @@ fun ExploreScreen(
                 onQueryChange = { query = it },
                 onClearSearch = {
                     query = ""
+                    selectedRadioFilter = RadioQuickFilter.TOP
                     onClearSearch()
                 },
-                onSearch = { onSearch(query) },
+                onSearch = {
+                    selectedRadioFilter = RadioQuickFilter.TOP
+                    onSearch(query)
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(modifier = Modifier.height(10.dp))
@@ -188,6 +235,17 @@ fun ExploreScreen(
                 onFilterChange = { filter = it },
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (filter == ExploreFilter.RADIO) {
+                Spacer(modifier = Modifier.height(8.dp))
+                RadioQuickFilterRow(
+                    selected = selectedRadioFilter,
+                    onSelect = { quickFilter ->
+                        selectedRadioFilter = quickFilter
+                        triggerRadioFilter(quickFilter, onBrowseRadioFilter)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             Spacer(modifier = Modifier.height(8.dp))
             ExploreUtilityPillsRow(
                 onAddUrl = { showAddSourceDialog = true },
@@ -259,6 +317,7 @@ fun ExploreScreen(
                             PodcastDirectoryRow(
                                 podcast = podcast,
                                 isSubscribed = podcast.feedUrl in subscribedUrls,
+                                onOpenPreview = { onOpenPodcastPreview(podcast) },
                                 onSubscribe = { onSubscribePodcast(podcast) },
                             )
                             if (index < visiblePodcasts.lastIndex) {
@@ -326,6 +385,345 @@ fun ExploreScreen(
                 exportOpmlLauncher.launch("freepodcast.opml")
                 showExportDialog = false
             },
+        )
+    }
+
+    if (previewPodcast != null) {
+        PodcastPreviewSheet(
+            podcast = previewPodcast,
+            feed = previewFeed,
+            isLoading = isLoadingPreview,
+            hasError = previewError,
+            isSubscribed = previewPodcast.feedUrl in subscribedUrls,
+            isSubscribing = isSubscribing,
+            onDismiss = onDismissPodcastPreview,
+            onRetry = onRetryPodcastPreview,
+            onSubscribe = { onSubscribePodcast(previewPodcast) },
+            onPlayEpisode = { episode ->
+                val showTitle = previewFeed?.title?.takeIf { it.isNotBlank() } ?: previewPodcast.title
+                val fallbackArt = previewFeed?.artworkUrl ?: previewPodcast.artworkUrl
+                onPlayPreviewEpisode(episode, showTitle, fallbackArt)
+            },
+        )
+    }
+}
+
+private fun triggerRadioFilter(
+    quickFilter: RadioQuickFilter,
+    onBrowseRadioFilter: (countryCode: String?, tag: String?) -> Unit,
+) {
+    when (quickFilter) {
+        RadioQuickFilter.TOP -> onBrowseRadioFilter(null, null)
+        RadioQuickFilter.LOCAL -> {
+            val code = Locale.getDefault().country
+                .takeIf { it.length == 2 }
+                ?.uppercase(Locale.US)
+                ?: "ES"
+            onBrowseRadioFilter(code, null)
+        }
+        RadioQuickFilter.NEWS -> onBrowseRadioFilter(null, "news")
+        RadioQuickFilter.MUSIC -> onBrowseRadioFilter(null, "music")
+        RadioQuickFilter.JAZZ -> onBrowseRadioFilter(null, "jazz")
+        RadioQuickFilter.ELECTRONIC -> onBrowseRadioFilter(null, "electronic")
+        RadioQuickFilter.CLASSICAL -> onBrowseRadioFilter(null, "classical")
+        RadioQuickFilter.ROCK -> onBrowseRadioFilter(null, "rock")
+    }
+}
+
+@Composable
+private fun RadioQuickFilterRow(
+    selected: RadioQuickFilter,
+    onSelect: (RadioQuickFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        StudioPillChip(
+            label = stringResource(R.string.radio_filter_top),
+            selected = selected == RadioQuickFilter.TOP,
+            onClick = { onSelect(RadioQuickFilter.TOP) },
+        )
+        StudioPillChip(
+            label = stringResource(R.string.radio_filter_my_country),
+            selected = selected == RadioQuickFilter.LOCAL,
+            onClick = { onSelect(RadioQuickFilter.LOCAL) },
+        )
+        StudioPillChip(
+            label = stringResource(R.string.radio_tag_news),
+            selected = selected == RadioQuickFilter.NEWS,
+            onClick = { onSelect(RadioQuickFilter.NEWS) },
+        )
+        StudioPillChip(
+            label = stringResource(R.string.radio_tag_music),
+            selected = selected == RadioQuickFilter.MUSIC,
+            onClick = { onSelect(RadioQuickFilter.MUSIC) },
+        )
+        StudioPillChip(
+            label = stringResource(R.string.radio_tag_jazz),
+            selected = selected == RadioQuickFilter.JAZZ,
+            onClick = { onSelect(RadioQuickFilter.JAZZ) },
+        )
+        StudioPillChip(
+            label = stringResource(R.string.radio_tag_electronic),
+            selected = selected == RadioQuickFilter.ELECTRONIC,
+            onClick = { onSelect(RadioQuickFilter.ELECTRONIC) },
+        )
+        StudioPillChip(
+            label = stringResource(R.string.radio_tag_classical),
+            selected = selected == RadioQuickFilter.CLASSICAL,
+            onClick = { onSelect(RadioQuickFilter.CLASSICAL) },
+        )
+        StudioPillChip(
+            label = stringResource(R.string.radio_tag_rock),
+            selected = selected == RadioQuickFilter.ROCK,
+            onClick = { onSelect(RadioQuickFilter.ROCK) },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PodcastPreviewSheet(
+    podcast: PodcastSearchResult,
+    feed: ParsedFeed?,
+    isLoading: Boolean,
+    hasError: Boolean,
+    isSubscribed: Boolean,
+    isSubscribing: Boolean,
+    onDismiss: () -> Unit,
+    onRetry: () -> Unit,
+    onSubscribe: () -> Unit,
+    onPlayEpisode: (ParsedEpisode) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val plainDescription = remember(feed?.description) {
+        feed?.description
+            ?.takeIf { it.isNotBlank() }
+            ?.let {
+                HtmlCompat.fromHtml(it, HtmlCompat.FROM_HTML_MODE_COMPACT)
+                    .toString()
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+            }
+            .orEmpty()
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = StudioColors.Surface,
+        contentColor = StudioColors.TextPrimary,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 760.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    StudioArtworkBox(
+                        artworkUrl = feed?.artworkUrl ?: podcast.artworkUrl,
+                        contentDescription = podcast.title,
+                        cornerRadius = 12.dp,
+                        modifier = Modifier.size(60.dp),
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = feed?.title?.takeIf { it.isNotBlank() } ?: podcast.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = StudioColors.TextPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val authorLabel = feed?.author?.takeIf { it.isNotBlank() } ?: podcast.subtitle
+                        if (authorLabel.isNotBlank()) {
+                            Text(
+                                text = authorLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = StudioColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Button(
+                        onClick = onSubscribe,
+                        enabled = !isSubscribed && !isSubscribing,
+                        shape = CircleShape,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isSubscribed) StudioColors.SurfaceElevated else StudioColors.Amber,
+                            contentColor = if (isSubscribed) StudioColors.Amber else StudioColors.OnAmber,
+                            disabledContainerColor = StudioColors.SurfaceElevated,
+                            disabledContentColor = StudioColors.Amber,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = if (isSubscribed) Icons.Outlined.Check else Icons.Outlined.Add,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(
+                                if (isSubscribed) R.string.action_subscribed else R.string.action_subscribe,
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+
+                if (plainDescription.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = plainDescription,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = StudioColors.TextSecondary,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                StudioHairlineDivider()
+
+                when {
+                    isLoading -> {
+                        LinearProgressIndicator(
+                            color = StudioColors.Amber,
+                            trackColor = StudioColors.Divider,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.preview_loading),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = StudioColors.TextSecondary,
+                            )
+                        }
+                    }
+                    hasError -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 28.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.preview_error),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = StudioColors.TextSecondary,
+                            )
+                            StudioUtilityPill(
+                                label = stringResource(R.string.label_retry),
+                                leadingIcon = Icons.Outlined.Refresh,
+                                onClick = onRetry,
+                            )
+                        }
+                    }
+                    feed != null && feed.episodes.isEmpty() -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 28.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.preview_no_episodes),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = StudioColors.TextSecondary,
+                            )
+                        }
+                    }
+                    feed != null -> {
+                        StudioSectionLabel(
+                            text = stringResource(R.string.preview_episodes_count, feed.episodes.size),
+                            modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
+                        )
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(360.dp),
+                            contentPadding = PaddingValues(bottom = 24.dp),
+                        ) {
+                            itemsIndexed(
+                                items = feed.episodes,
+                                key = { index, ep -> "${ep.guid}_${ep.audioUrl}_$index" },
+                            ) { index, ep ->
+                                PreviewEpisodeRow(
+                                    episode = ep,
+                                    onPlay = { onPlayEpisode(ep) },
+                                )
+                                if (index < feed.episodes.lastIndex) {
+                                    StudioHairlineDivider()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewEpisodeRow(
+    episode: ParsedEpisode,
+    onPlay: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onPlay)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = episode.title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = StudioColors.TextPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (episode.durationMs > 0L) {
+                val mins = (episode.durationMs / 60_000L).toInt().coerceAtLeast(1)
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = stringResource(R.string.meta_minutes, mins),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = StudioColors.TextSecondary,
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(12.dp))
+        StudioCircularIconButton(
+            icon = Icons.Outlined.PlayArrow,
+            contentDescription = stringResource(R.string.action_play),
+            onClick = onPlay,
+            active = true,
         )
     }
 }
@@ -744,11 +1142,13 @@ private fun ExportOpmlDialog(
 private fun PodcastDirectoryRow(
     podcast: PodcastSearchResult,
     isSubscribed: Boolean,
+    onOpenPreview: () -> Unit,
     onSubscribe: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable(onClick = onOpenPreview)
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

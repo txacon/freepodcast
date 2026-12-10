@@ -13,6 +13,7 @@
     <!-- Home header & filters -->
     <string name="home_title">होम</string>
     <string name="home_new_episodes">नए</string>
+    <string name="home_history">इतिहास</string>
     <string name="home_downloads_count">डाउनलोड (%1$d)</string>
     <string name="filter_all">सभी</string>
     <string name="filter_favorites">पसंदीदा</string>
@@ -23,6 +24,7 @@
     <string name="empty_favorites">कोई पसंदीदा स्टेशन या पॉडकास्ट नहीं।\nखोजें या होम में स्टार पर टैप करें।</string>
     <string name="empty_subscriptions">कोई सदस्यता नहीं।\nपॉडकास्ट या रेडियो खोजने के लिए खोजें का उपयोग करें।</string>
     <string name="empty_recent_episodes">कोई नया एपिसोड नहीं।</string>
+    <string name="empty_history">अभी तक कोई हालिया प्लेबैक इतिहास नहीं है।</string>
     <string name="empty_downloads">कोई डाउनलोड किया गया एपिसोड नहीं।</string>
     <string name="empty_search_results">कोई परिणाम नहीं मिला।</string>
 
@@ -31,6 +33,7 @@
     <string name="label_podcast">पॉडकास्ट</string>
     <string name="label_live_radio">लाइव रेडियो</string>
     <string name="label_auto_cleanup">ऑटो-क्लीन</string>
+    <string name="label_auto_download">ऑटो-डाउनलोड</string>
     <string name="label_load_more">और लोड करें</string>
     <string name="label_retry">पुनः प्रयास</string>
     <string name="label_cancel">रद्द करें</string>
@@ -61,6 +64,7 @@
     <string name="action_more_options">अधिक विकल्प</string>
     <string name="action_subscribe">सदस्यता लें</string>
     <string name="action_subscribed">सदस्यता ली गई</string>
+    <string name="action_add_bookmark">पल बुकमार्क करें</string>
     <string name="action_listen">सुनें</string>
     <string name="action_search">खोजें</string>
     <string name="action_clear_search">खोज साफ़ करें</string>
@@ -106,6 +110,21 @@
     <string name="export_choose_folder">फ़ोल्डर चुनें</string>
     <string name="chooser_share_opml">OPML साझा करें</string>
 
+    <!-- Podcast preview & Radio filters -->
+    <string name="preview_loading">एपिसोड लोड हो रहे हैं…</string>
+    <string name="preview_error">यह पॉडकास्ट फ़ीड लोड नहीं हो सका।</string>
+    <string name="preview_episodes_count">नवीनतम %1$d एपिसोड (पूर्वावलोकन)</string>
+    <string name="preview_no_episodes">इस फ़ीड में कोई एपिसोड नहीं मिला।</string>
+    <string name="preview_playing_notice">बिना सदस्यता लिए पूर्वावलोकन चल रहा है</string>
+    <string name="radio_filter_top">लोकप्रिय</string>
+    <string name="radio_filter_my_country">स्थानीय</string>
+    <string name="radio_tag_news">समाचार</string>
+    <string name="radio_tag_music">संगीत</string>
+    <string name="radio_tag_jazz">जैज़</string>
+    <string name="radio_tag_electronic">इलेक्ट्रॉनिक</string>
+    <string name="radio_tag_classical">शास्त्रीय</string>
+    <string name="radio_tag_rock">रॉक</string>
+
     <!-- Player, Queue & Info tab -->
     <string name="player_nothing_playing">कुछ नहीं चल रहा</string>
     <string name="player_connecting">कनेक्ट हो रहा है…</string>
@@ -131,6 +150,10 @@
     <string name="info_quality">गुणवत्ता</string>
     <string name="info_stream_url">स्ट्रीम URL</string>
     <string name="info_no_notes">कोई विवरण उपलब्ध नहीं है।</string>
+    <string name="info_timestamps_hint">सीधे उस पल पर जाने के लिए नोट्स में किसी भी टाइमस्टैम्प पर टैप करें।</string>
+    <string name="info_bookmarks">बुकमार्क</string>
+    <string name="dialog_bookmark_title">%1$s पर बुकमार्क सहेजें</string>
+    <string name="hint_bookmark_note">वैकल्पिक नोट (जैसे किताब की सिफ़ारिश)</string>
 
     <!-- Status / Snackbar messages -->
     <string name="msg_added_to_queue">कतार में जोड़ा गया</string>
@@ -160,6 +183,8 @@
     <string name="msg_alarm_export_error">अलार्म में सहेजा नहीं जा सका</string>
     <string name="msg_playback_error">प्लेबैक त्रुटि (%1$s)</string>
     <string name="msg_voice_no_match">\"%1$s\" के लिए कोई पॉडकास्ट या रेडियो नहीं मिला</string>
+    <string name="msg_bookmark_saved">बुकमार्क सहेजा गया</string>
+    <string name="msg_bookmark_deleted">बुकमार्क हटाया गया</string>
 
     <!-- MediaLibrary browser node titles -->
     <string name="library_root_title">FreePodcast</string>
@@ -177,6 +202,7 @@
     <string name="settings_section_network">नेटवर्क और मोबाइल डेटा</string>
     <string name="settings_section_playback">बैटरी और प्लेबैक</string>
     <string name="settings_section_storage">सिंक और स्टोरेज</string>
+    <string name="settings_section_backup">बैकअप और रीस्टोर</string>
     <string name="settings_section_appearance">भाषा और दिखावट</string>
 
     <string name="settings_wifi_only_title">डाउनलोड और अपडेट केवल Wi-Fi पर</string>
@@ -199,6 +225,10 @@
     <string name="settings_seconds_short">%1$d से.</string>
     <string name="settings_default_speed_title">डिफ़ॉल्ट पॉडकास्ट गति</string>
     <string name="settings_default_speed_help">पॉडकास्ट एपिसोड की शुरुआती गति। लाइव रेडियो हमेशा सामान्य 1x गति पर चलता है।</string>
+    <string name="settings_skip_silence_title">लंबी चुप्पी हटाएं</string>
+    <string name="settings_skip_silence_help">समय बचाने के लिए पॉडकास्ट में लंबे विराम और सन्नाटे को छोटा करता है। लाइव रेडियो पर कभी असर नहीं पड़ता।</string>
+    <string name="settings_voice_boost_title">वॉइस बूस्ट</string>
+    <string name="settings_voice_boost_help">धीमी आवाज़ों को हल्के से बढ़ाता है ताकि बाहर या सार्वजनिक परिवहन में पॉडकास्ट सुनना आसान हो।</string>
 
     <string name="settings_sync_interval_title">अपने आप पॉडकास्ट अपडेट</string>
     <string name="settings_sync_interval_help">सभी पॉडकास्ट को एक ही छोटे दौर में जांचता है ताकि फ़ोन ज़्यादा देर आराम करे। लंबा अंतराल ज़्यादा बैटरी बचाता है।</string>
@@ -209,6 +239,10 @@
     <string name="settings_clear_cache_title">अस्थायी कैश साफ़ करें</string>
     <string name="settings_clear_cache_help">अस्थायी कवर फ़ोटो और नेटवर्क कैश (%1$s) हटाता है। आपकी सदस्यताएं और डाउनलोड किए गए एपिसोड सुरक्षित रहते हैं।</string>
     <string name="settings_clear_cache_action">साफ़ करें</string>
+    <string name="settings_backup_title">पूर्ण स्थानीय बैकअप</string>
+    <string name="settings_backup_help">आपके सभी पॉडकास्ट, रेडियो स्टेशन, पसंदीदा, प्लेबैक प्रगति, बुकमार्क और सेटिंग्स को एक स्थानीय फ़ाइल में सहेजता है।</string>
+    <string name="settings_backup_export">बैकअप सहेजें</string>
+    <string name="settings_backup_import">रीस्टोर करें</string>
 
     <string name="settings_theme_title">थीम</string>
     <string name="settings_theme_oled">OLED काला</string>
@@ -222,4 +256,11 @@
     <string name="msg_mobile_streaming_blocked">सेटिंग्स में मोबाइल डेटा पर स्ट्रीमिंग बंद है। Wi-Fi से जुड़ें या डाउनलोड किया गया एपिसोड चलाएं।</string>
     <string name="msg_cache_cleared">अस्थायी कैश साफ़ हो गया</string>
     <string name="msg_language_settings_hint">ऐप की भाषा बदलने के लिए Android सेटिंग्स में सिस्टम भाषा बदलें।</string>
+    <string name="msg_backup_saved">बैकअप %1$s में सहेजा गया</string>
+    <string name="msg_backup_restored">बैकअप रीस्टोर हुआ (%1$d शो)</string>
+    <string name="msg_backup_error">बैकअप फ़ाइल प्रोसेस नहीं हो सकी</string>
+
+    <!-- Home screen widget -->
+    <string name="widget_empty_title">FreePodcast</string>
+    <string name="widget_empty_subtitle">प्लेयर खोलने के लिए टैप करें</string>
 </resources>
