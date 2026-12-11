@@ -394,7 +394,7 @@
     <string name="msg_report_copied">Anonim rapor panoya kopyalandı</string>
     <string name="msg_diagnostics_cleared">Tanılama günlüğü temizlendi</string>
     <string name="content_languages_title">İçerik dilleri</string>
-    <string name="content_languages_help">Podcast, radyo ve sesli kitapları anladığınız dillere göre filtreleyin. Ayrıca daha az ilgisiz veri isteyerek aramaları hızlandırır.</string>
+    <string name="content_languages_help">Podcastleri, sesli kitapları ve haber radyolarını dillerinize göre filtreler. Müzik radyoları tüm dünyadan erişilebilir kalır.</string>
     <string name="content_languages_all">Tüm diller</string>
     <string name="content_languages_all_short">Tümü</string>
     <string name="content_languages_action">Dile göre filtrele</string>

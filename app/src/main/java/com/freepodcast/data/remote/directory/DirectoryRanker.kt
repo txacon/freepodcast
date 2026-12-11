@@ -188,6 +188,7 @@ object DirectoryRanker {
         deviceCountryCode: String = "",
         limit: Int = 40,
         preferredLanguages: Set<String> = emptySet(),
+        strictLanguageFilter: Boolean = true,
     ): List<RadioStationResult> {
         if (candidates.isEmpty() || limit <= 0) return emptyList()
 
@@ -198,7 +199,8 @@ object DirectoryRanker {
         for (candidate in candidates) {
             val item = candidate.item
             if (item.title.isBlank()) continue
-            if (preferredLanguages.isNotEmpty() &&
+            if (strictLanguageFilter &&
+                preferredLanguages.isNotEmpty() &&
                 !ContentLanguageFilter.matchesContentLanguages(
                     declaredLanguage = item.language,
                     title = item.title,
@@ -244,7 +246,13 @@ object DirectoryRanker {
 
         return groups
             .map { group ->
-                val score = scoreRadioGroup(group, normQuery, trimmedCountry, preferredLanguages)
+                val score = scoreRadioGroup(
+                    group = group,
+                    normQuery = normQuery,
+                    deviceCountryCode = trimmedCountry,
+                    preferredLanguages = preferredLanguages,
+                    strictLanguageFilter = strictLanguageFilter,
+                )
                 ScoredRadio(item = group.bestItem, score = score, bestRank = group.bestRank)
             }
             .sortedWith(
@@ -580,6 +588,7 @@ object DirectoryRanker {
         normQuery: String,
         deviceCountryCode: String,
         preferredLanguages: Set<String> = emptySet(),
+        strictLanguageFilter: Boolean = true,
     ): Double {
         val item = group.bestItem
         var score = 0.0
@@ -604,7 +613,7 @@ object DirectoryRanker {
         if (preferredLanguages.isNotEmpty() &&
             ContentLanguageFilter.isExplicitLanguageMatch(item.language, preferredLanguages)
         ) {
-            score += 18.0
+            score += if (strictLanguageFilter) 18.0 else 6.0
         }
 
         if (item.streamUrl.startsWith("https://", ignoreCase = true)) score += 6.0

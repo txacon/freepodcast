@@ -394,7 +394,7 @@
     <string name="msg_report_copied">Anonymous report copied to clipboard</string>
     <string name="msg_diagnostics_cleared">Diagnostic log cleared</string>
     <string name="content_languages_title">Content languages</string>
-    <string name="content_languages_help">Filter podcasts, radio and audiobooks by the languages you understand. Also speeds up searches by requesting less irrelevant data.</string>
+    <string name="content_languages_help">Filter podcasts, audiobooks and news radio by the languages you understand. Music radio stays available worldwide.</string>
     <string name="content_languages_all">All languages</string>
     <string name="content_languages_all_short">All</string>
     <string name="content_languages_action">Filter by language</string>

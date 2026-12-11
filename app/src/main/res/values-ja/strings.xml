@@ -394,7 +394,7 @@
     <string name="msg_report_copied">匿名レポートをクリップボードにコピーしました</string>
     <string name="msg_diagnostics_cleared">診断ログを消去しました</string>
     <string name="content_languages_title">コンテンツの言語</string>
-    <string name="content_languages_help">理解できる言語でポッドキャスト、ラジオ、オーディオブックを絞り込みます。不要なデータの取得が減るため、検索も速くなります。</string>
+    <string name="content_languages_help">ポッドキャスト・オーディオブック・ニュースラジオを言語で絞り込みます。音楽ラジオは世界中の局がそのまま聴けます。</string>
     <string name="content_languages_all">すべての言語</string>
     <string name="content_languages_all_short">すべて</string>
     <string name="content_languages_action">言語で絞り込む</string>

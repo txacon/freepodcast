@@ -394,7 +394,7 @@
     <string name="msg_report_copied">Anonymer Bericht in die Zwischenablage kopiert</string>
     <string name="msg_diagnostics_cleared">Diagnoseprotokoll gelöscht</string>
     <string name="content_languages_title">Inhaltssprachen</string>
-    <string name="content_languages_help">Filtere Podcasts, Radio und Hörbücher nach den Sprachen, die du verstehst. Beschleunigt auch die Suche, da weniger irrelevante Daten geladen werden.</string>
+    <string name="content_languages_help">Filtert Podcasts, Hörbücher und Nachrichtenradios nach deinen Sprachen. Musikradios bleiben weltweit verfügbar.</string>
     <string name="content_languages_all">Alle Sprachen</string>
     <string name="content_languages_all_short">Alle</string>
     <string name="content_languages_action">Nach Sprache filtern</string>

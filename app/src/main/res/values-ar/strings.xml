@@ -394,7 +394,7 @@
     <string name="msg_report_copied">تم نسخ التقرير المجهول إلى الحافظة</string>
     <string name="msg_diagnostics_cleared">تم مسح سجل التشخيص</string>
     <string name="content_languages_title">لغات المحتوى</string>
-    <string name="content_languages_help">صفِّ البودكاست والراديو والكتب الصوتية حسب اللغات التي تفهمها. كما يسرّع البحث بطلب بيانات غير مهمة أقل.</string>
+    <string name="content_languages_help">تصفية البودكاست والكتب الصوتية وإذاعات الأخبار حسب لغاتك. تبقى إذاعات الموسيقى متاحة من جميع أنحاء العالم.</string>
     <string name="content_languages_all">جميع اللغات</string>
     <string name="content_languages_all_short">الكل</string>
     <string name="content_languages_action">تصفية حسب اللغة</string>

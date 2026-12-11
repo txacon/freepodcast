@@ -394,7 +394,7 @@
     <string name="msg_report_copied">Informe anónimo copiado al portapapeles</string>
     <string name="msg_diagnostics_cleared">Registro de diagnóstico limpiado</string>
     <string name="content_languages_title">Idiomas de contenido</string>
-    <string name="content_languages_help">Filtra podcasts, radios y audiolibros según los idiomas que entiendes. También acelera las búsquedas al descargar menos resultados irrelevantes.</string>
+    <string name="content_languages_help">Filtra podcasts, audiolibros y radios de noticias según tus idiomas. Las radios musicales siguen disponibles en todo el mundo.</string>
     <string name="content_languages_all">Todos los idiomas</string>
     <string name="content_languages_all_short">Todos</string>
     <string name="content_languages_action">Filtrar por idioma</string>

@@ -394,7 +394,7 @@
     <string name="msg_report_copied">Laporan anonim disalin ke papan klip</string>
     <string name="msg_diagnostics_cleared">Log diagnostik dibersihkan</string>
     <string name="content_languages_title">Bahasa konten</string>
-    <string name="content_languages_help">Filter podcast, radio, dan buku audio berdasarkan bahasa yang Anda pahami. Juga mempercepat pencarian dengan meminta lebih sedikit data yang tidak relevan.</string>
+    <string name="content_languages_help">Saring podcast, buku audio, dan radio berita sesuai bahasa Anda. Radio musik tetap tersedia dari seluruh dunia.</string>
     <string name="content_languages_all">Semua bahasa</string>
     <string name="content_languages_all_short">Semua</string>
     <string name="content_languages_action">Filter menurut bahasa</string>

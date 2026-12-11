@@ -14,12 +14,15 @@ import org.junit.Test
 class ContentLanguageFilterTest {
 
     @Test
-    fun supportedLanguages_containsExpectedTwelveCodes() {
+    fun supportedLanguages_containsExpectedFifteenCodes() {
         val codes = ContentLanguageFilter.SUPPORTED_LANGUAGES.map { it.code }
         assertEquals(
-            listOf("es", "en", "pt", "fr", "de", "it", "pl", "tr", "id", "hi", "ja", "ar"),
+            listOf("es", "ca", "gl", "eu", "en", "pt", "fr", "de", "it", "pl", "tr", "id", "hi", "ja", "ar"),
             codes,
         )
+        assertEquals("Català", ContentLanguageFilter.optionFor("ca")?.nativeName)
+        assertEquals("Galego", ContentLanguageFilter.optionFor("gl")?.nativeName)
+        assertEquals("Euskara", ContentLanguageFilter.optionFor("eu")?.nativeName)
     }
 
     @Test
@@ -32,6 +35,14 @@ class ContentLanguageFilterTest {
         assertEquals("es", ContentLanguageFilter.normalizeLanguageCode("es"))
 
         assertEquals("en", ContentLanguageFilter.normalizeLanguageCode("English"))
+        assertEquals("ca", ContentLanguageFilter.normalizeLanguageCode("Català"))
+        assertEquals("ca", ContentLanguageFilter.normalizeLanguageCode("valencià"))
+        assertEquals("ca", ContentLanguageFilter.normalizeLanguageCode("valenciano"))
+        assertEquals("gl", ContentLanguageFilter.normalizeLanguageCode("galego"))
+        assertEquals("gl", ContentLanguageFilter.normalizeLanguageCode("gallego"))
+        assertEquals("eu", ContentLanguageFilter.normalizeLanguageCode("euskera"))
+        assertEquals("eu", ContentLanguageFilter.normalizeLanguageCode("euskara"))
+        assertEquals("eu", ContentLanguageFilter.normalizeLanguageCode("vasco"))
         assertEquals("en", ContentLanguageFilter.normalizeLanguageCode("en-US"))
         assertEquals("pt", ContentLanguageFilter.normalizeLanguageCode("Português"))
         assertEquals("fr", ContentLanguageFilter.normalizeLanguageCode("Français"))
@@ -125,6 +136,18 @@ class ContentLanguageFilterTest {
             "language:(Spanish OR spa OR English OR eng)",
             ContentLanguageFilter.buildArchiveLanguageClause(linkedSetOf("es", "en")),
         )
+        assertEquals(
+            "language:(Catalan OR cat)",
+            ContentLanguageFilter.buildArchiveLanguageClause(setOf("ca")),
+        )
+        assertEquals(
+            "language:(Galician OR glg)",
+            ContentLanguageFilter.buildArchiveLanguageClause(setOf("gl")),
+        )
+        assertEquals(
+            "language:(Basque OR eus OR baq)",
+            ContentLanguageFilter.buildArchiveLanguageClause(setOf("eu")),
+        )
     }
 
     @Test
@@ -134,6 +157,12 @@ class ContentLanguageFilterTest {
         assertEquals("AR", ContentLanguageFilter.primaryStoreCountry(setOf("es"), "AR"))
         assertEquals("GB", ContentLanguageFilter.primaryStoreCountry(setOf("en"), "gb"))
         assertEquals("PT", ContentLanguageFilter.primaryStoreCountry(setOf("pt"), "PT"))
+        assertEquals("AD", ContentLanguageFilter.primaryStoreCountry(setOf("ca"), "ad"))
+        assertEquals("ES", ContentLanguageFilter.primaryStoreCountry(setOf("ca"), "US"))
+        assertEquals("ES", ContentLanguageFilter.primaryStoreCountry(setOf("gl"), "es"))
+        assertEquals("ES", ContentLanguageFilter.primaryStoreCountry(setOf("gl"), "US"))
+        assertEquals("FR", ContentLanguageFilter.primaryStoreCountry(setOf("eu"), "fr"))
+        assertEquals("ES", ContentLanguageFilter.primaryStoreCountry(setOf("eu"), "US"))
 
         // Unaligned country maps to language default
         assertEquals("ES", ContentLanguageFilter.primaryStoreCountry(setOf("es"), "US"))
@@ -158,6 +187,28 @@ class ContentLanguageFilterTest {
         assertEquals("german", ContentLanguageFilter.primaryRadioBrowserLanguage(setOf("de")))
         assertEquals("italian", ContentLanguageFilter.primaryRadioBrowserLanguage(setOf("it")))
         assertEquals("portuguese", ContentLanguageFilter.primaryRadioBrowserLanguage(setOf("pt")))
+        assertEquals("catalan", ContentLanguageFilter.primaryRadioBrowserLanguage(setOf("ca")))
+        assertEquals("galician", ContentLanguageFilter.primaryRadioBrowserLanguage(setOf("gl")))
+        assertEquals("basque", ContentLanguageFilter.primaryRadioBrowserLanguage(setOf("eu")))
+    }
+
+    @Test
+    fun isSpokenRadioContext_distinguishesSpokenTagsAndQueriesFromMusicAndGeneral() {
+        assertTrue(ContentLanguageFilter.isSpokenRadioContext(tag = "news"))
+        assertTrue(ContentLanguageFilter.isSpokenRadioContext(tag = "  Talk "))
+        assertTrue(ContentLanguageFilter.isSpokenRadioContext(tag = "sports"))
+        assertTrue(ContentLanguageFilter.isSpokenRadioContext(query = "noticias 24h"))
+        assertTrue(ContentLanguageFilter.isSpokenRadioContext(query = "notícias"))
+        assertTrue(ContentLanguageFilter.isSpokenRadioContext(query = "noticies"))
+        assertTrue(ContentLanguageFilter.isSpokenRadioContext(query = "albisteak"))
+        assertTrue(ContentLanguageFilter.isSpokenRadioContext(query = "información"))
+
+        assertFalse(ContentLanguageFilter.isSpokenRadioContext(tag = "jazz"))
+        assertFalse(ContentLanguageFilter.isSpokenRadioContext(tag = "music"))
+        assertFalse(ContentLanguageFilter.isSpokenRadioContext(tag = "electronic"))
+        assertFalse(ContentLanguageFilter.isSpokenRadioContext(tag = "local"))
+        assertFalse(ContentLanguageFilter.isSpokenRadioContext(tag = null, query = ""))
+        assertFalse(ContentLanguageFilter.isSpokenRadioContext(query = "lofi jazz"))
     }
 
     @Test
@@ -334,6 +385,91 @@ class ContentLanguageFilterTest {
         assertEquals("Cadena Ser", ranked.first().title)
         assertEquals("spanish", ranked.first().language)
         assertEquals("Global Beats", ranked[1].title)
+    }
+
+    @Test
+    fun mergeAndRankRadios_nonStrictModeKeepsWorldwideMusicStationsWithGentleLanguageBoost() {
+        val candidates = listOf(
+            RankedRadioCandidate(
+                item = RadioStationResult(
+                    provider = DirectoryProvider.RADIO_BROWSER,
+                    title = "BBC Radio 6 Music",
+                    subtitle = "AAC · 128kbps",
+                    artworkUrl = null,
+                    streamUrl = "https://example.com/bbc6.aac",
+                    codec = "AAC",
+                    bitrateKbps = 128,
+                    isHls = false,
+                    countryCode = "GB",
+                    language = "english",
+                ),
+                providerRank = 0,
+            ),
+            RankedRadioCandidate(
+                item = RadioStationResult(
+                    provider = DirectoryProvider.RADIO_BROWSER,
+                    title = "FIP",
+                    subtitle = "AAC · 128kbps",
+                    artworkUrl = null,
+                    streamUrl = "https://example.com/fip.aac",
+                    codec = "AAC",
+                    bitrateKbps = 128,
+                    isHls = false,
+                    countryCode = "FR",
+                    language = "french",
+                ),
+                providerRank = 0,
+            ),
+            RankedRadioCandidate(
+                item = RadioStationResult(
+                    provider = DirectoryProvider.RADIO_BROWSER,
+                    title = "Deutschlandfunk Nova",
+                    subtitle = "AAC · 128kbps",
+                    artworkUrl = null,
+                    streamUrl = "https://example.com/dlf.aac",
+                    codec = "AAC",
+                    bitrateKbps = 128,
+                    isHls = false,
+                    countryCode = "DE",
+                    language = "german",
+                ),
+                providerRank = 0,
+            ),
+            RankedRadioCandidate(
+                item = RadioStationResult(
+                    provider = DirectoryProvider.RADIO_BROWSER,
+                    title = "Radio 3 RNE",
+                    subtitle = "AAC · 128kbps",
+                    artworkUrl = null,
+                    streamUrl = "https://example.com/rne3.aac",
+                    codec = "AAC",
+                    bitrateKbps = 128,
+                    isHls = false,
+                    countryCode = "ES",
+                    language = "spanish",
+                ),
+                providerRank = 0,
+            ),
+        )
+
+        val nonStrict = DirectoryRanker.mergeAndRankRadios(
+            candidates = candidates,
+            preferredLanguages = setOf("es"),
+            strictLanguageFilter = false,
+        )
+        assertEquals(4, nonStrict.size)
+        assertEquals("Radio 3 RNE", nonStrict.first().title)
+        assertTrue(nonStrict.any { it.title == "BBC Radio 6 Music" })
+        assertTrue(nonStrict.any { it.title == "FIP" })
+        assertTrue(nonStrict.any { it.title == "Deutschlandfunk Nova" })
+
+        val strict = DirectoryRanker.mergeAndRankRadios(
+            candidates = candidates,
+            preferredLanguages = setOf("es"),
+            strictLanguageFilter = true,
+        )
+        assertEquals(1, strict.size)
+        assertEquals("Radio 3 RNE", strict.first().title)
     }
 
     @Test

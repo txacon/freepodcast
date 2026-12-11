@@ -394,7 +394,7 @@
     <string name="msg_report_copied">Anonimowy raport skopiowany do schowka</string>
     <string name="msg_diagnostics_cleared">Wyczyszczono dziennik diagnostyczny</string>
     <string name="content_languages_title">Języki treści</string>
-    <string name="content_languages_help">Filtruj podcasty, radio i audiobooki według języków, które rozumiesz. Przyspiesza też wyszukiwanie dzięki pobieraniu mniej zbędnych danych.</string>
+    <string name="content_languages_help">Filtruje podcasty, audiobooki i radia informacyjne według Twoich języków. Radia muzyczne pozostają dostępne z całego świata.</string>
     <string name="content_languages_all">Wszystkie języki</string>
     <string name="content_languages_all_short">Wszystkie</string>
     <string name="content_languages_action">Filtruj według języka</string>

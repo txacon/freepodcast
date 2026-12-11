@@ -161,7 +161,6 @@ class UnifiedDirectoryRepository(
             allowedCodes = normalizedPreferred,
             deviceCountry = normalizedCountry,
         )
-        val rbLanguage = ContentLanguageFilter.primaryRadioBrowserLanguage(normalizedPreferred)
         val initialPending = listOf(
             SourceLoadStage.APPLE_PODCASTS,
             SourceLoadStage.RADIO_BROWSER,
@@ -271,11 +270,7 @@ class UnifiedDirectoryRepository(
                     val rawStations = fetchRadioBrowserFastFirstMirror(
                         timeoutMs = FAST_TIER_TIMEOUT_MS,
                     ) { api ->
-                        if (rbLanguage != null) {
-                            api.browseStations(language = rbLanguage, limit = 25)
-                        } else {
-                            api.getTopStations(limit = 25)
-                        }
+                        api.getTopStations(limit = 25)
                     }
                     val rankedStations = if (rawStations.isEmpty()) {
                         emptyList()
@@ -287,6 +282,7 @@ class UnifiedDirectoryRepository(
                             deviceCountryCode = normalizedCountry,
                             limit = 25,
                             preferredLanguages = normalizedPreferred,
+                            strictLanguageFilter = false,
                         )
                     }
 
@@ -367,11 +363,15 @@ class UnifiedDirectoryRepository(
             allowedCodes = normalizedPreferred,
             deviceCountry = normalizedCountry,
         )
-        val rbLanguage = ContentLanguageFilter.primaryRadioBrowserLanguage(normalizedPreferred)
-        val isMusicContext = isMusicSearchContext(trimmed)
-        val shouldQuerySoma = ContentLanguageFilter.shouldQuerySomaFm(
+        val isSpokenRadio = ContentLanguageFilter.isSpokenRadioContext(query = trimmed)
+        val rbLanguage = if (isSpokenRadio) {
+            ContentLanguageFilter.primaryRadioBrowserLanguage(normalizedPreferred)
+        } else {
+            null
+        }
+        val shouldQuerySoma = !isSpokenRadio || ContentLanguageFilter.shouldQuerySomaFm(
             allowedCodes = normalizedPreferred,
-            isMusicContext = isMusicContext,
+            isMusicContext = false,
         )
         val podcastCacheKey = "search:${trimmed.lowercase(Locale.ROOT)}:$effectivePodcastCountry:$langKey"
         val radioCacheKey = "radio_search:${trimmed.lowercase(Locale.ROOT)}:$normalizedCountry:$langKey"
@@ -541,6 +541,7 @@ class UnifiedDirectoryRepository(
                                         query = trimmed,
                                         deviceCountryCode = normalizedCountry,
                                         preferredLanguages = normalizedPreferred,
+                                        strictLanguageFilter = isSpokenRadio,
                                     ),
                                 )
                                 DirectoryLoadUpdate(
@@ -567,6 +568,7 @@ class UnifiedDirectoryRepository(
                                             query = trimmed,
                                             deviceCountryCode = normalizedCountry,
                                             preferredLanguages = normalizedPreferred,
+                                            strictLanguageFilter = isSpokenRadio,
                                         ),
                                     )
                                     DirectoryLoadUpdate(
@@ -593,6 +595,7 @@ class UnifiedDirectoryRepository(
                                         query = trimmed,
                                         deviceCountryCode = normalizedCountry,
                                         preferredLanguages = normalizedPreferred,
+                                        strictLanguageFilter = isSpokenRadio,
                                     ),
                                 )
                                 DirectoryLoadUpdate(
@@ -1040,11 +1043,15 @@ class UnifiedDirectoryRepository(
         val cacheKey = "radio_search:${trimmed.lowercase(Locale.ROOT)}:$normalizedDeviceCountry:$langKey"
         radioCache.get(cacheKey)?.let { return@supervisorScope it }
 
-        val rbLanguage = ContentLanguageFilter.primaryRadioBrowserLanguage(normalizedPreferred)
-        val isMusicContext = isMusicSearchContext(trimmed)
-        val shouldQuerySoma = ContentLanguageFilter.shouldQuerySomaFm(
+        val isSpokenRadio = ContentLanguageFilter.isSpokenRadioContext(query = trimmed)
+        val rbLanguage = if (isSpokenRadio) {
+            ContentLanguageFilter.primaryRadioBrowserLanguage(normalizedPreferred)
+        } else {
+            null
+        }
+        val shouldQuerySoma = !isSpokenRadio || ContentLanguageFilter.shouldQuerySomaFm(
             allowedCodes = normalizedPreferred,
-            isMusicContext = isMusicContext,
+            isMusicContext = false,
         )
 
         val radioBrowserTask = async {
@@ -1071,6 +1078,7 @@ class UnifiedDirectoryRepository(
             query = trimmed,
             deviceCountryCode = normalizedDeviceCountry,
             preferredLanguages = normalizedPreferred,
+            strictLanguageFilter = isSpokenRadio,
         )
         if (ranked.isNotEmpty()) {
             radioCache.put(cacheKey, ranked)
@@ -1093,15 +1101,15 @@ class UnifiedDirectoryRepository(
         val normalizedPreferred = normalizePreferredLanguages(preferredLanguages)
         val langKey = languageCacheKey(normalizedPreferred)
 
-        val isMusicContext = normalizedTag != null && normalizedTag in MUSIC_RADIO_TAGS
-        val rbLanguage = if (isMusicContext) {
-            null
-        } else {
+        val isSpokenContext = ContentLanguageFilter.isSpokenRadioContext(tag = normalizedTag)
+        val rbLanguage = if (isSpokenContext) {
             ContentLanguageFilter.primaryRadioBrowserLanguage(normalizedPreferred)
+        } else {
+            null
         }
-        val shouldQuerySoma = ContentLanguageFilter.shouldQuerySomaFm(
+        val shouldQuerySoma = !isSpokenContext || ContentLanguageFilter.shouldQuerySomaFm(
             allowedCodes = normalizedPreferred,
-            isMusicContext = isMusicContext,
+            isMusicContext = false,
         )
 
         val cacheKey = "radio_browse:${normalizedCountry.orEmpty()}:${normalizedTag.orEmpty()}:$deviceCountry:$langKey"
@@ -1153,6 +1161,7 @@ class UnifiedDirectoryRepository(
             query = normalizedTag.orEmpty(),
             deviceCountryCode = deviceCountry,
             preferredLanguages = normalizedPreferred,
+            strictLanguageFilter = isSpokenContext,
         )
         if (ranked.isNotEmpty()) {
             radioCache.put(cacheKey, ranked)
@@ -1562,12 +1571,6 @@ class UnifiedDirectoryRepository(
 
     private fun languageCacheKey(preferredLanguages: Set<String>): String {
         return if (preferredLanguages.isEmpty()) "" else preferredLanguages.sorted().joinToString(",")
-    }
-
-    private fun isMusicSearchContext(query: String): Boolean {
-        val lower = query.trim().lowercase(Locale.ROOT)
-        if (lower.isEmpty()) return false
-        return MUSIC_RADIO_TAGS.any { tag -> lower == tag || lower.contains(tag) }
     }
 
     private fun mapItunesDto(dto: ItunesPodcastDto): PodcastSearchResult? {
@@ -2076,7 +2079,6 @@ class UnifiedDirectoryRepository(
         private const val CIRCUIT_FAILURE_THRESHOLD = 2
         private const val CIRCUIT_COOLDOWN_MS = 10 * 60_000L
         private const val PREVIEW_EPISODE_LIMIT = 30
-        private val MUSIC_RADIO_TAGS = setOf("music", "jazz", "electronic", "classical", "rock")
 
         private const val PROVIDER_ITUNES = "itunes"
         private const val PROVIDER_APPLE_CHARTS = "apple_charts"

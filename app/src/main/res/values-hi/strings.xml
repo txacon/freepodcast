@@ -394,7 +394,7 @@
     <string name="msg_report_copied">गुमनाम रिपोर्ट क्लिपबोर्ड पर कॉपी की गई</string>
     <string name="msg_diagnostics_cleared">डायग्नोस्टिक लॉग साफ़ किया गया</string>
     <string name="content_languages_title">सामग्री की भाषाएं</string>
-    <string name="content_languages_help">अपनी समझ में आने वाली भाषाओं के अनुसार पॉडकास्ट, रेडियो और ऑडियोबुक फ़िल्टर करें। कम गैर-ज़रूरी डेटा मंगाकर खोज को तेज़ भी बनाता है।</string>
+    <string name="content_languages_help">पॉडकास्ट, ऑडियोबुक और समाचार रेडियो को अपनी भाषाओं के अनुसार फ़िल्टर करें। संगीत रेडियो दुनिया भर से उपलब्ध रहते हैं।</string>
     <string name="content_languages_all">सभी भाषाएं</string>
     <string name="content_languages_all_short">सभी</string>
     <string name="content_languages_action">भाषा के अनुसार फ़िल्टर करें</string>
