@@ -381,6 +381,7 @@
     <string name="err_storage_full">आपके डिवाइस पर पर्याप्त खाली स्टोरेज स्थान नहीं है।</string>
     <string name="err_unsupported_format">यह ऑडियो प्रारूप डिवाइस द्वारा समर्थित नहीं है।</string>
     <string name="err_invalid_feed">यह लिंक एक मान्य RSS पॉडकास्ट फ़ीड नहीं है।</string>
+    <string name="err_empty_feed">इस पॉडकास्ट में चलाने योग्य कोई ऑडियो एपिसोड नहीं है।</string>
     <string name="err_stream_unavailable">अभी लाइव स्ट्रीम से कनेक्ट नहीं हो सका।</string>
     <string name="err_unknown">कुछ गड़बड़ हो गई। कृपया फिर से प्रयास करें।</string>
     <string name="settings_section_diagnostics">डायग्नोस्टिक्स और समस्या रिपोर्ट</string>

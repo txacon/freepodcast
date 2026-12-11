@@ -381,6 +381,7 @@
     <string name="err_storage_full">لا توجد مساحة تخزين كافية على جهازك.</string>
     <string name="err_unsupported_format">تنسيق الصوت هذا غير مدعوم على الجهاز.</string>
     <string name="err_invalid_feed">هذا الرابط ليس خلاصة RSS صالحة للبودكاست.</string>
+    <string name="err_empty_feed">لا يحتوي هذا البودكاست على حلقات صوتية قابلة للتشغيل.</string>
     <string name="err_stream_unavailable">تعذر الاتصال بالبث المباشر حالياً.</string>
     <string name="err_unknown">حدث خطأ ما. يرجى المحاولة مرة أخرى.</string>
     <string name="settings_section_diagnostics">التشخيص والإبلاغ عن المشكلات</string>

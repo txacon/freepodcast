@@ -27,6 +27,7 @@ data class ItunesPodcastDto(
     val feedUrl: String? = null,
     val artworkUrl600: String? = null,
     val artworkUrl100: String? = null,
+    val trackCount: Int? = null,
 )
 
 interface ItunesApiService {
@@ -88,6 +89,8 @@ data class FyydPodcastDto(
     val imgURL: String? = null,
     val thumbImageURL: String? = null,
     val language: String? = null,
+    val ecount: Int? = null,
+    val status: Int? = null,
 )
 
 interface FyydApiService {
@@ -157,6 +160,8 @@ data class PodcastIndexFeedDto(
     val url: String? = null,
     val artwork: String? = null,
     val image: String? = null,
+    val episodeCount: Int? = null,
+    val dead: Int = 0,
 )
 
 interface PodcastIndexApiService {
@@ -291,6 +296,8 @@ data class LibriVoxBookDto(
     val urlIarchive: String? = null,
     val language: String = "",
     val totaltime: String = "",
+    @SerialName("num_sections")
+    val numSections: String? = null,
     val authors: List<LibriVoxAuthorDto> = emptyList(),
 )
 

@@ -381,6 +381,7 @@
     <string name="err_storage_full">Nicht genügend freier Speicherplatz auf deinem Gerät.</string>
     <string name="err_unsupported_format">Dieses Audioformat wird von diesem Gerät nicht unterstützt.</string>
     <string name="err_invalid_feed">Dieser Link ist kein gültiger RSS-Podcast-Feed.</string>
+    <string name="err_empty_feed">Dieser Podcast enthält keine abspielbaren Audiofolgen.</string>
     <string name="err_stream_unavailable">Verbindung zum Livestream ist derzeit nicht möglich.</string>
     <string name="err_unknown">Etwas ist schiefgelaufen. Bitte versuche es erneut.</string>
     <string name="settings_section_diagnostics">Diagnose &amp; Problembericht</string>

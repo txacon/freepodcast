@@ -381,6 +381,7 @@
     <string name="err_storage_full">Cihazınızda yeterli boş depolama alanı yok.</string>
     <string name="err_unsupported_format">Bu ses biçimi cihaz tarafından desteklenmiyor.</string>
     <string name="err_invalid_feed">Bu bağlantı geçerli bir RSS podcast akışı değil.</string>
+    <string name="err_empty_feed">Bu podcast\'in oynatılabilir ses bölümü yok.</string>
     <string name="err_stream_unavailable">Şu anda canlı yayına bağlanılamadı.</string>
     <string name="err_unknown">Bir sorun oluştu. Lütfen tekrar deneyin.</string>
     <string name="settings_section_diagnostics">Tanılama ve sorun bildirimi</string>

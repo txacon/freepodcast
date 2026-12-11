@@ -381,6 +381,7 @@
     <string name="err_storage_full">Spazio di archiviazione insufficiente sul dispositivo.</string>
     <string name="err_unsupported_format">Questo formato audio non è supportato dal dispositivo.</string>
     <string name="err_invalid_feed">Questo link non è un feed RSS podcast valido.</string>
+    <string name="err_empty_feed">Questo podcast non ha episodi audio disponibili.</string>
     <string name="err_stream_unavailable">Impossibile connettersi allo streaming live in questo momento.</string>
     <string name="err_unknown">Qualcosa è andato storto. Riprova.</string>
     <string name="settings_section_diagnostics">Diagnostica e segnalazione problemi</string>

@@ -1,14 +1,16 @@
 package com.freepodcast.data.repository
 
 import android.content.Context
+import com.freepodcast.core.network.BoundedInputStream
 import com.freepodcast.core.network.OkHttpFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.decodeFromStream
 import okhttp3.Request
-import java.io.ByteArrayOutputStream
 import java.io.InputStream
 
 @Serializable
@@ -37,7 +39,8 @@ private data class RawChapter(
  */
 class ChapterRepository(context: Context) {
 
-    private val httpClient = OkHttpFactory.getClient(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val httpClient by lazy { OkHttpFactory.getClient(appContext) }
 
     private val cacheLock = Any()
     private val cache = object : LinkedHashMap<String, List<EpisodeChapter>>(16, 0.75f, true) {
@@ -67,14 +70,9 @@ class ChapterRepository(context: Context) {
                     if (body.contentLength() > MAX_RESPONSE_BYTES) {
                         return@withContext emptyList()
                     }
-                    val rawJson = body.byteStream().use { stream ->
-                        readUtf8WithLimit(stream, MAX_RESPONSE_BYTES)
-                    } ?: return@withContext emptyList()
-
-                    val doc = OkHttpFactory.json.decodeFromString(
-                        PodcastChaptersDocument.serializer(),
-                        rawJson,
-                    )
+                    val doc = body.byteStream().use { stream ->
+                        decodeChaptersStream(stream)
+                    }
                     doc.chapters
                         .asSequence()
                         .filter { it.toc != false && it.title.isNotBlank() }
@@ -105,26 +103,17 @@ class ChapterRepository(context: Context) {
         }
     }
 
-    private fun readUtf8WithLimit(inputStream: InputStream, maxBytes: Int): String? {
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(READ_BUFFER_BYTES)
-        var total = 0
-        while (true) {
-            val bytesRead = inputStream.read(buffer)
-            if (bytesRead == -1) break
-            total += bytesRead
-            if (total > maxBytes) {
-                return null
-            }
-            output.write(buffer, 0, bytesRead)
-        }
-        return output.toString(Charsets.UTF_8.name())
+    @OptIn(ExperimentalSerializationApi::class)
+    private fun decodeChaptersStream(stream: InputStream): PodcastChaptersDocument {
+        return OkHttpFactory.json.decodeFromStream(
+            PodcastChaptersDocument.serializer(),
+            BoundedInputStream(stream, MAX_RESPONSE_BYTES.toLong()),
+        )
     }
 
     companion object {
         private const val MAX_CACHE_ENTRIES = 12
         private const val MAX_RESPONSE_BYTES = 512 * 1024
-        private const val READ_BUFFER_BYTES = 16 * 1024
 
         fun parseId3ChaptersJson(rawJson: String): List<EpisodeChapter> {
             if (rawJson.isBlank()) return emptyList()

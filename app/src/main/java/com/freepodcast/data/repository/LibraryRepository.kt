@@ -11,6 +11,7 @@ import android.provider.MediaStore
 import androidx.room.withTransaction
 import coil3.SingletonImageLoader
 import com.freepodcast.core.diagnostics.DiagnosticLogBuffer
+import com.freepodcast.core.diagnostics.EmptyFeedException
 import com.freepodcast.core.diagnostics.UserErrorMapper
 import com.freepodcast.core.network.OkHttpFactory
 import com.freepodcast.core.security.FeedAuthCredential
@@ -31,18 +32,25 @@ import com.freepodcast.data.local.db.entity.ListeningHistoryEntity
 import com.freepodcast.data.local.db.entity.PlaybackQueueEntity
 import com.freepodcast.data.local.db.entity.SourceType
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
+import com.freepodcast.data.remote.rss.OpmlEntry
 import com.freepodcast.data.remote.rss.OpmlParser
+import com.freepodcast.data.remote.rss.ParsedChannelHeader
+import com.freepodcast.data.remote.rss.ParsedEpisode
 import com.freepodcast.data.remote.rss.ParsedFeed
 import com.freepodcast.data.remote.rss.RssFeedParser
+import com.freepodcast.data.remote.rss.RssParseOptions
 import com.freepodcast.domain.model.AudiobookSearchResult
 import com.freepodcast.domain.model.RadioStationResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
@@ -67,7 +75,7 @@ data class ActiveDownloadProgress(
  * radio favorites, and system [DownloadManager] episode storage management.
  *
  * Uses lightweight [EpisodeSummary] projections for lists, targeted [DownloadManager.Query.setFilterById]
- * lookups, and chunked parallel batching for OPML imports and SQL writes.
+ * lookups, and bounded streaming Producer–Consumer pipelines for RSS/OPML ingestion and SQL writes.
  */
 class LibraryRepository(context: Context) {
 
@@ -88,6 +96,33 @@ class LibraryRepository(context: Context) {
         val totalBytes: Long,
         val downloadedBytes: Long,
     )
+
+    private sealed interface SubscribeStreamEvent {
+        data class Batch(
+            val header: ParsedChannelHeader,
+            val episodes: List<ParsedEpisode>,
+        ) : SubscribeStreamEvent
+    }
+
+    private sealed interface RefreshStreamEvent {
+        data class Batch(
+            val episodes: List<EpisodeEntity>,
+        ) : RefreshStreamEvent
+
+        data class Completed(
+            val header: ParsedChannelHeader,
+            val etag: String?,
+            val lastModified: String?,
+        ) : RefreshStreamEvent
+    }
+
+    private sealed interface OpmlImportEvent {
+        data class EpisodeBatch(
+            val feedUrl: String,
+            val header: ParsedChannelHeader?,
+            val episodes: List<ParsedEpisode>,
+        ) : OpmlImportEvent
+    }
 
     fun observeSubscriptions(): Flow<List<SubscriptionEntity>> = subscriptionDao.observeAll()
 
@@ -268,6 +303,9 @@ class LibraryRepository(context: Context) {
             if (subscriptionDao.getByFeedUrl(cleanUrl) != null) {
                 return@runCatching false
             }
+            require(cleanUrl.startsWith("http://") || cleanUrl.startsWith("https://")) {
+                "URL RSS inválida"
+            }
 
             val effectiveCred = authCredential?.takeIf { it.type != FeedAuthType.NONE } ?: embeddedCred
             val hasAuthCred = effectiveCred != null && effectiveCred.type != FeedAuthType.NONE
@@ -277,47 +315,103 @@ class LibraryRepository(context: Context) {
                 savedNewCredential = true
             }
 
-            val parsed = try {
-                fetchAndParseFeed(cleanUrl)
-            } catch (t: Throwable) {
-                if (savedNewCredential) {
-                    authStore.removeCredential(cleanUrl)
-                    savedNewCredential = false
-                }
-                throw t
-            }
-
             val isPrivate = hasAuthCred || PrivateFeedAuthStore.isLikelyPrivateFeedUrl(cleanUrl)
             val globalAutoCleanup = AppSettingsRepository.getInstance(appContext).settings.value.globalAutoCleanup
+            val channel = Channel<SubscribeStreamEvent.Batch>(capacity = STREAM_CHANNEL_CAPACITY)
 
-            db.withTransaction {
-                val nextOrder = (subscriptionDao.getMaxCustomOrder() ?: -1) + 1
-                val subId = subscriptionDao.insert(
-                    SubscriptionEntity(
-                        sourceType = SourceType.PODCAST,
-                        title = parsed.title.ifBlank { cleanUrl },
-                        author = parsed.author,
-                        description = parsed.description,
-                        feedUrl = cleanUrl,
-                        artworkUrl = parsed.artworkUrl,
-                        websiteUrl = parsed.websiteUrl,
-                        lastSyncedAt = System.currentTimeMillis(),
-                        autoCleanupPlayed = globalAutoCleanup,
-                        customOrder = nextOrder,
-                        isPrivate = isPrivate,
-                    ),
-                )
-                if (subId > 0L && parsed.episodes.isNotEmpty()) {
-                    mapEpisodes(subId, parsed).chunked(EPISODE_INSERT_BATCH_SIZE).forEach { batch ->
-                        episodeDao.insertNewEpisodes(batch)
+            coroutineScope {
+                val producerJob = launch {
+                    try {
+                        val call = httpClient.newCall(Request.Builder().url(cleanUrl).build())
+                        call.execute().use { response ->
+                            if (!response.isSuccessful) {
+                                error("Error HTTP ${response.code} al leer el feed")
+                            }
+                            val bodyStream = response.body?.byteStream() ?: error("Feed RSS vacío")
+                            bodyStream.use { stream ->
+                                var streamHeader: ParsedChannelHeader? = null
+                                val summary = RssFeedParser.parseStreaming(
+                                    inputStream = stream,
+                                    options = RssParseOptions(
+                                        maxEpisodes = MAX_EPISODES_PER_PODCAST,
+                                        batchSize = EPISODE_STREAM_BATCH_SIZE,
+                                        maxDescriptionChars = MAX_DESCRIPTION_CHARS,
+                                    ),
+                                    onHeader = { streamHeader = it },
+                                    onEpisodeBatch = { batch ->
+                                        val header = streamHeader ?: ParsedChannelHeader(
+                                            title = cleanUrl,
+                                            author = "",
+                                            description = "",
+                                        )
+                                        channel.sendBlocking(
+                                            SubscribeStreamEvent.Batch(
+                                                header = header,
+                                                episodes = batch,
+                                            ),
+                                        )
+                                    },
+                                )
+                                if (summary.stoppedEarly) {
+                                    runCatching { call.cancel() }
+                                }
+                                if (summary.emittedEpisodes == 0) {
+                                    throw EmptyFeedException()
+                                }
+                            }
+                        }
+                        channel.close()
+                    } catch (e: CancellationException) {
+                        channel.close(e)
+                        throw e
+                    } catch (t: Throwable) {
+                        channel.close(t)
                     }
                 }
-                subId > 0L
+
+                try {
+                    val firstResult = channel.receiveCatching()
+                    val firstBatch = firstResult.getOrNull()
+                        ?: throw (firstResult.exceptionOrNull() ?: EmptyFeedException())
+
+                    db.withTransaction {
+                        val nextOrder = (subscriptionDao.getMaxCustomOrder() ?: -1) + 1
+                        val header = firstBatch.header
+                        val subId = subscriptionDao.insert(
+                            SubscriptionEntity(
+                                sourceType = SourceType.PODCAST,
+                                title = header.title.ifBlank { cleanUrl },
+                                author = header.author,
+                                description = header.description,
+                                feedUrl = cleanUrl,
+                                artworkUrl = header.artworkUrl,
+                                websiteUrl = header.websiteUrl,
+                                lastSyncedAt = System.currentTimeMillis(),
+                                autoCleanupPlayed = globalAutoCleanup,
+                                customOrder = nextOrder,
+                                isPrivate = isPrivate,
+                            ),
+                        )
+                        if (subId > 0L) {
+                            episodeDao.insertNewEpisodes(firstBatch.episodes.map { it.toEntity(subId) })
+                            for (nextBatch in channel) {
+                                episodeDao.insertNewEpisodes(nextBatch.episodes.map { it.toEntity(subId) })
+                            }
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                } finally {
+                    channel.cancel()
+                    producerJob.cancel()
+                }
             }
         }.onFailure { err ->
             if (savedNewCredential && cleanUrlForCleanup.isNotBlank()) {
                 PrivateFeedAuthStore.getInstance(appContext).removeCredential(cleanUrlForCleanup)
             }
+            if (err is CancellationException) throw err
             DiagnosticLogBuffer.getInstance(appContext).record(
                 "RSS",
                 UserErrorMapper.shortDiagnosticCode(err),
@@ -404,49 +498,98 @@ class LibraryRepository(context: Context) {
                 return@runCatching 0
             }
 
+            val isAudiobook = sub.sourceType == SourceType.AUDIOBOOK
+            val options = RssParseOptions(
+                maxEpisodes = if (isAudiobook) Int.MAX_VALUE else MAX_EPISODES_PER_PODCAST,
+                batchSize = EPISODE_STREAM_BATCH_SIZE,
+                maxDescriptionChars = MAX_DESCRIPTION_CHARS,
+                preserveAscendingOrder = isAudiobook,
+            )
+
             val requestBuilder = Request.Builder().url(sub.feedUrl)
             sub.httpEtag?.let { requestBuilder.header("If-None-Match", it) }
             sub.httpLastModified?.let { requestBuilder.header("If-Modified-Since", it) }
 
-            val fetchResult = httpClient.newCall(requestBuilder.build()).execute().use { response ->
-                when {
-                    response.code == 304 -> null
-                    response.isSuccessful -> {
-                        val bodyStream = response.body?.byteStream() ?: error("Feed RSS vacío")
-                        val parsed = bodyStream.use { RssFeedParser.parse(it) }
-                        Triple(
-                            parsed,
-                            response.header("ETag"),
-                            response.header("Last-Modified"),
-                        )
+            val channel = Channel<RefreshStreamEvent>(capacity = STREAM_CHANNEL_CAPACITY)
+            coroutineScope {
+                val producerJob = launch {
+                    try {
+                        val call = httpClient.newCall(requestBuilder.build())
+                        call.execute().use { response ->
+                            when {
+                                response.code == 304 -> Unit
+                                response.isSuccessful -> {
+                                    val bodyStream = response.body?.byteStream() ?: error("Feed RSS vacío")
+                                    val etag = response.header("ETag")
+                                    val lastModified = response.header("Last-Modified")
+                                    val summary = bodyStream.use { stream ->
+                                        RssFeedParser.parseStreaming(
+                                            inputStream = stream,
+                                            options = options,
+                                            onEpisodeBatch = { batch ->
+                                                channel.sendBlocking(
+                                                    RefreshStreamEvent.Batch(
+                                                        batch.map { it.toEntity(sub.id) },
+                                                    ),
+                                                )
+                                            },
+                                        ).also { sum ->
+                                            if (sum.stoppedEarly) {
+                                                runCatching { call.cancel() }
+                                            }
+                                        }
+                                    }
+                                    channel.send(
+                                        RefreshStreamEvent.Completed(
+                                            header = summary.header,
+                                            etag = etag,
+                                            lastModified = lastModified,
+                                        ),
+                                    )
+                                }
+                                else -> error("Error HTTP ${response.code} al leer el feed")
+                            }
+                        }
+                        channel.close()
+                    } catch (e: CancellationException) {
+                        channel.close(e)
+                        throw e
+                    } catch (t: Throwable) {
+                        channel.close(t)
                     }
-                    else -> error("Error HTTP ${response.code} al leer el feed")
                 }
-            } ?: return@runCatching 0
 
-            val (parsed, etag, lastModified) = fetchResult
-            db.withTransaction {
                 var newCount = 0
-                if (parsed.episodes.isNotEmpty()) {
-                    mapEpisodes(sub.id, parsed).chunked(EPISODE_INSERT_BATCH_SIZE).forEach { batch ->
-                        val insertedIds = episodeDao.insertNewEpisodes(batch)
-                        newCount += insertedIds.count { it > 0L }
+                try {
+                    for (event in channel) {
+                        when (event) {
+                            is RefreshStreamEvent.Batch -> {
+                                val insertedIds = episodeDao.insertNewEpisodes(event.episodes)
+                                newCount += insertedIds.count { it > 0L }
+                            }
+                            is RefreshStreamEvent.Completed -> {
+                                subscriptionDao.updateSyncMetadata(
+                                    id = sub.id,
+                                    title = event.header.title.ifBlank { sub.title },
+                                    author = event.header.author.ifBlank { sub.author },
+                                    description = event.header.description.ifBlank { sub.description },
+                                    artworkUrl = event.header.artworkUrl,
+                                    websiteUrl = event.header.websiteUrl,
+                                    etag = event.etag,
+                                    lastModified = event.lastModified,
+                                    syncedAt = System.currentTimeMillis(),
+                                )
+                            }
+                        }
                     }
+                } finally {
+                    channel.cancel()
+                    producerJob.cancel()
                 }
-                subscriptionDao.updateSyncMetadata(
-                    id = sub.id,
-                    title = parsed.title.ifBlank { sub.title },
-                    author = parsed.author.ifBlank { sub.author },
-                    description = parsed.description.ifBlank { sub.description },
-                    artworkUrl = parsed.artworkUrl,
-                    websiteUrl = parsed.websiteUrl,
-                    etag = etag,
-                    lastModified = lastModified,
-                    syncedAt = System.currentTimeMillis(),
-                )
                 newCount
             }
         }.onFailure { err ->
+            if (err is CancellationException) throw err
             DiagnosticLogBuffer.getInstance(appContext).record(
                 "RSS",
                 UserErrorMapper.shortDiagnosticCode(err),
@@ -957,9 +1100,9 @@ class LibraryRepository(context: Context) {
     }
 
     /**
-     * Imports OPML feeds in bounded chunks (`FEED_CHUNK_SIZE = 8`, `limitedParallelism(4)`)
-     * so large OPML files never hold all parsed XML trees in RAM at once, committing each chunk
-     * in a single Room transaction with sub-chunked episode inserts.
+     * Imports OPML feeds via a bounded Producer–Consumer pipeline (`limitedParallelism(3)`,
+     * `Channel(capacity = 4)`) so large OPML files never hold multiple parsed XML trees in RAM
+     * or contend on SQLite WAL writes, skipping feeds with zero playable episodes.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun importOpml(inputStream: InputStream): Int = withContext(Dispatchers.IO) {
@@ -974,49 +1117,75 @@ class LibraryRepository(context: Context) {
         val pendingEntries = entries.filterNot { it.feedUrl in existingUrls }
         if (pendingEntries.isEmpty()) return@withContext 0
 
-        val importDispatcher = Dispatchers.IO.limitedParallelism(4)
-        var importedTotal = 0
-        val now = System.currentTimeMillis()
+        val importDispatcher = Dispatchers.IO.limitedParallelism(OPML_IMPORT_CONCURRENCY)
+        val channel = Channel<OpmlImportEvent>(capacity = STREAM_CHANNEL_CAPACITY)
 
-        for (chunk in pendingEntries.chunked(FEED_CHUNK_SIZE)) {
-            val fetchedFeeds = coroutineScope {
-                chunk.map { entry ->
-                    async(importDispatcher) {
-                        runCatching { entry.feedUrl to fetchAndParseFeed(entry.feedUrl) }.getOrNull()
+        coroutineScope {
+            val producersJob = launch {
+                try {
+                    coroutineScope {
+                        for (entry in pendingEntries) {
+                            launch(importDispatcher) {
+                                runCatching {
+                                    streamOpmlFeed(entry, channel)
+                                }.onFailure { err ->
+                                    if (err is CancellationException) throw err
+                                }
+                            }
+                        }
                     }
-                }.awaitAll().filterNotNull()
+                } finally {
+                    channel.close()
+                }
             }
-            if (fetchedFeeds.isEmpty()) continue
 
-            importedTotal += db.withTransaction {
-                var nextOrder = (subscriptionDao.getMaxCustomOrder() ?: -1) + 1
-                val newSubs = fetchedFeeds.map { (url, parsed) ->
-                    SubscriptionEntity(
-                        sourceType = SourceType.PODCAST,
-                        title = parsed.title.ifBlank { url },
-                        author = parsed.author,
-                        description = parsed.description,
-                        feedUrl = url,
-                        artworkUrl = parsed.artworkUrl,
-                        websiteUrl = parsed.websiteUrl,
-                        lastSyncedAt = now,
-                        customOrder = nextOrder++,
-                    )
-                }
-                val insertedIds = subscriptionDao.insertAll(newSubs)
-                val chunkEpisodes = ArrayList<EpisodeEntity>()
-                insertedIds.forEachIndexed { index, subId ->
-                    if (subId > 0L) {
-                        chunkEpisodes.addAll(mapEpisodes(subId, fetchedFeeds[index].second))
+            var importedTotal = 0
+            val subIdByUrl = HashMap<String, Long>()
+            var nextOrder = (subscriptionDao.getMaxCustomOrder() ?: -1) + 1
+            val now = System.currentTimeMillis()
+
+            try {
+                for (event in channel) {
+                    when (event) {
+                        is OpmlImportEvent.EpisodeBatch -> {
+                            var subId = subIdByUrl[event.feedUrl]
+                            if (subId == null) {
+                                subId = db.withTransaction {
+                                    val insertedId = subscriptionDao.insert(
+                                        SubscriptionEntity(
+                                            sourceType = SourceType.PODCAST,
+                                            title = event.header?.title?.ifBlank { event.feedUrl } ?: event.feedUrl,
+                                            author = event.header?.author.orEmpty(),
+                                            description = event.header?.description.orEmpty(),
+                                            feedUrl = event.feedUrl,
+                                            artworkUrl = event.header?.artworkUrl,
+                                            websiteUrl = event.header?.websiteUrl,
+                                            lastSyncedAt = now,
+                                            customOrder = nextOrder,
+                                        ),
+                                    )
+                                    if (insertedId > 0L) {
+                                        nextOrder++
+                                        episodeDao.insertNewEpisodes(event.episodes.map { it.toEntity(insertedId) })
+                                    }
+                                    insertedId
+                                }
+                                subIdByUrl[event.feedUrl] = subId
+                                if (subId > 0L) {
+                                    importedTotal++
+                                }
+                            } else if (subId > 0L) {
+                                episodeDao.insertNewEpisodes(event.episodes.map { it.toEntity(subId) })
+                            }
+                        }
                     }
                 }
-                chunkEpisodes.chunked(EPISODE_INSERT_BATCH_SIZE).forEach { batch ->
-                    episodeDao.insertNewEpisodes(batch)
-                }
-                insertedIds.count { it > 0L }
+            } finally {
+                channel.cancel()
+                producersJob.cancel()
             }
+            importedTotal
         }
-        importedTotal
     }
 
     suspend fun exportOpml(includePrivate: Boolean = false): String = withContext(Dispatchers.IO) {
@@ -1083,42 +1252,91 @@ class LibraryRepository(context: Context) {
         }
     }
 
-    private fun fetchAndParseFeed(cleanUrl: String): ParsedFeed {
-        require(cleanUrl.startsWith("http://") || cleanUrl.startsWith("https://")) {
-            "URL RSS inválida"
+    private fun streamOpmlFeed(
+        entry: OpmlEntry,
+        channel: SendChannel<OpmlImportEvent>,
+    ) {
+        val cleanUrl = entry.feedUrl.trim()
+        if (!cleanUrl.startsWith("http://", ignoreCase = true) &&
+            !cleanUrl.startsWith("https://", ignoreCase = true)
+        ) {
+            return
         }
-        val request = Request.Builder().url(cleanUrl).build()
-        return httpClient.newCall(request).execute().use { response ->
+        val call = httpClient.newCall(Request.Builder().url(cleanUrl).build())
+        call.execute().use { response ->
             if (!response.isSuccessful) {
                 error("Error HTTP ${response.code} al leer el feed")
             }
             val bodyStream = response.body?.byteStream() ?: error("Feed RSS vacío")
-            bodyStream.use { RssFeedParser.parse(it) }
+            bodyStream.use { stream ->
+                var streamHeader: ParsedChannelHeader? = null
+                var headerSent = false
+                val summary = RssFeedParser.parseStreaming(
+                    inputStream = stream,
+                    options = RssParseOptions(
+                        maxEpisodes = MAX_EPISODES_PER_PODCAST,
+                        batchSize = EPISODE_STREAM_BATCH_SIZE,
+                        maxDescriptionChars = MAX_DESCRIPTION_CHARS,
+                    ),
+                    onHeader = { streamHeader = it },
+                    onEpisodeBatch = { batch ->
+                        val headerToSend = if (!headerSent) {
+                            headerSent = true
+                            streamHeader
+                        } else {
+                            null
+                        }
+                        channel.sendBlocking(
+                            OpmlImportEvent.EpisodeBatch(
+                                feedUrl = entry.feedUrl,
+                                header = headerToSend,
+                                episodes = batch,
+                            ),
+                        )
+                    },
+                )
+                if (summary.stoppedEarly) {
+                    runCatching { call.cancel() }
+                }
+            }
         }
     }
 
-    private fun mapEpisodes(subscriptionId: Long, parsed: ParsedFeed): List<EpisodeEntity> {
-        return parsed.episodes.map { ep ->
-            EpisodeEntity(
-                subscriptionId = subscriptionId,
-                guid = ep.guid,
-                title = ep.title,
-                descriptionHtml = ep.descriptionHtml,
-                audioUrl = ep.audioUrl,
-                mimeType = ep.mimeType,
-                durationMs = ep.durationMs,
-                publishedAt = ep.publishedAt,
-                artworkUrl = ep.artworkUrl,
-                chaptersUrl = ep.chaptersUrl,
-            )
+    private fun <T> SendChannel<T>.sendBlocking(element: T) {
+        val result = trySend(element)
+        if (result.isSuccess) return
+        if (result.isClosed) {
+            throw (result.exceptionOrNull() ?: CancellationException("Channel closed"))
         }
+        runBlocking { send(element) }
+    }
+
+    private fun ParsedEpisode.toEntity(subscriptionId: Long): EpisodeEntity = EpisodeEntity(
+        subscriptionId = subscriptionId,
+        guid = guid,
+        title = title,
+        descriptionHtml = descriptionHtml,
+        audioUrl = audioUrl,
+        mimeType = mimeType,
+        durationMs = durationMs,
+        publishedAt = publishedAt,
+        artworkUrl = artworkUrl,
+        chaptersUrl = chaptersUrl,
+    )
+
+    private fun mapEpisodes(subscriptionId: Long, parsed: ParsedFeed): List<EpisodeEntity> {
+        return parsed.episodes.map { it.toEntity(subscriptionId) }
     }
 
     companion object {
         private const val SQL_BATCH_LIMIT = 500
         private const val DOWNLOAD_MANAGER_QUERY_CHUNK = 200
-        private const val FEED_CHUNK_SIZE = 8
         private const val EPISODE_INSERT_BATCH_SIZE = 250
+        private const val MAX_EPISODES_PER_PODCAST = 250
+        private const val EPISODE_STREAM_BATCH_SIZE = 64
+        private const val MAX_DESCRIPTION_CHARS = 30_720
+        private const val OPML_IMPORT_CONCURRENCY = 3
+        private const val STREAM_CHANNEL_CAPACITY = 4
         private const val OPML_BUFFER_BYTES = 32 * 1024
         private const val DEFAULT_OPML_FILENAME = "freepodcast_subscriptions.opml"
         private const val MAX_HISTORY_ROWS = 30

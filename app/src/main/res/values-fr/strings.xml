@@ -381,6 +381,7 @@
     <string name="err_storage_full">Espace de stockage libre insuffisant sur votre appareil.</string>
     <string name="err_unsupported_format">Ce format audio n\'est pas pris en charge par l\'appareil.</string>
     <string name="err_invalid_feed">Ce lien n\'est pas un flux RSS de podcast valide.</string>
+    <string name="err_empty_feed">Ce podcast ne contient aucun épisode audio disponible.</string>
     <string name="err_stream_unavailable">Impossible de se connecter au flux en direct pour le moment.</string>
     <string name="err_unknown">Un problème est survenu. Veuillez réessayer.</string>
     <string name="settings_section_diagnostics">Diagnostics et rapport d\'erreur</string>

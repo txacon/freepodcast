@@ -381,6 +381,7 @@
     <string name="err_storage_full">端末の空きストレージ容量が不足しています。</string>
     <string name="err_unsupported_format">この音声形式はこの端末でサポートされていません。</string>
     <string name="err_invalid_feed">このリンクは有効なRSSポッドキャストフィードではありません。</string>
+    <string name="err_empty_feed">このポッドキャストには再生可能なエピソードがありません。</string>
     <string name="err_stream_unavailable">現在ライブストリームに接続できません。</string>
     <string name="err_unknown">問題が発生しました。もう一度お試しください。</string>
     <string name="settings_section_diagnostics">診断と不具合レポート</string>
