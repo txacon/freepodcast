@@ -203,6 +203,16 @@ interface EpisodeDao {
 
     @Query(
         """
+        SELECT guid FROM episodes
+        WHERE subscription_id = :subscriptionId
+        ORDER BY published_at DESC, id DESC
+        LIMIT :limit
+        """,
+    )
+    suspend fun getRecentGuids(subscriptionId: Long, limit: Int = 30): List<String>
+
+    @Query(
+        """
         UPDATE episodes
         SET playback_position_ms = :positionMs,
             duration_ms = CASE WHEN :durationMs > 0 THEN :durationMs ELSE duration_ms END,

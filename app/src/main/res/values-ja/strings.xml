@@ -381,6 +381,7 @@
     <string name="err_storage_full">端末の空きストレージ容量が不足しています。</string>
     <string name="err_unsupported_format">この音声形式はこの端末でサポートされていません。</string>
     <string name="err_invalid_feed">このリンクは有効なRSSポッドキャストフィードではありません。</string>
+    <string name="err_empty_feed">このポッドキャストには再生可能なエピソードがありません。</string>
     <string name="err_stream_unavailable">現在ライブストリームに接続できません。</string>
     <string name="err_unknown">問題が発生しました。もう一度お試しください。</string>
     <string name="settings_section_diagnostics">診断と不具合レポート</string>
@@ -393,7 +394,7 @@
     <string name="msg_report_copied">匿名レポートをクリップボードにコピーしました</string>
     <string name="msg_diagnostics_cleared">診断ログを消去しました</string>
     <string name="content_languages_title">コンテンツの言語</string>
-    <string name="content_languages_help">理解できる言語でポッドキャスト、ラジオ、オーディオブックを絞り込みます。不要なデータの取得が減るため、検索も速くなります。</string>
+    <string name="content_languages_help">ポッドキャスト・オーディオブック・ニュースラジオを言語で絞り込みます。音楽ラジオは世界中の局がそのまま聴けます。</string>
     <string name="content_languages_all">すべての言語</string>
     <string name="content_languages_all_short">すべて</string>
     <string name="content_languages_action">言語で絞り込む</string>

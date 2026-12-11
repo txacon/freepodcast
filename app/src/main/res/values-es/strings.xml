@@ -381,6 +381,7 @@
     <string name="err_storage_full">No queda espacio suficiente en tu dispositivo.</string>
     <string name="err_unsupported_format">Este formato de audio no es compatible con el dispositivo.</string>
     <string name="err_invalid_feed">Este enlace no es un feed RSS de podcast válido.</string>
+    <string name="err_empty_feed">Este podcast no tiene episodios de audio disponibles.</string>
     <string name="err_stream_unavailable">No se pudo conectar con la emisión en directo ahora mismo.</string>
     <string name="err_unknown">Ocurrió un problema inesperado. Vuelve a intentarlo.</string>
     <string name="settings_section_diagnostics">Diagnóstico y reporte de errores</string>
@@ -393,7 +394,7 @@
     <string name="msg_report_copied">Informe anónimo copiado al portapapeles</string>
     <string name="msg_diagnostics_cleared">Registro de diagnóstico limpiado</string>
     <string name="content_languages_title">Idiomas de contenido</string>
-    <string name="content_languages_help">Filtra podcasts, radios y audiolibros según los idiomas que entiendes. También acelera las búsquedas al descargar menos resultados irrelevantes.</string>
+    <string name="content_languages_help">Filtra podcasts, audiolibros y radios de noticias según tus idiomas. Las radios musicales siguen disponibles en todo el mundo.</string>
     <string name="content_languages_all">Todos los idiomas</string>
     <string name="content_languages_all_short">Todos</string>
     <string name="content_languages_action">Filtrar por idioma</string>

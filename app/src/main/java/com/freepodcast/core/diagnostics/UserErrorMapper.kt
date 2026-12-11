@@ -16,6 +16,10 @@ import java.util.IdentityHashMap
 import java.util.Locale
 import javax.net.ssl.SSLException
 
+class EmptyFeedException(
+    message: String = "Feed has no playable episodes",
+) : IllegalStateException(message)
+
 enum class UserErrorKind {
     NO_INTERNET,
     TIMEOUT,
@@ -26,6 +30,7 @@ enum class UserErrorKind {
     STORAGE_FULL,
     UNSUPPORTED_FORMAT,
     INVALID_FEED,
+    EMPTY_FEED,
     STREAM_UNAVAILABLE,
     UNKNOWN,
 }
@@ -132,6 +137,7 @@ object UserErrorMapper {
         UserErrorKind.STORAGE_FULL -> R.string.err_storage_full
         UserErrorKind.UNSUPPORTED_FORMAT -> R.string.err_unsupported_format
         UserErrorKind.INVALID_FEED -> R.string.err_invalid_feed
+        UserErrorKind.EMPTY_FEED -> R.string.err_empty_feed
         UserErrorKind.STREAM_UNAVAILABLE -> R.string.err_stream_unavailable
         UserErrorKind.UNKNOWN -> R.string.err_unknown
     }
@@ -144,6 +150,9 @@ object UserErrorMapper {
 
     private fun classifySingleThrowable(throwable: Throwable): UserErrorKind {
         when (throwable) {
+            is EmptyFeedException,
+            -> return UserErrorKind.EMPTY_FEED
+
             is UnknownHostException,
             is ConnectException,
             is NoRouteToHostException,
@@ -191,6 +200,7 @@ object UserErrorMapper {
 
     private fun diagnosticCodeForSingle(throwable: Throwable): String? {
         when (throwable) {
+            is EmptyFeedException -> return "EMPTY_FEED"
             is HttpException -> return "HTTP_${throwable.code()}"
             is UnknownHostException -> return "UNKNOWN_HOST"
             is SocketTimeoutException -> return "IO_TIMEOUT"

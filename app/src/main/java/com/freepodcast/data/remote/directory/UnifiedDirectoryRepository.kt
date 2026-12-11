@@ -1,9 +1,13 @@
 package com.freepodcast.data.remote.directory
 
 import android.content.Context
+import com.freepodcast.core.diagnostics.EmptyFeedException
 import com.freepodcast.core.network.OkHttpFactory
+import com.freepodcast.data.remote.rss.ParsedChannelHeader
+import com.freepodcast.data.remote.rss.ParsedEpisode
 import com.freepodcast.data.remote.rss.ParsedFeed
 import com.freepodcast.data.remote.rss.RssFeedParser
+import com.freepodcast.data.remote.rss.RssParseOptions
 import com.freepodcast.domain.model.AudiobookSearchResult
 import com.freepodcast.domain.model.DirectoryProvider
 import com.freepodcast.domain.model.PodcastSearchResult
@@ -81,6 +85,19 @@ class UnifiedDirectoryRepository(
     private val radioCache = TtlLruCache<List<RadioStationResult>>(MAX_CACHE_ENTRIES, CACHE_TTL_MS)
     private val audiobookCache = TtlLruCache<List<AudiobookSearchResult>>(MAX_CACHE_ENTRIES, CACHE_TTL_MS)
     private val circuitBreaker = ProviderCircuitBreaker()
+    private val emptyFeedKeys = ConcurrentHashMap.newKeySet<String>()
+
+    fun markFeedEmpty(feedUrl: String) {
+        val key = DirectoryRanker.canonicalUrlKey(feedUrl)
+        if (key.isNotEmpty()) {
+            emptyFeedKeys.add(key)
+        }
+    }
+
+    private fun filterOutEmptyPodcasts(podcasts: List<PodcastSearchResult>): List<PodcastSearchResult> {
+        if (emptyFeedKeys.isEmpty() || podcasts.isEmpty()) return podcasts
+        return podcasts.filter { DirectoryRanker.canonicalUrlKey(it.feedUrl) !in emptyFeedKeys }
+    }
 
     @Volatile
     private var preferredMirrorIndex = 0
@@ -144,7 +161,6 @@ class UnifiedDirectoryRepository(
             allowedCodes = normalizedPreferred,
             deviceCountry = normalizedCountry,
         )
-        val rbLanguage = ContentLanguageFilter.primaryRadioBrowserLanguage(normalizedPreferred)
         val initialPending = listOf(
             SourceLoadStage.APPLE_PODCASTS,
             SourceLoadStage.RADIO_BROWSER,
@@ -159,10 +175,13 @@ class UnifiedDirectoryRepository(
 
         val diskCached = readDiskCache(normalizedCountry, normalizedLanguage, langKey)
         if (diskCached != null) {
+            val filteredDiskResult = diskCached.result.copy(
+                podcasts = filterOutEmptyPodcasts(diskCached.result.podcasts),
+            )
             if (diskCached.isFresh) {
                 send(
                     DirectoryLoadUpdate(
-                        result = diskCached.result,
+                        result = filteredDiskResult,
                         pendingSources = emptyList(),
                         fromCache = true,
                         isComplete = true,
@@ -170,7 +189,7 @@ class UnifiedDirectoryRepository(
                 )
                 return@channelFlow
             }
-            currentResult = diskCached.result
+            currentResult = filteredDiskResult
             send(
                 DirectoryLoadUpdate(
                     result = currentResult,
@@ -221,12 +240,14 @@ class UnifiedDirectoryRepository(
                     val rankedPodcasts = if (podcasts.isEmpty()) {
                         emptyList()
                     } else {
-                        DirectoryRanker.mergeAndRankPodcasts(
-                            candidates = podcasts.mapIndexed { idx, item ->
-                                RankedPodcastCandidate(item = item, providerRank = idx)
-                            },
-                            limit = 25,
-                            preferredLanguages = normalizedPreferred,
+                        filterOutEmptyPodcasts(
+                            DirectoryRanker.mergeAndRankPodcasts(
+                                candidates = podcasts.mapIndexed { idx, item ->
+                                    RankedPodcastCandidate(item = item, providerRank = idx)
+                                },
+                                limit = 25,
+                                preferredLanguages = normalizedPreferred,
+                            ),
                         )
                     }
 
@@ -249,11 +270,7 @@ class UnifiedDirectoryRepository(
                     val rawStations = fetchRadioBrowserFastFirstMirror(
                         timeoutMs = FAST_TIER_TIMEOUT_MS,
                     ) { api ->
-                        if (rbLanguage != null) {
-                            api.browseStations(language = rbLanguage, limit = 25)
-                        } else {
-                            api.getTopStations(limit = 25)
-                        }
+                        api.getTopStations(limit = 25)
                     }
                     val rankedStations = if (rawStations.isEmpty()) {
                         emptyList()
@@ -265,6 +282,7 @@ class UnifiedDirectoryRepository(
                             deviceCountryCode = normalizedCountry,
                             limit = 25,
                             preferredLanguages = normalizedPreferred,
+                            strictLanguageFilter = false,
                         )
                     }
 
@@ -345,17 +363,21 @@ class UnifiedDirectoryRepository(
             allowedCodes = normalizedPreferred,
             deviceCountry = normalizedCountry,
         )
-        val rbLanguage = ContentLanguageFilter.primaryRadioBrowserLanguage(normalizedPreferred)
-        val isMusicContext = isMusicSearchContext(trimmed)
-        val shouldQuerySoma = ContentLanguageFilter.shouldQuerySomaFm(
+        val isSpokenRadio = ContentLanguageFilter.isSpokenRadioContext(query = trimmed)
+        val rbLanguage = if (isSpokenRadio) {
+            ContentLanguageFilter.primaryRadioBrowserLanguage(normalizedPreferred)
+        } else {
+            null
+        }
+        val shouldQuerySoma = !isSpokenRadio || ContentLanguageFilter.shouldQuerySomaFm(
             allowedCodes = normalizedPreferred,
-            isMusicContext = isMusicContext,
+            isMusicContext = false,
         )
         val podcastCacheKey = "search:${trimmed.lowercase(Locale.ROOT)}:$effectivePodcastCountry:$langKey"
         val radioCacheKey = "radio_search:${trimmed.lowercase(Locale.ROOT)}:$normalizedCountry:$langKey"
         val audiobookCacheKey = "audiobooks:${trimmed.lowercase(Locale.ROOT)}:$normalizedLanguage:false:$langKey"
 
-        val cachedPodcasts = podcastCache.get(podcastCacheKey)
+        val cachedPodcasts = podcastCache.get(podcastCacheKey)?.let(::filterOutEmptyPodcasts)
         val cachedRadios = radioCache.get(radioCacheKey)
         val cachedAudiobooks = audiobookCache.get(audiobookCacheKey)
 
@@ -425,10 +447,12 @@ class UnifiedDirectoryRepository(
                                 podcastCandidates.addPodcastCandidates(itunesResults)
                                 pending.remove(SourceLoadStage.ITUNES)
                                 currentResult = currentResult.copy(
-                                    podcasts = DirectoryRanker.mergeAndRankPodcasts(
-                                        candidates = podcastCandidates,
-                                        query = trimmed,
-                                        preferredLanguages = normalizedPreferred,
+                                    podcasts = filterOutEmptyPodcasts(
+                                        DirectoryRanker.mergeAndRankPodcasts(
+                                            candidates = podcastCandidates,
+                                            query = trimmed,
+                                            preferredLanguages = normalizedPreferred,
+                                        ),
                                     ),
                                 )
                                 DirectoryLoadUpdate(
@@ -453,10 +477,12 @@ class UnifiedDirectoryRepository(
                                 podcastCandidates.addPodcastCandidates(fyydResults)
                                 pending.remove(SourceLoadStage.FYYD)
                                 currentResult = currentResult.copy(
-                                    podcasts = DirectoryRanker.mergeAndRankPodcasts(
-                                        candidates = podcastCandidates,
-                                        query = trimmed,
-                                        preferredLanguages = normalizedPreferred,
+                                    podcasts = filterOutEmptyPodcasts(
+                                        DirectoryRanker.mergeAndRankPodcasts(
+                                            candidates = podcastCandidates,
+                                            query = trimmed,
+                                            preferredLanguages = normalizedPreferred,
+                                        ),
                                     ),
                                 )
                                 DirectoryLoadUpdate(
@@ -480,10 +506,12 @@ class UnifiedDirectoryRepository(
                                 podcastCandidates.addPodcastCandidates(gpodderResults)
                                 pending.remove(SourceLoadStage.GPODDER)
                                 currentResult = currentResult.copy(
-                                    podcasts = DirectoryRanker.mergeAndRankPodcasts(
-                                        candidates = podcastCandidates,
-                                        query = trimmed,
-                                        preferredLanguages = normalizedPreferred,
+                                    podcasts = filterOutEmptyPodcasts(
+                                        DirectoryRanker.mergeAndRankPodcasts(
+                                            candidates = podcastCandidates,
+                                            query = trimmed,
+                                            preferredLanguages = normalizedPreferred,
+                                        ),
                                     ),
                                 )
                                 DirectoryLoadUpdate(
@@ -513,6 +541,7 @@ class UnifiedDirectoryRepository(
                                         query = trimmed,
                                         deviceCountryCode = normalizedCountry,
                                         preferredLanguages = normalizedPreferred,
+                                        strictLanguageFilter = isSpokenRadio,
                                     ),
                                 )
                                 DirectoryLoadUpdate(
@@ -539,6 +568,7 @@ class UnifiedDirectoryRepository(
                                             query = trimmed,
                                             deviceCountryCode = normalizedCountry,
                                             preferredLanguages = normalizedPreferred,
+                                            strictLanguageFilter = isSpokenRadio,
                                         ),
                                     )
                                     DirectoryLoadUpdate(
@@ -565,6 +595,7 @@ class UnifiedDirectoryRepository(
                                         query = trimmed,
                                         deviceCountryCode = normalizedCountry,
                                         preferredLanguages = normalizedPreferred,
+                                        strictLanguageFilter = isSpokenRadio,
                                     ),
                                 )
                                 DirectoryLoadUpdate(
@@ -814,7 +845,7 @@ class UnifiedDirectoryRepository(
         )
         val langKey = languageCacheKey(normalizedPreferred)
         val cacheKey = "search:${trimmed.lowercase(Locale.ROOT)}:$effectivePodcastCountry:$langKey"
-        podcastCache.get(cacheKey)?.let { return@supervisorScope it }
+        podcastCache.get(cacheKey)?.let { return@supervisorScope filterOutEmptyPodcasts(it) }
 
         val itunesTask = async {
             callProvider(PROVIDER_ITUNES, TIER1_TIMEOUT_MS) {
@@ -851,16 +882,7 @@ class UnifiedDirectoryRepository(
                     authKey = creds.apiKey,
                     authDate = epochSec,
                     authorization = authHash,
-                ).feeds.mapNotNull { dto ->
-                    val feed = dto.url?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                    PodcastSearchResult(
-                        provider = DirectoryProvider.PODCAST_INDEX,
-                        title = dto.title.trim(),
-                        subtitle = dto.author.trim(),
-                        artworkUrl = dto.artwork?.ifBlank { null } ?: dto.image?.ifBlank { null },
-                        feedUrl = feed,
-                    )
-                }
+                ).feeds.mapNotNull(::mapPodcastIndexDto)
             }.orEmpty()
         }
 
@@ -871,10 +893,12 @@ class UnifiedDirectoryRepository(
             addPodcastCandidates(gpodderTask.await())
         }
 
-        val ranked = DirectoryRanker.mergeAndRankPodcasts(
-            candidates = candidates,
-            query = trimmed,
-            preferredLanguages = normalizedPreferred,
+        val ranked = filterOutEmptyPodcasts(
+            DirectoryRanker.mergeAndRankPodcasts(
+                candidates = candidates,
+                query = trimmed,
+                preferredLanguages = normalizedPreferred,
+            ),
         )
         if (ranked.isNotEmpty()) {
             podcastCache.put(cacheKey, ranked)
@@ -911,7 +935,7 @@ class UnifiedDirectoryRepository(
         val langKey = languageCacheKey(normalizedPreferred)
 
         val cacheKey = "browse:${normalizedTag ?: "top"}:$effectivePodcastCountry:${normalizedLanguage.orEmpty()}:$langKey"
-        podcastCache.get(cacheKey)?.let { return@supervisorScope it }
+        podcastCache.get(cacheKey)?.let { return@supervisorScope filterOutEmptyPodcasts(it) }
 
         val candidates = when (normalizedTag) {
             null -> {
@@ -991,9 +1015,11 @@ class UnifiedDirectoryRepository(
             }
         }
 
-        val ranked = DirectoryRanker.mergeAndRankPodcasts(
-            candidates = candidates,
-            preferredLanguages = normalizedPreferred,
+        val ranked = filterOutEmptyPodcasts(
+            DirectoryRanker.mergeAndRankPodcasts(
+                candidates = candidates,
+                preferredLanguages = normalizedPreferred,
+            ),
         )
         if (ranked.isNotEmpty()) {
             podcastCache.put(cacheKey, ranked)
@@ -1017,11 +1043,15 @@ class UnifiedDirectoryRepository(
         val cacheKey = "radio_search:${trimmed.lowercase(Locale.ROOT)}:$normalizedDeviceCountry:$langKey"
         radioCache.get(cacheKey)?.let { return@supervisorScope it }
 
-        val rbLanguage = ContentLanguageFilter.primaryRadioBrowserLanguage(normalizedPreferred)
-        val isMusicContext = isMusicSearchContext(trimmed)
-        val shouldQuerySoma = ContentLanguageFilter.shouldQuerySomaFm(
+        val isSpokenRadio = ContentLanguageFilter.isSpokenRadioContext(query = trimmed)
+        val rbLanguage = if (isSpokenRadio) {
+            ContentLanguageFilter.primaryRadioBrowserLanguage(normalizedPreferred)
+        } else {
+            null
+        }
+        val shouldQuerySoma = !isSpokenRadio || ContentLanguageFilter.shouldQuerySomaFm(
             allowedCodes = normalizedPreferred,
-            isMusicContext = isMusicContext,
+            isMusicContext = false,
         )
 
         val radioBrowserTask = async {
@@ -1048,6 +1078,7 @@ class UnifiedDirectoryRepository(
             query = trimmed,
             deviceCountryCode = normalizedDeviceCountry,
             preferredLanguages = normalizedPreferred,
+            strictLanguageFilter = isSpokenRadio,
         )
         if (ranked.isNotEmpty()) {
             radioCache.put(cacheKey, ranked)
@@ -1070,15 +1101,15 @@ class UnifiedDirectoryRepository(
         val normalizedPreferred = normalizePreferredLanguages(preferredLanguages)
         val langKey = languageCacheKey(normalizedPreferred)
 
-        val isMusicContext = normalizedTag != null && normalizedTag in MUSIC_RADIO_TAGS
-        val rbLanguage = if (isMusicContext) {
-            null
-        } else {
+        val isSpokenContext = ContentLanguageFilter.isSpokenRadioContext(tag = normalizedTag)
+        val rbLanguage = if (isSpokenContext) {
             ContentLanguageFilter.primaryRadioBrowserLanguage(normalizedPreferred)
+        } else {
+            null
         }
-        val shouldQuerySoma = ContentLanguageFilter.shouldQuerySomaFm(
+        val shouldQuerySoma = !isSpokenContext || ContentLanguageFilter.shouldQuerySomaFm(
             allowedCodes = normalizedPreferred,
-            isMusicContext = isMusicContext,
+            isMusicContext = false,
         )
 
         val cacheKey = "radio_browse:${normalizedCountry.orEmpty()}:${normalizedTag.orEmpty()}:$deviceCountry:$langKey"
@@ -1130,6 +1161,7 @@ class UnifiedDirectoryRepository(
             query = normalizedTag.orEmpty(),
             deviceCountryCode = deviceCountry,
             preferredLanguages = normalizedPreferred,
+            strictLanguageFilter = isSpokenContext,
         )
         if (ranked.isNotEmpty()) {
             radioCache.put(cacheKey, ranked)
@@ -1157,7 +1189,7 @@ class UnifiedDirectoryRepository(
             return fetchArchiveAudiobookPreview(identifier, book)
         }
 
-        val rssResult = fetchPodcastPreview(cleanFeed)
+        val rssResult = fetchRssAudiobookPreview(cleanFeed)
         if (rssResult.isSuccess) {
             return rssResult
         }
@@ -1172,11 +1204,21 @@ class UnifiedDirectoryRepository(
         book: AudiobookSearchResult,
     ): Result<ParsedFeed> = withContext(Dispatchers.IO) {
         runCatching {
-            require(identifier.isNotBlank()) { "Missing Internet Archive identifier" }
-            val metadata = archiveApi.getMetadata(identifier)
-            val parsed = DirectoryRanker.buildArchiveAudiobookChapters(identifier, metadata)
+            val cleanId = identifier.trim()
+            require(cleanId.isNotBlank()) { "Missing Internet Archive identifier" }
+            val request = Request.Builder()
+                .url("https://archive.org/metadata/$cleanId")
+                .build()
+            val metadata = sharedClient.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    error("HTTP ${response.code} al leer metadatos de Archive")
+                }
+                val bodyStream = response.body?.byteStream() ?: error("Metadatos vacíos de Archive")
+                bodyStream.use { ArchiveMetadataStreamParser.parseMetadataStream(it) }
+            }
+            val parsed = DirectoryRanker.buildArchiveAudiobookChapters(cleanId, metadata)
             if (parsed.episodes.isEmpty()) {
-                error("No audio chapters found for archive item $identifier")
+                throw EmptyFeedException()
             }
             parsed.copy(
                 title = parsed.title.ifBlank { book.title },
@@ -1186,34 +1228,97 @@ class UnifiedDirectoryRepository(
         }.onFailure { if (it is CancellationException) throw it }
     }
 
+    private suspend fun fetchRssAudiobookPreview(feedUrl: String): Result<ParsedFeed> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val request = buildValidatedHttpRequest(feedUrl)
+                sharedClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        error("HTTP ${response.code} al leer el feed")
+                    }
+                    val bodyStream = response.body?.byteStream() ?: error("Feed RSS vacío")
+                    val parsed = bodyStream.use { stream ->
+                        RssFeedParser.parse(
+                            inputStream = stream,
+                            options = RssParseOptions(
+                                maxEpisodes = Int.MAX_VALUE,
+                                batchSize = 64,
+                                maxDescriptionChars = 30_720,
+                                preserveAscendingOrder = true,
+                            ),
+                        )
+                    }
+                    if (parsed.episodes.isEmpty()) {
+                        throw EmptyFeedException()
+                    }
+                    parsed
+                }
+            }.onFailure { if (it is CancellationException) throw it }
+        }
+
     /**
      * Fetches and parses a podcast RSS feed for preview via [sharedClient] (populating OkHttp's
      * disk cache for instant subsequent subscriptions), capping returned episodes to
-     * [PREVIEW_EPISODE_LIMIT].
+     * [PREVIEW_EPISODE_LIMIT] and cancelling the socket early when truncated.
      */
     suspend fun fetchPodcastPreview(feedUrl: String): Result<ParsedFeed> = withContext(Dispatchers.IO) {
         runCatching {
             val cleanUrl = feedUrl.trim()
-            require(
-                cleanUrl.startsWith("http://", ignoreCase = true) ||
-                    cleanUrl.startsWith("https://", ignoreCase = true),
-            ) {
-                "Invalid RSS feed URL"
-            }
-            val request = Request.Builder().url(cleanUrl).build()
-            sharedClient.newCall(request).execute().use { response ->
+            val request = buildValidatedHttpRequest(cleanUrl)
+            val call = sharedClient.newCall(request)
+            call.execute().use { response ->
                 if (!response.isSuccessful) {
                     error("HTTP ${response.code} al leer el feed")
                 }
                 val bodyStream = response.body?.byteStream() ?: error("Feed RSS vacío")
-                val parsed = bodyStream.use { RssFeedParser.parse(it) }
-                if (parsed.episodes.size > PREVIEW_EPISODE_LIMIT) {
-                    parsed.copy(episodes = parsed.episodes.take(PREVIEW_EPISODE_LIMIT))
-                } else {
-                    parsed
+                var header: ParsedChannelHeader? = null
+                val episodes = ArrayList<ParsedEpisode>(PREVIEW_EPISODE_LIMIT)
+                val summary = bodyStream.use { stream ->
+                    RssFeedParser.parseStreaming(
+                        inputStream = stream,
+                        options = RssParseOptions(
+                            maxEpisodes = PREVIEW_EPISODE_LIMIT,
+                            batchSize = PREVIEW_EPISODE_LIMIT,
+                            maxDescriptionChars = 30_720,
+                        ),
+                        onHeader = { header = it },
+                        onEpisodeBatch = { episodes.addAll(it) },
+                    ).also { streamSummary ->
+                        if (streamSummary.stoppedEarly) {
+                            runCatching { call.cancel() }
+                        }
+                    }
                 }
+                if (episodes.isEmpty()) {
+                    markFeedEmpty(cleanUrl)
+                    throw EmptyFeedException()
+                }
+                val resolvedHeader = header ?: summary.header
+                ParsedFeed(
+                    title = resolvedHeader.title,
+                    author = resolvedHeader.author,
+                    description = resolvedHeader.description,
+                    websiteUrl = resolvedHeader.websiteUrl,
+                    artworkUrl = resolvedHeader.artworkUrl,
+                    episodes = if (episodes.size > PREVIEW_EPISODE_LIMIT) {
+                        episodes.take(PREVIEW_EPISODE_LIMIT)
+                    } else {
+                        episodes
+                    },
+                )
             }
         }.onFailure { if (it is CancellationException) throw it }
+    }
+
+    private fun buildValidatedHttpRequest(rawUrl: String): Request {
+        val cleanUrl = rawUrl.trim()
+        require(
+            cleanUrl.startsWith("http://", ignoreCase = true) ||
+                cleanUrl.startsWith("https://", ignoreCase = true),
+        ) {
+            "Invalid RSS feed URL"
+        }
+        return Request.Builder().url(cleanUrl).build()
     }
 
     private suspend fun searchPodcastIndexIfConfigured(query: String): List<PodcastSearchResult> {
@@ -1226,16 +1331,7 @@ class UnifiedDirectoryRepository(
                 authKey = creds.apiKey,
                 authDate = epochSec,
                 authorization = authHash,
-            ).feeds.mapNotNull { dto ->
-                val feed = dto.url?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                PodcastSearchResult(
-                    provider = DirectoryProvider.PODCAST_INDEX,
-                    title = dto.title.trim(),
-                    subtitle = dto.author.trim(),
-                    artworkUrl = dto.artwork?.ifBlank { null } ?: dto.image?.ifBlank { null },
-                    feedUrl = feed,
-                )
-            }
+            ).feeds.mapNotNull(::mapPodcastIndexDto)
         }.orEmpty()
     }
 
@@ -1262,6 +1358,7 @@ class UnifiedDirectoryRepository(
         val mapped = ArrayList<PodcastSearchResult>(entries.size)
         for (entry in entries) {
             val dto = byId[entry.id.trim()] ?: continue
+            if (dto.trackCount != null && dto.trackCount <= 0) continue
             val feed = dto.feedUrl?.trim()?.takeIf { it.isNotBlank() } ?: continue
             mapped.add(
                 PodcastSearchResult(
@@ -1278,6 +1375,7 @@ class UnifiedDirectoryRepository(
         if (mapped.isNotEmpty()) return mapped
 
         return lookupResults.mapNotNull { dto ->
+            if (dto.trackCount != null && dto.trackCount <= 0) return@mapNotNull null
             val feed = dto.feedUrl?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             PodcastSearchResult(
                 provider = DirectoryProvider.APPLE_CHARTS,
@@ -1475,13 +1573,8 @@ class UnifiedDirectoryRepository(
         return if (preferredLanguages.isEmpty()) "" else preferredLanguages.sorted().joinToString(",")
     }
 
-    private fun isMusicSearchContext(query: String): Boolean {
-        val lower = query.trim().lowercase(Locale.ROOT)
-        if (lower.isEmpty()) return false
-        return MUSIC_RADIO_TAGS.any { tag -> lower == tag || lower.contains(tag) }
-    }
-
     private fun mapItunesDto(dto: ItunesPodcastDto): PodcastSearchResult? {
+        if (dto.trackCount != null && dto.trackCount <= 0) return null
         val feed = dto.feedUrl?.trim()?.takeIf { it.isNotBlank() } ?: return null
         val title = dto.collectionName.trim().takeIf { it.isNotBlank() } ?: return null
         return PodcastSearchResult(
@@ -1494,6 +1587,7 @@ class UnifiedDirectoryRepository(
     }
 
     private fun mapFyydDto(dto: FyydPodcastDto): PodcastSearchResult? {
+        if ((dto.ecount != null && dto.ecount <= 0) || (dto.status != null && dto.status != 0)) return null
         val feed = dto.xmlURL?.trim()?.takeIf { it.isNotBlank() } ?: return null
         val title = dto.title.trim().takeIf { it.isNotBlank() } ?: return null
         return PodcastSearchResult(
@@ -1503,6 +1597,18 @@ class UnifiedDirectoryRepository(
             artworkUrl = dto.imgURL?.ifBlank { null } ?: dto.thumbImageURL?.ifBlank { null },
             feedUrl = feed,
             language = dto.language?.trim().orEmpty(),
+        )
+    }
+
+    private fun mapPodcastIndexDto(dto: PodcastIndexFeedDto): PodcastSearchResult? {
+        if (dto.dead != 0 || (dto.episodeCount != null && dto.episodeCount <= 0)) return null
+        val feed = dto.url?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        return PodcastSearchResult(
+            provider = DirectoryProvider.PODCAST_INDEX,
+            title = dto.title.trim(),
+            subtitle = dto.author.trim(),
+            artworkUrl = dto.artwork?.ifBlank { null } ?: dto.image?.ifBlank { null },
+            feedUrl = feed,
         )
     }
 
@@ -1577,6 +1683,7 @@ class UnifiedDirectoryRepository(
     }
 
     private fun mapLibriVoxDto(dto: LibriVoxBookDto): AudiobookSearchResult? {
+        if (dto.numSections?.trim()?.toIntOrNull()?.let { it <= 0 } == true) return null
         val title = dto.title.trim().takeIf { it.isNotEmpty() } ?: return null
         val archiveId = extractArchiveIdentifier(dto.urlIarchive)
         val feedUrl = dto.urlRss?.trim()?.takeIf { it.isNotEmpty() }
@@ -1972,7 +2079,6 @@ class UnifiedDirectoryRepository(
         private const val CIRCUIT_FAILURE_THRESHOLD = 2
         private const val CIRCUIT_COOLDOWN_MS = 10 * 60_000L
         private const val PREVIEW_EPISODE_LIMIT = 30
-        private val MUSIC_RADIO_TAGS = setOf("music", "jazz", "electronic", "classical", "rock")
 
         private const val PROVIDER_ITUNES = "itunes"
         private const val PROVIDER_APPLE_CHARTS = "apple_charts"

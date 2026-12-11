@@ -381,6 +381,7 @@
     <string name="err_storage_full">Nicht genügend freier Speicherplatz auf deinem Gerät.</string>
     <string name="err_unsupported_format">Dieses Audioformat wird von diesem Gerät nicht unterstützt.</string>
     <string name="err_invalid_feed">Dieser Link ist kein gültiger RSS-Podcast-Feed.</string>
+    <string name="err_empty_feed">Dieser Podcast enthält keine abspielbaren Audiofolgen.</string>
     <string name="err_stream_unavailable">Verbindung zum Livestream ist derzeit nicht möglich.</string>
     <string name="err_unknown">Etwas ist schiefgelaufen. Bitte versuche es erneut.</string>
     <string name="settings_section_diagnostics">Diagnose &amp; Problembericht</string>
@@ -393,7 +394,7 @@
     <string name="msg_report_copied">Anonymer Bericht in die Zwischenablage kopiert</string>
     <string name="msg_diagnostics_cleared">Diagnoseprotokoll gelöscht</string>
     <string name="content_languages_title">Inhaltssprachen</string>
-    <string name="content_languages_help">Filtere Podcasts, Radio und Hörbücher nach den Sprachen, die du verstehst. Beschleunigt auch die Suche, da weniger irrelevante Daten geladen werden.</string>
+    <string name="content_languages_help">Filtert Podcasts, Hörbücher und Nachrichtenradios nach deinen Sprachen. Musikradios bleiben weltweit verfügbar.</string>
     <string name="content_languages_all">Alle Sprachen</string>
     <string name="content_languages_all_short">Alle</string>
     <string name="content_languages_action">Nach Sprache filtern</string>

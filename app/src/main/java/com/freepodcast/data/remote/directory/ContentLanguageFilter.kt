@@ -36,6 +36,30 @@ object ContentLanguageFilter {
             scriptFamily = ScriptFamily.LATIN,
         ),
         ContentLanguageOption(
+            code = "ca",
+            nativeName = "Català",
+            archiveTerms = listOf("Catalan", "cat"),
+            radioBrowserName = "catalan",
+            defaultCountryCode = "ES",
+            scriptFamily = ScriptFamily.LATIN,
+        ),
+        ContentLanguageOption(
+            code = "gl",
+            nativeName = "Galego",
+            archiveTerms = listOf("Galician", "glg"),
+            radioBrowserName = "galician",
+            defaultCountryCode = "ES",
+            scriptFamily = ScriptFamily.LATIN,
+        ),
+        ContentLanguageOption(
+            code = "eu",
+            nativeName = "Euskara",
+            archiveTerms = listOf("Basque", "eus", "baq"),
+            radioBrowserName = "basque",
+            defaultCountryCode = "ES",
+            scriptFamily = ScriptFamily.LATIN,
+        ),
+        ContentLanguageOption(
             code = "en",
             nativeName = "English",
             archiveTerms = listOf("English", "eng"),
@@ -144,6 +168,9 @@ object ContentLanguageFilter {
     private val LANGUAGE_ALIASES: Map<String, String> = buildMap {
         // Supported languages
         listOf("es", "spa", "spanish", "espanol", "castellano", "castilian").forEach { put(it, "es") }
+        listOf("ca", "cat", "catalan", "catala", "valenciano", "valencia").forEach { put(it, "ca") }
+        listOf("gl", "glg", "galician", "galego", "gallego").forEach { put(it, "gl") }
+        listOf("eu", "eus", "baq", "basque", "euskara", "euskera", "vasco").forEach { put(it, "eu") }
         listOf("en", "eng", "english", "ingles").forEach { put(it, "en") }
         listOf("pt", "por", "portuguese", "portugues").forEach { put(it, "pt") }
         listOf("fr", "fre", "fra", "french", "francais").forEach { put(it, "fr") }
@@ -176,9 +203,6 @@ object ContentLanguageFilter {
         listOf("sk", "slk", "slo", "slovak").forEach { put(it, "sk") }
         listOf("hu", "hun", "hungarian", "magyar").forEach { put(it, "hu") }
         listOf("ro", "ron", "rum", "romanian", "romana").forEach { put(it, "ro") }
-        listOf("ca", "cat", "catalan", "catala").forEach { put(it, "ca") }
-        listOf("eu", "eus", "baq", "basque", "euskara").forEach { put(it, "eu") }
-        listOf("gl", "glg", "galician", "galego").forEach { put(it, "gl") }
         listOf("fa", "per", "fas", "persian", "farsi").forEach { put(it, "fa") }
         listOf("ur", "urd", "urdu").forEach { put(it, "ur") }
         listOf("th", "tha", "thai").forEach { put(it, "th") }
@@ -204,6 +228,9 @@ object ContentLanguageFilter {
             "ES", "MX", "AR", "CO", "CL", "PE", "VE", "EC", "GT", "CU",
             "BO", "DO", "HN", "PY", "SV", "NI", "CR", "PA", "UY", "PR",
         ),
+        "ca" to setOf("ES", "AD"),
+        "gl" to setOf("ES"),
+        "eu" to setOf("ES", "FR"),
         "en" to setOf("US", "GB", "CA", "AU", "NZ", "IE", "ZA", "IN", "SG", "PH", "NG", "KE"),
         "pt" to setOf("BR", "PT", "AO", "MZ"),
         "fr" to setOf("FR", "CA", "BE", "CH", "LU", "MC", "SN", "CI", "MA", "TN", "DZ"),
@@ -446,6 +473,34 @@ object ContentLanguageFilter {
         if (allowedCodes.size != 1) return null
         val code = allowedCodes.first().trim().lowercase(Locale.ROOT)
         return SUPPORTED_BY_CODE[code]?.radioBrowserName ?: EXTRA_RADIO_BROWSER_NAMES[code]
+    }
+
+    private val SPOKEN_RADIO_TAGS = setOf(
+        "news", "talk", "sports", "politics", "spoken", "information", "debate",
+    )
+
+    private val SPOKEN_RADIO_KEYWORDS = setOf(
+        "news", "noticias", "noticies", "notícias", "albisteak", "talk",
+        "deportes", "sports", "actualidad", "debate", "informativo",
+        "informacion", "politics", "politica", "podcast",
+    )
+
+    fun isSpokenRadioContext(tag: String? = null, query: String = ""): Boolean {
+        val cleanTag = tag?.trim()?.lowercase(Locale.ROOT)
+        if (!cleanTag.isNullOrEmpty() && cleanTag in SPOKEN_RADIO_TAGS) {
+            return true
+        }
+
+        val cleanQuery = query.trim()
+        if (cleanQuery.isEmpty()) return false
+
+        val lowerQuery = cleanQuery.lowercase(Locale.ROOT)
+        val decomposed = Normalizer.normalize(cleanQuery, Normalizer.Form.NFD)
+        val asciiLowerQuery = DIACRITICS_REGEX.replace(decomposed, "").lowercase(Locale.ROOT)
+
+        return SPOKEN_RADIO_KEYWORDS.any { keyword ->
+            lowerQuery.contains(keyword) || asciiLowerQuery.contains(keyword)
+        }
     }
 
     fun shouldQuerySomaFm(

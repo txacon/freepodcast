@@ -381,6 +381,7 @@
     <string name="err_storage_full">Za mało wolnego miejsca w pamięci urządzenia.</string>
     <string name="err_unsupported_format">Ten format audio nie jest obsługiwany przez urządzenie.</string>
     <string name="err_invalid_feed">Ten link nie jest prawidłowym kanałem RSS podcastu.</string>
+    <string name="err_empty_feed">Ten podcast nie ma dostępnych odcinków audio.</string>
     <string name="err_stream_unavailable">Nie można teraz połączyć się ze strumieniem na żywo.</string>
     <string name="err_unknown">Coś poszło nie tak. Spróbuj ponownie.</string>
     <string name="settings_section_diagnostics">Diagnostyka i zgłaszanie problemów</string>
@@ -393,7 +394,7 @@
     <string name="msg_report_copied">Anonimowy raport skopiowany do schowka</string>
     <string name="msg_diagnostics_cleared">Wyczyszczono dziennik diagnostyczny</string>
     <string name="content_languages_title">Języki treści</string>
-    <string name="content_languages_help">Filtruj podcasty, radio i audiobooki według języków, które rozumiesz. Przyspiesza też wyszukiwanie dzięki pobieraniu mniej zbędnych danych.</string>
+    <string name="content_languages_help">Filtruje podcasty, audiobooki i radia informacyjne według Twoich języków. Radia muzyczne pozostają dostępne z całego świata.</string>
     <string name="content_languages_all">Wszystkie języki</string>
     <string name="content_languages_all_short">Wszystkie</string>
     <string name="content_languages_action">Filtruj według języka</string>

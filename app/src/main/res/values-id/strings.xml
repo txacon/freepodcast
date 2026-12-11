@@ -381,6 +381,7 @@
     <string name="err_storage_full">Ruang penyimpanan kosong di perangkat Anda tidak mencukupi.</string>
     <string name="err_unsupported_format">Format audio ini tidak didukung oleh perangkat.</string>
     <string name="err_invalid_feed">Tautan ini bukan feed RSS podcast yang valid.</string>
+    <string name="err_empty_feed">Podcast ini tidak memiliki episode audio yang dapat diputar.</string>
     <string name="err_stream_unavailable">Tidak dapat terhubung ke siaran langsung saat ini.</string>
     <string name="err_unknown">Terjadi kesalahan. Silakan coba lagi.</string>
     <string name="settings_section_diagnostics">Diagnostik &amp; laporan masalah</string>
@@ -393,7 +394,7 @@
     <string name="msg_report_copied">Laporan anonim disalin ke papan klip</string>
     <string name="msg_diagnostics_cleared">Log diagnostik dibersihkan</string>
     <string name="content_languages_title">Bahasa konten</string>
-    <string name="content_languages_help">Filter podcast, radio, dan buku audio berdasarkan bahasa yang Anda pahami. Juga mempercepat pencarian dengan meminta lebih sedikit data yang tidak relevan.</string>
+    <string name="content_languages_help">Saring podcast, buku audio, dan radio berita sesuai bahasa Anda. Radio musik tetap tersedia dari seluruh dunia.</string>
     <string name="content_languages_all">Semua bahasa</string>
     <string name="content_languages_all_short">Semua</string>
     <string name="content_languages_action">Filter menurut bahasa</string>

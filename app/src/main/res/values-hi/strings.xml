@@ -381,6 +381,7 @@
     <string name="err_storage_full">आपके डिवाइस पर पर्याप्त खाली स्टोरेज स्थान नहीं है।</string>
     <string name="err_unsupported_format">यह ऑडियो प्रारूप डिवाइस द्वारा समर्थित नहीं है।</string>
     <string name="err_invalid_feed">यह लिंक एक मान्य RSS पॉडकास्ट फ़ीड नहीं है।</string>
+    <string name="err_empty_feed">इस पॉडकास्ट में चलाने योग्य कोई ऑडियो एपिसोड नहीं है।</string>
     <string name="err_stream_unavailable">अभी लाइव स्ट्रीम से कनेक्ट नहीं हो सका।</string>
     <string name="err_unknown">कुछ गड़बड़ हो गई। कृपया फिर से प्रयास करें।</string>
     <string name="settings_section_diagnostics">डायग्नोस्टिक्स और समस्या रिपोर्ट</string>
@@ -393,7 +394,7 @@
     <string name="msg_report_copied">गुमनाम रिपोर्ट क्लिपबोर्ड पर कॉपी की गई</string>
     <string name="msg_diagnostics_cleared">डायग्नोस्टिक लॉग साफ़ किया गया</string>
     <string name="content_languages_title">सामग्री की भाषाएं</string>
-    <string name="content_languages_help">अपनी समझ में आने वाली भाषाओं के अनुसार पॉडकास्ट, रेडियो और ऑडियोबुक फ़िल्टर करें। कम गैर-ज़रूरी डेटा मंगाकर खोज को तेज़ भी बनाता है।</string>
+    <string name="content_languages_help">पॉडकास्ट, ऑडियोबुक और समाचार रेडियो को अपनी भाषाओं के अनुसार फ़िल्टर करें। संगीत रेडियो दुनिया भर से उपलब्ध रहते हैं।</string>
     <string name="content_languages_all">सभी भाषाएं</string>
     <string name="content_languages_all_short">सभी</string>
     <string name="content_languages_action">भाषा के अनुसार फ़िल्टर करें</string>

@@ -15,6 +15,7 @@ import com.freepodcast.R
 import com.freepodcast.core.backup.AutoBackupStatus
 import com.freepodcast.core.backup.FullBackupManager
 import com.freepodcast.core.diagnostics.DiagnosticLogBuffer
+import com.freepodcast.core.diagnostics.UserErrorKind
 import com.freepodcast.core.diagnostics.UserErrorMapper
 import com.freepodcast.core.security.FeedAuthCredential
 import com.freepodcast.core.settings.AppSettings
@@ -41,6 +42,7 @@ import com.freepodcast.data.local.db.entity.BookmarkEntity
 import com.freepodcast.data.local.db.entity.ListeningHistoryEntity
 import com.freepodcast.data.local.db.entity.SourceType
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
+import com.freepodcast.data.remote.directory.DirectoryRanker
 import com.freepodcast.data.remote.directory.SourceLoadStage
 import com.freepodcast.data.remote.directory.UnifiedDirectoryRepository
 import com.freepodcast.data.remote.directory.UnifiedSearchResult
@@ -1144,8 +1146,17 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
                         _isLoadingPreview.value = false
                     }
                 }
-                .onFailure {
-                    if (_previewPodcast.value?.feedUrl == podcast.feedUrl) {
+                .onFailure { err ->
+                    if (UserErrorMapper.classifyThrowable(err) == UserErrorKind.EMPTY_FEED) {
+                        if (_previewPodcast.value?.feedUrl == podcast.feedUrl) {
+                            _previewPodcast.value = null
+                            _previewFeed.value = null
+                            _previewError.value = false
+                            _isLoadingPreview.value = false
+                        }
+                        markAndRemoveEmptyFeed(podcast.feedUrl)
+                        _statusMessage.value = UserErrorMapper.resolveMessage(getApplication(), err)
+                    } else if (_previewPodcast.value?.feedUrl == podcast.feedUrl) {
                         _previewError.value = true
                         _isLoadingPreview.value = false
                     }
@@ -1242,9 +1253,26 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
                     }
                 },
                 onFailure = { err ->
+                    if (UserErrorMapper.classifyThrowable(err) == UserErrorKind.EMPTY_FEED) {
+                        markAndRemoveEmptyFeed(url)
+                    }
                     UserErrorMapper.resolveMessage(getApplication(), err)
                 },
             )
+        }
+    }
+
+    private fun markAndRemoveEmptyFeed(feedUrl: String) {
+        directoryRepo.markFeedEmpty(feedUrl)
+        val targetKey = DirectoryRanker.canonicalUrlKey(feedUrl)
+        if (targetKey.isNotEmpty()) {
+            val current = _searchResults.value
+            val filtered = current.podcasts.filter {
+                DirectoryRanker.canonicalUrlKey(it.feedUrl) != targetKey
+            }
+            if (filtered.size != current.podcasts.size) {
+                _searchResults.value = current.copy(podcasts = filtered)
+            }
         }
     }
 

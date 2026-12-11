@@ -25,6 +25,8 @@ class SubscriptionCatalog(
 
     val hasPodcasts: Boolean = all.any { it.sourceType == SourceType.PODCAST }
 
+    val hasAudiobooks: Boolean = all.any { it.sourceType == SourceType.AUDIOBOOK }
+
     val privatePodcastCount: Int = all.count { it.sourceType == SourceType.PODCAST && it.isPrivate }
 
     val subscribedFeedUrls: Set<String> =

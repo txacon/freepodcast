@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.room.withTransaction
+import com.freepodcast.core.network.BoundedInputStream
 import com.freepodcast.core.settings.AppSettings
 import com.freepodcast.core.settings.AppSettingsRepository
 import com.freepodcast.core.settings.AppThemeMode
@@ -23,11 +24,16 @@ import com.freepodcast.data.local.db.entity.SourceType
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.io.ByteArrayOutputStream
+import kotlinx.serialization.json.decodeFromStream
+import kotlinx.serialization.json.encodeToStream
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.InputStream
+import java.io.OutputStream
+import java.security.DigestOutputStream
 import java.security.MessageDigest
 
 @Serializable
@@ -167,8 +173,7 @@ class FullBackupManager(context: Context) {
         runCatching {
             val safeName = File(fileName).name.ifBlank { DEFAULT_BACKUP_FILENAME }
             val payload = buildBackupPayload()
-            val jsonText = backupJson.encodeToString(FreePodcastBackupPayload.serializer(), payload)
-            val resultPath = writeBackupToDownloads(safeName, jsonText)
+            val resultPath = writeBackupToDownloads(safeName, payload)
             if (settingsRepo.settings.value.autoBackupFrequency != AutoBackupFrequency.OFF) {
                 runCatching { writeAutoBackupSnapshotIfChanged() }
             }
@@ -178,15 +183,10 @@ class FullBackupManager(context: Context) {
 
     suspend fun restoreBackupFromUri(uri: Uri): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
-            val rawJson = appContext.contentResolver.openInputStream(uri)?.use { stream ->
-                readTextWithLimit(stream, MAX_BACKUP_BYTES)
+            val payload = appContext.contentResolver.openInputStream(uri)?.use { stream ->
+                decodeBackupStream(stream)
             } ?: error("Unable to open backup file")
 
-            if (rawJson.isBlank()) {
-                error("Backup file is empty")
-            }
-
-            val payload = backupJson.decodeFromString(FreePodcastBackupPayload.serializer(), rawJson)
             if (payload.version <= 0) {
                 error("Unsupported backup version: ${payload.version}")
             }
@@ -198,8 +198,7 @@ class FullBackupManager(context: Context) {
 
     suspend fun writeAutoBackupSnapshotIfChanged(force: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         val payload = buildBackupPayload(exportedAt = 0L)
-        val deterministicJson = backupJson.encodeToString(FreePodcastBackupPayload.serializer(), payload)
-        val hash = sha256Hex(deterministicJson.toByteArray(Charsets.UTF_8))
+        val hash = computePayloadSha256Hex(payload)
 
         val autoBackupFile = getAutoBackupFile()
         if (!force && payload.subscriptions.isEmpty() && !autoBackupFile.exists()) {
@@ -210,21 +209,14 @@ class FullBackupManager(context: Context) {
         }
 
         val now = System.currentTimeMillis()
-        val finalJson = backupJson.encodeToString(
-            FreePodcastBackupPayload.serializer(),
-            payload.copy(exportedAt = now),
-        )
+        val finalPayload = payload.copy(exportedAt = now)
 
         val backupDir = autoBackupFile.parentFile ?: File(appContext.filesDir, AUTO_BACKUP_DIR)
         backupDir.mkdirs()
         val tmpFile = File(backupDir, AUTO_BACKUP_TMP_FILENAME)
-        tmpFile.outputStream().writer(Charsets.UTF_8).buffered(JSON_BUFFER_BYTES).use { writer ->
-            writer.write(finalJson)
-        }
+        writePayloadToFile(tmpFile, finalPayload)
         if (!tmpFile.renameTo(autoBackupFile)) {
-            autoBackupFile.outputStream().writer(Charsets.UTF_8).buffered(JSON_BUFFER_BYTES).use { writer ->
-                writer.write(finalJson)
-            }
+            writePayloadToFile(autoBackupFile, finalPayload)
             tmpFile.delete()
         }
 
@@ -254,13 +246,12 @@ class FullBackupManager(context: Context) {
         }
 
         runCatching {
-            val rawJson = file.inputStream().use { stream ->
-                readTextWithLimit(stream, MAX_BACKUP_BYTES)
-            }
-            if (rawJson.isBlank()) {
+            if (file.length() <= 0L) {
                 return@runCatching 0
             }
-            val payload = backupJson.decodeFromString(FreePodcastBackupPayload.serializer(), rawJson)
+            val payload = file.inputStream().use { stream ->
+                decodeBackupStream(stream)
+            }
             if (payload.version <= 0) {
                 return@runCatching 0
             }
@@ -385,7 +376,7 @@ class FullBackupManager(context: Context) {
         )
     }
 
-    private fun writeBackupToDownloads(safeName: String, jsonText: String): String {
+    private fun writeBackupToDownloads(safeName: String, payload: FreePodcastBackupPayload): String {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
@@ -399,9 +390,7 @@ class FullBackupManager(context: Context) {
             try {
                 val outputStream = resolver.openOutputStream(itemUri)
                     ?: error("Could not open output stream in Downloads")
-                outputStream.writer(Charsets.UTF_8).buffered(JSON_BUFFER_BYTES).use { writer ->
-                    writer.write(jsonText)
-                }
+                writePayloadToStream(outputStream, payload)
                 val publishValues = ContentValues().apply {
                     put(MediaStore.MediaColumns.IS_PENDING, 0)
                 }
@@ -416,9 +405,7 @@ class FullBackupManager(context: Context) {
                 ?: File(appContext.filesDir, "downloads")
             downloadsDir.mkdirs()
             val outFile = File(downloadsDir, safeName)
-            outFile.outputStream().writer(Charsets.UTF_8).buffered(JSON_BUFFER_BYTES).use { writer ->
-                writer.write(jsonText)
-            }
+            writePayloadToFile(outFile, payload)
             outFile.absolutePath
         }
     }
@@ -631,8 +618,35 @@ class FullBackupManager(context: Context) {
     private fun getAutoBackupFile(): File =
         File(File(appContext.filesDir, AUTO_BACKUP_DIR), AUTO_BACKUP_FILENAME)
 
-    private fun sha256Hex(bytes: ByteArray): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+    @OptIn(ExperimentalSerializationApi::class)
+    private fun decodeBackupStream(stream: InputStream): FreePodcastBackupPayload {
+        return backupJson.decodeFromStream(
+            FreePodcastBackupPayload.serializer(),
+            BoundedInputStream(stream, MAX_BACKUP_BYTES.toLong()),
+        )
+    }
+
+    private fun writePayloadToFile(file: File, payload: FreePodcastBackupPayload) {
+        writePayloadToStream(file.outputStream(), payload)
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    private fun writePayloadToStream(outputStream: OutputStream, payload: FreePodcastBackupPayload) {
+        BufferedOutputStream(outputStream, JSON_BUFFER_BYTES).use { stream ->
+            backupJson.encodeToStream(FreePodcastBackupPayload.serializer(), payload, stream)
+        }
+    }
+
+    @OptIn(ExperimentalSerializationApi::class)
+    private fun computePayloadSha256Hex(payload: FreePodcastBackupPayload): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        DigestOutputStream(NullOutputStream, digest).use { digestStream ->
+            backupJson.encodeToStream(FreePodcastBackupPayload.serializer(), payload, digestStream)
+        }
+        return digestBytesToHex(digest.digest())
+    }
+
+    private fun digestBytesToHex(digest: ByteArray): String {
         val hexChars = CharArray(digest.size * 2)
         for (i in digest.indices) {
             val v = digest[i].toInt() and 0xFF
@@ -642,20 +656,9 @@ class FullBackupManager(context: Context) {
         return String(hexChars)
     }
 
-    private fun readTextWithLimit(inputStream: InputStream, maxBytes: Int): String {
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(STREAM_BUFFER_BYTES)
-        var totalBytes = 0
-        while (true) {
-            val bytesRead = inputStream.read(buffer)
-            if (bytesRead == -1) break
-            totalBytes += bytesRead
-            if (totalBytes > maxBytes) {
-                error("Backup file exceeds maximum allowed size")
-            }
-            output.write(buffer, 0, bytesRead)
-        }
-        return output.toString(Charsets.UTF_8.name())
+    private object NullOutputStream : OutputStream() {
+        override fun write(b: Int) {}
+        override fun write(b: ByteArray, off: Int, len: Int) {}
     }
 
     private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T {
@@ -676,7 +679,6 @@ class FullBackupManager(context: Context) {
         private const val KEY_AUTO_RESTORE_CHECKED = "auto_restore_checked"
         private const val JSON_MIME_TYPE = "application/json"
         private const val JSON_BUFFER_BYTES = 32 * 1024
-        private const val STREAM_BUFFER_BYTES = 32 * 1024
         private const val MAX_BACKUP_BYTES = 10 * 1024 * 1024
         private const val SQL_BATCH_LIMIT = 500
         private const val BATCH_INSERT_SIZE = 250

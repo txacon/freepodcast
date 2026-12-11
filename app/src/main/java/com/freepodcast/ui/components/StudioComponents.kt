@@ -2,6 +2,7 @@ package com.freepodcast.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +31,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -455,6 +460,43 @@ fun StudioBrandWordmark(
             },
             style = MaterialTheme.typography.titleMedium,
             maxLines = 1,
+        )
+    }
+}
+
+/**
+ * Draws a subtle background-colored fade at the leading/trailing edge of a horizontally
+ * scrollable chip row whenever more items extend off-screen, signaling scrollability without clipping.
+ */
+fun Modifier.studioHorizontalFadeEdge(
+    scrollState: ScrollState,
+    backgroundColor: Color,
+    edgeWidth: Dp = 20.dp,
+): Modifier = drawWithContent {
+    drawContent()
+    val fadePx = edgeWidth.toPx().coerceAtMost(size.width * 0.25f)
+    if (fadePx <= 0f) return@drawWithContent
+    if (scrollState.canScrollBackward) {
+        drawRect(
+            brush = Brush.horizontalGradient(
+                colors = listOf(backgroundColor, Color.Transparent),
+                startX = 0f,
+                endX = fadePx,
+            ),
+            topLeft = Offset.Zero,
+            size = Size(fadePx, size.height),
+        )
+    }
+    if (scrollState.canScrollForward) {
+        val startX = size.width - fadePx
+        drawRect(
+            brush = Brush.horizontalGradient(
+                colors = listOf(Color.Transparent, backgroundColor),
+                startX = startX,
+                endX = size.width,
+            ),
+            topLeft = Offset(startX, 0f),
+            size = Size(fadePx, size.height),
         )
     }
 }
