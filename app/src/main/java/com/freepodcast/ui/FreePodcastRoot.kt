@@ -1,5 +1,7 @@
 package com.freepodcast.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -44,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -56,11 +59,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.freepodcast.R
+import com.freepodcast.core.diagnostics.UserErrorMapper
+import com.freepodcast.core.system.OemBatteryGuard
 import com.freepodcast.ui.components.StudioHairlineDivider
 import com.freepodcast.ui.components.StudioIcons
+import com.freepodcast.ui.components.formatBytesMb
 import com.freepodcast.ui.screens.ExploreScreen
 import com.freepodcast.ui.screens.FullPlayerScreen
 import com.freepodcast.ui.screens.HomeScreen
@@ -69,7 +75,7 @@ import com.freepodcast.ui.screens.SettingsModalSheet
 import com.freepodcast.ui.state.FreePodcastViewModel
 import com.freepodcast.ui.state.ShortcutNavigationAction
 import com.freepodcast.ui.theme.StudioColors
-import java.util.Locale
+import kotlinx.coroutines.launch
 
 private enum class RootTab {
     HOME,
@@ -87,23 +93,22 @@ fun FreePodcastRoot(
     var openRecentTrigger by remember { mutableIntStateOf(0) }
     val tabStateHolder = rememberSaveableStateHolder()
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val shareOpmlTitle = stringResource(R.string.chooser_share_opml)
+    val shareReportTitle = stringResource(R.string.action_share_report)
 
-    val subscriptions by viewModel.subscriptions.collectAsStateWithLifecycle()
+    val subscriptionCatalog by viewModel.subscriptionCatalog.collectAsStateWithLifecycle()
     val homeFilter by viewModel.homeFilter.collectAsStateWithLifecycle()
-    val hasPodcastSubscriptions by viewModel.hasPodcastSubscriptions.collectAsStateWithLifecycle()
-    val subscribedUrls by viewModel.subscribedUrls.collectAsStateWithLifecycle()
     val queueItems by viewModel.queueItems.collectAsStateWithLifecycle()
     val historyItems by viewModel.historyItems.collectAsStateWithLifecycle()
     val currentEpisodeBookmarks by viewModel.currentEpisodeBookmarks.collectAsStateWithLifecycle()
-    val currentEpisodeChapters by viewModel.currentEpisodeChapters.collectAsStateWithLifecycle()
+    val currentChapterTimeline by viewModel.currentChapterTimeline.collectAsStateWithLifecycle()
     val playerSubTab by viewModel.playerSubTab.collectAsStateWithLifecycle()
     val recentEpisodes by viewModel.recentEpisodes.collectAsStateWithLifecycle()
     val hasMoreRecentEpisodes by viewModel.hasMoreRecentEpisodes.collectAsStateWithLifecycle()
-    val downloadedItems by viewModel.downloadedItems.collectAsStateWithLifecycle()
-    val downloadedEpisodeIds by viewModel.downloadedEpisodeIds.collectAsStateWithLifecycle()
+    val downloadedLibrary by viewModel.downloadedLibrary.collectAsStateWithLifecycle()
     val activeDownloadEpisodeIds by viewModel.activeDownloadEpisodeIds.collectAsStateWithLifecycle()
     val selectedSubscription by viewModel.selectedSubscription.collectAsStateWithLifecycle()
     val selectedEpisodes by viewModel.selectedEpisodes.collectAsStateWithLifecycle()
@@ -114,22 +119,32 @@ fun FreePodcastRoot(
     val exploreFilter by viewModel.exploreFilter.collectAsStateWithLifecycle()
     val selectedPodcastFilter by viewModel.selectedPodcastFilter.collectAsStateWithLifecycle()
     val selectedRadioFilter by viewModel.selectedRadioFilter.collectAsStateWithLifecycle()
+    val selectedRadioQuality by viewModel.selectedRadioQuality.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
     val isSearching by viewModel.isSearching.collectAsStateWithLifecycle()
+    val pendingDirectorySources by viewModel.pendingDirectorySources.collectAsStateWithLifecycle()
+    val isShowingCachedCatalog by viewModel.isShowingCachedCatalog.collectAsStateWithLifecycle()
     val isSubscribing by viewModel.isSubscribing.collectAsStateWithLifecycle()
     val previewPodcast by viewModel.previewPodcast.collectAsStateWithLifecycle()
+    val previewAudiobook by viewModel.previewAudiobook.collectAsStateWithLifecycle()
     val previewFeed by viewModel.previewFeed.collectAsStateWithLifecycle()
     val isLoadingPreview by viewModel.isLoadingPreview.collectAsStateWithLifecycle()
     val previewError by viewModel.previewError.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val tempAllLanguagesOverride by viewModel.tempAllLanguagesOverride.collectAsStateWithLifecycle()
+    val effectiveContentLanguages = remember(settings.contentLanguages, settings.useAllContentLanguages) {
+        settings.effectiveContentLanguages()
+    }
     val listeningStats by viewModel.listeningStats.collectAsStateWithLifecycle()
     val cacheSizeBytes by viewModel.cacheSizeBytes.collectAsStateWithLifecycle()
     val autoBackupStatus by viewModel.autoBackupStatus.collectAsStateWithLifecycle()
+    val oemBatteryStatus by viewModel.oemBatteryStatus.collectAsStateWithLifecycle()
     val settingsFeedbackMessage by viewModel.settingsFeedbackMessage.collectAsStateWithLifecycle()
     val downloadsFeedbackMessage by viewModel.downloadsFeedbackMessage.collectAsStateWithLifecycle()
     val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
+    val diagnosticReportPreview by viewModel.diagnosticReportPreview.collectAsStateWithLifecycle()
     val shortcutNavigation by viewModel.shortcutNavigation.collectAsStateWithLifecycle()
 
     LaunchedEffect(activeTab) {
@@ -155,9 +170,9 @@ fun FreePodcastRoot(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri -> uri?.let(viewModel::restoreFullBackup) }
 
-    LifecycleStartEffect(Unit) {
+    LifecycleResumeEffect(Unit) {
         viewModel.setUiVisible(true)
-        onStopOrDispose {
+        onPauseOrDispose {
             viewModel.setUiVisible(false)
         }
     }
@@ -166,6 +181,13 @@ fun FreePodcastRoot(
         val msg = statusMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg)
         viewModel.clearStatusMessage()
+    }
+
+    val playerErrorText = playerState.errorKind?.let { stringResource(UserErrorMapper.messageRes(it)) }
+        ?: playerState.errorMessage
+    LaunchedEffect(playerErrorText) {
+        val msg = playerErrorText ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
     }
 
     Scaffold(
@@ -238,21 +260,30 @@ fun FreePodcastRoot(
         tabStateHolder.SaveableStateProvider(key = activeTab.name) {
             when (activeTab) {
                 RootTab.HOME -> HomeScreen(
-                    subscriptions = subscriptions,
+                    subscriptionCatalog = subscriptionCatalog,
                     filter = homeFilter,
                     onFilterChange = viewModel::setHomeFilter,
+                    homeLayoutMode = settings.homeLayoutMode,
+                    homeSortMode = settings.homeSortMode,
+                    onSetHomeLayoutMode = viewModel::setHomeLayoutMode,
+                    onSetHomeSortMode = viewModel::setHomeSortMode,
+                    onCommitCustomOrder = viewModel::commitCustomSubscriptionOrder,
                     openRecentTrigger = openRecentTrigger,
                     recentEpisodes = recentEpisodes,
                     hasMoreRecentEpisodes = hasMoreRecentEpisodes,
                     historyItems = historyItems,
-                    downloadedItems = downloadedItems,
-                    downloadedEpisodeIds = downloadedEpisodeIds,
+                    downloadedLibrary = downloadedLibrary,
                     activeDownloadEpisodeIds = activeDownloadEpisodeIds,
+                    activeDownloadsFlow = viewModel.activeDownloads,
                     selectedSubscription = selectedSubscription,
                     selectedEpisodes = selectedEpisodes,
                     episodeSortOrder = episodeSortOrder,
                     hasMoreSelectedEpisodes = hasMoreSelectedEpisodes,
                     isRefreshingFeed = isRefreshingFeed,
+                    oemBatteryStatus = oemBatteryStatus,
+                    showOemBatteryBanner = oemBatteryStatus.shouldWarnUser && !settings.oemBatteryBannerDismissed,
+                    onOpenBatterySettings = { OemBatteryGuard.openBatteryOptimizationSettings(context) },
+                    onDismissOemBatteryBanner = viewModel::dismissOemBatteryBanner,
                     onSubscriptionClick = viewModel::onSubscriptionTap,
                     onToggleFavorite = viewModel::toggleSubscriptionFavorite,
                     onToggleAutoCleanup = viewModel::toggleSelectedAutoCleanup,
@@ -270,6 +301,7 @@ fun FreePodcastRoot(
                     onPlayNextEpisode = viewModel::playNext,
                     onAddToQueue = viewModel::addToQueue,
                     onDownloadEpisode = viewModel::downloadEpisode,
+                    onCancelDownload = viewModel::cancelDownload,
                     onDeleteDownload = viewModel::deleteDownload,
                     onDeletePlayedDownloads = viewModel::deletePlayedDownloads,
                     onDeleteAllDownloads = viewModel::deleteAllDownloads,
@@ -287,6 +319,7 @@ fun FreePodcastRoot(
                     onOpenSettings = {
                         viewModel.refreshCacheSize()
                         viewModel.refreshBackupStatus()
+                        viewModel.refreshOemBatteryStatus()
                         viewModel.clearSettingsFeedback()
                         showSettingsSheet = true
                     },
@@ -297,12 +330,19 @@ fun FreePodcastRoot(
                     filter = exploreFilter,
                     selectedPodcastFilter = selectedPodcastFilter,
                     selectedRadioFilter = selectedRadioFilter,
+                    selectedRadioQuality = selectedRadioQuality,
+                    selectedContentLanguages = effectiveContentLanguages,
+                    isUsingAllLanguagesTemp = tempAllLanguagesOverride,
                     results = searchResults,
-                    subscribedUrls = subscribedUrls,
+                    subscribedUrls = subscriptionCatalog.subscribedFeedUrls,
                     isSearching = isSearching,
+                    pendingSources = pendingDirectorySources,
+                    isShowingCachedCatalog = isShowingCachedCatalog,
                     isSubscribing = isSubscribing,
-                    hasSubscriptionsToExport = hasPodcastSubscriptions,
+                    hasSubscriptionsToExport = subscriptionCatalog.hasPodcasts,
+                    privatePodcastCount = subscriptionCatalog.privatePodcastCount,
                     previewPodcast = previewPodcast,
+                    previewAudiobook = previewAudiobook,
                     previewFeed = previewFeed,
                     isLoadingPreview = isLoadingPreview,
                     previewError = previewError,
@@ -310,22 +350,28 @@ fun FreePodcastRoot(
                     onFilterChange = viewModel::setExploreFilter,
                     onSelectPodcastFilter = viewModel::selectPodcastFilter,
                     onSelectRadioFilter = viewModel::selectRadioFilter,
+                    onSelectRadioQuality = viewModel::setRadioQualityFilter,
+                    onUpdateContentLanguages = viewModel::setContentLanguages,
+                    onSearchAllLanguagesTemp = viewModel::searchCurrentQueryInAllLanguages,
                     onSearch = viewModel::searchDirectory,
                     onClearSearch = viewModel::loadDefaultDirectory,
                     onRetry = viewModel::retryDirectorySearch,
                     onOpenPodcastPreview = viewModel::openPodcastPreview,
+                    onOpenAudiobookPreview = viewModel::openAudiobookPreview,
                     onDismissPodcastPreview = viewModel::dismissPodcastPreview,
                     onRetryPodcastPreview = viewModel::retryPodcastPreview,
                     onPlayPreviewEpisode = viewModel::playPreviewEpisode,
                     onSubscribePodcast = viewModel::subscribePodcast,
+                    onSubscribeAudiobook = viewModel::subscribeAudiobook,
                     onPlayRadio = viewModel::playRadioStation,
                     onToggleRadioSubscription = viewModel::toggleRadioSubscription,
-                    onAddRssUrl = viewModel::subscribeRssUrl,
+                    onAddRssUrl = viewModel::addManualRss,
                     onAddManualRadio = viewModel::subscribeManualRadio,
                     onImportOpml = viewModel::importOpml,
                     onExportOpmlToDownloads = viewModel::exportOpmlToDownloads,
-                    onShareOpml = {
-                        viewModel.prepareOpmlShareFile { uri ->
+                    onShareOpml = { includePrivate ->
+                        coroutineScope.launch {
+                            val uri = viewModel.shareOpml(includePrivate) ?: return@launch
                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/xml"
                                 putExtra(Intent.EXTRA_STREAM, uri)
@@ -334,7 +380,7 @@ fun FreePodcastRoot(
                             context.startActivity(Intent.createChooser(sendIntent, shareOpmlTitle))
                         }
                     },
-                    onExportOpmlSaf = viewModel::exportOpml,
+                    onExportOpmlSaf = viewModel::exportOpmlToSaf,
                     modifier = Modifier.padding(innerPadding),
                 )
                 RootTab.PLAYER -> FullPlayerScreen(
@@ -345,7 +391,7 @@ fun FreePodcastRoot(
                     onActiveTabChange = viewModel::setPlayerSubTab,
                     queueItems = queueItems,
                     bookmarks = currentEpisodeBookmarks,
-                    chapters = currentEpisodeChapters,
+                    chapterTimeline = currentChapterTimeline,
                     skipSilenceEnabled = settings.skipSilenceEnabled,
                     voiceBoostEnabled = settings.voiceBoostEnabled,
                     onTogglePlayPause = viewModel.playerHolder::togglePlayPause,
@@ -375,15 +421,13 @@ fun FreePodcastRoot(
     }
 
     if (showSettingsSheet) {
-        val cacheLabel = remember(cacheSizeBytes) {
-            if (cacheSizeBytes <= 0L) "0 MB"
-            else String.format(Locale.US, "%.1f MB", cacheSizeBytes / (1024.0 * 1024.0))
-        }
+        val cacheLabel = remember(cacheSizeBytes) { formatBytesMb(cacheSizeBytes) }
         SettingsModalSheet(
             settings = settings,
             cacheSizeLabel = cacheLabel,
             autoBackupStatus = autoBackupStatus,
             listeningStats = listeningStats,
+            oemBatteryStatus = oemBatteryStatus,
             settingsFeedbackMessage = settingsFeedbackMessage,
             isBackupBusy = isBackupBusy,
             onDismiss = {
@@ -405,6 +449,8 @@ fun FreePodcastRoot(
             onSetAutoBackupFrequency = viewModel::setAutoBackupFrequency,
             onUpdateCloudBackupNow = viewModel::updateCloudBackupNow,
             onSetThemeMode = viewModel::setThemeMode,
+            onSetHomeLayoutMode = viewModel::setHomeLayoutMode,
+            onSetHomeSortMode = viewModel::setHomeSortMode,
             onClearCache = viewModel::clearTemporaryCache,
             onExportBackup = viewModel::exportFullBackup,
             onRestoreBackup = {
@@ -421,6 +467,24 @@ fun FreePodcastRoot(
                     viewModel.showLanguageSettingsHint()
                 }
             },
+            onUpdateContentLanguages = viewModel::setContentLanguages,
+            onOpenBatterySettings = { OemBatteryGuard.openBatteryOptimizationSettings(context) },
+            diagnosticReportPreview = diagnosticReportPreview,
+            onRequestDiagnosticReport = viewModel::requestDiagnosticReport,
+            onDismissDiagnosticReport = viewModel::dismissDiagnosticReport,
+            onShareDiagnosticReport = { report ->
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, report)
+                }
+                context.startActivity(Intent.createChooser(sendIntent, shareReportTitle))
+            },
+            onCopyDiagnosticReport = { report ->
+                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                clipboard?.setPrimaryClip(ClipData.newPlainText("FreePodcast Diagnostic Report", report))
+                viewModel.notifyDiagnosticReportCopied()
+            },
+            onClearDiagnosticLog = viewModel::clearDiagnosticLog,
         )
     }
 }

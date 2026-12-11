@@ -83,9 +83,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.freepodcast.R
+import com.freepodcast.core.diagnostics.UserErrorMapper
 import com.freepodcast.data.local.db.dao.QueueEpisodeItem
 import com.freepodcast.data.local.db.entity.BookmarkEntity
-import com.freepodcast.data.repository.EpisodeChapter
+import com.freepodcast.domain.model.ChapterTimeline
 import com.freepodcast.playback.LiveStreamMetadata
 import com.freepodcast.playback.PlayerUiState
 import com.freepodcast.playback.SleepTimerMode
@@ -229,7 +230,7 @@ fun FullPlayerScreen(
     onActiveTabChange: (Int) -> Unit,
     queueItems: List<QueueEpisodeItem>,
     bookmarks: List<BookmarkEntity>,
-    chapters: List<EpisodeChapter>,
+    chapterTimeline: ChapterTimeline,
     skipSilenceEnabled: Boolean,
     voiceBoostEnabled: Boolean,
     onTogglePlayPause: () -> Unit,
@@ -321,7 +322,7 @@ fun FullPlayerScreen(
                 state = state,
                 positionMsFlow = positionMsFlow,
                 bookmarks = bookmarks,
-                chapters = chapters,
+                chapterTimeline = chapterTimeline,
                 onSeekTo = onSeekTo,
                 onAddBookmark = onAddBookmark,
                 onDeleteBookmark = onDeleteBookmark,
@@ -353,6 +354,9 @@ private fun PlayerControlsPane(
     seekBackSeconds: Int,
     seekForwardSeconds: Int,
 ) {
+    val playbackErrorText = state.errorKind?.let { stringResource(UserErrorMapper.messageRes(it)) }
+        ?: state.errorMessage
+
     if (!state.hasMedia) {
         Column(
             modifier = Modifier
@@ -361,9 +365,9 @@ private fun PlayerControlsPane(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            if (state.errorMessage != null) {
+            if (playbackErrorText != null) {
                 PlaybackErrorBanner(
-                    message = state.errorMessage,
+                    message = playbackErrorText,
                     onRetry = {
                         onClearError()
                         onTogglePlayPause()
@@ -426,9 +430,9 @@ private fun PlayerControlsPane(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (state.errorMessage != null) {
+                if (playbackErrorText != null) {
                     PlaybackErrorBanner(
-                        message = state.errorMessage,
+                        message = playbackErrorText,
                         onRetry = {
                             onClearError()
                             onTogglePlayPause()
@@ -490,9 +494,9 @@ private fun PlayerControlsPane(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            if (state.errorMessage != null) {
+            if (playbackErrorText != null) {
                 PlaybackErrorBanner(
-                    message = state.errorMessage,
+                    message = playbackErrorText,
                     onRetry = {
                         onClearError()
                         onTogglePlayPause()
@@ -501,7 +505,7 @@ private fun PlayerControlsPane(
                 )
             }
 
-            val artWidthFraction = if (state.errorMessage != null) 0.56f else 0.70f
+            val artWidthFraction = if (playbackErrorText != null) 0.56f else 0.70f
             PlayerArtworkWithGlow(
                 artworkUrl = state.artworkUrl,
                 contentDescription = state.title,
@@ -1234,7 +1238,7 @@ private fun UnifiedInfoPane(
     state: PlayerUiState,
     positionMsFlow: StateFlow<Long>,
     bookmarks: List<BookmarkEntity>,
-    chapters: List<EpisodeChapter>,
+    chapterTimeline: ChapterTimeline,
     onSeekTo: (Long) -> Unit,
     onAddBookmark: (positionMs: Long, note: String) -> Unit,
     onDeleteBookmark: (Long) -> Unit,
@@ -1364,10 +1368,10 @@ private fun UnifiedInfoPane(
                 }
             }
 
-            if (chapters.isNotEmpty()) {
+            if (!chapterTimeline.isEmpty) {
                 StudioSectionLabel(text = stringResource(R.string.info_chapters))
                 ChaptersInfoCard(
-                    chapters = chapters,
+                    chapterTimeline = chapterTimeline,
                     positionMsFlow = positionMsFlow,
                     onSeekTo = onSeekTo,
                 )
@@ -1550,16 +1554,16 @@ private fun UnifiedInfoPane(
 
 @Composable
 private fun ChaptersInfoCard(
-    chapters: List<EpisodeChapter>,
+    chapterTimeline: ChapterTimeline,
     positionMsFlow: StateFlow<Long>,
     onSeekTo: (Long) -> Unit,
 ) {
     val positionMs by positionMsFlow.collectAsStateWithLifecycle()
-    val activeChapterIndex = remember(chapters, positionMs) {
-        chapters.indexOfLast { it.startMs <= positionMs }
+    val activeChapterIndex = remember(chapterTimeline, positionMs) {
+        chapterTimeline.indexAt(positionMs)
     }
     InfoCard {
-        chapters.forEachIndexed { index, chapter ->
+        chapterTimeline.chapters.forEachIndexed { index, chapter ->
             if (index > 0) {
                 StudioHairlineDivider()
             }

@@ -7,6 +7,7 @@ import com.freepodcast.data.worker.FeedSyncWorker
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.Locale
 
 enum class BufferProfile {
     BATTERY_SAVER,
@@ -26,6 +27,19 @@ enum class AutoBackupFrequency(val intervalHours: Int) {
     DAILY(24),
 }
 
+enum class HomeLayoutMode {
+    GRID,
+    COMPACT_GRID,
+    LIST,
+}
+
+enum class HomeSortMode {
+    CUSTOM,
+    ALPHABETICAL,
+    FAVORITES_FIRST,
+    RECENTLY_ADDED,
+}
+
 data class AppSettings(
     val wifiOnlyDownloadsAndSync: Boolean = true,
     val blockStreamingOnMobileData: Boolean = false,
@@ -40,7 +54,26 @@ data class AppSettings(
     val globalAutoCleanup: Boolean = true,
     val themeMode: AppThemeMode = AppThemeMode.OLED_BLACK,
     val autoBackupFrequency: AutoBackupFrequency = AutoBackupFrequency.WEEKLY,
-)
+    val homeLayoutMode: HomeLayoutMode = HomeLayoutMode.GRID,
+    val homeSortMode: HomeSortMode = HomeSortMode.CUSTOM,
+    val oemBatteryBannerDismissed: Boolean = false,
+    val contentLanguages: Set<String> = emptySet(),
+    val useAllContentLanguages: Boolean = false,
+) {
+    fun effectiveContentLanguages(
+        defaultDeviceLang: String = Locale.getDefault().language,
+    ): Set<String> {
+        if (useAllContentLanguages) return emptySet()
+        return contentLanguages.ifEmpty {
+            val fallback = defaultDeviceLang
+                .trim()
+                .lowercase(Locale.ROOT)
+                .takeIf { it.length == 2 && it.all(Char::isLetter) }
+                ?: "en"
+            setOf(fallback)
+        }
+    }
+}
 
 /**
  * Lightweight, zero-bloat settings persistence backed by [SharedPreferences] and exposed via
@@ -153,6 +186,43 @@ class AppSettingsRepository private constructor(context: Context) {
         }
     }
 
+    fun setHomeLayoutMode(mode: HomeLayoutMode) {
+        updateSettings { it.copy(homeLayoutMode = mode) }
+    }
+
+    fun setHomeSortMode(mode: HomeSortMode) {
+        updateSettings { it.copy(homeSortMode = mode) }
+    }
+
+    fun setOemBatteryBannerDismissed(dismissed: Boolean) {
+        updateSettings { it.copy(oemBatteryBannerDismissed = dismissed) }
+    }
+
+    fun setContentLanguages(languages: Set<String>) {
+        val normalized = languages.mapNotNullTo(LinkedHashSet()) { code ->
+            code.trim()
+                .lowercase(Locale.ROOT)
+                .takeIf { it.length == 2 && it.all(Char::isLetter) }
+        }
+        updateSettings { current ->
+            if (normalized.isEmpty()) {
+                current.copy(
+                    contentLanguages = emptySet(),
+                    useAllContentLanguages = true,
+                )
+            } else {
+                current.copy(
+                    contentLanguages = normalized,
+                    useAllContentLanguages = false,
+                )
+            }
+        }
+    }
+
+    fun setUseAllContentLanguages(enabled: Boolean) {
+        updateSettings { it.copy(useAllContentLanguages = enabled) }
+    }
+
     private inline fun updateSettings(transform: (AppSettings) -> AppSettings): AppSettings {
         return synchronized(updateLock) {
             val current = _settings.value
@@ -219,6 +289,25 @@ class AppSettingsRepository private constructor(context: Context) {
                 prefs.getString(KEY_AUTO_BACKUP_FREQUENCY, null),
                 defaults.autoBackupFrequency,
             ),
+            homeLayoutMode = parseEnum(
+                prefs.getString(KEY_HOME_LAYOUT_MODE, null),
+                defaults.homeLayoutMode,
+            ),
+            homeSortMode = parseEnum(
+                prefs.getString(KEY_HOME_SORT_MODE, null),
+                defaults.homeSortMode,
+            ),
+            oemBatteryBannerDismissed = prefs.getBoolean(
+                KEY_OEM_BATTERY_BANNER_DISMISSED,
+                defaults.oemBatteryBannerDismissed,
+            ),
+            contentLanguages = parseLanguageSet(
+                prefs.getString(KEY_CONTENT_LANGUAGES, null),
+            ),
+            useAllContentLanguages = prefs.getBoolean(
+                KEY_USE_ALL_CONTENT_LANGUAGES,
+                defaults.useAllContentLanguages,
+            ),
         )
     }
 
@@ -237,7 +326,25 @@ class AppSettingsRepository private constructor(context: Context) {
             .putBoolean(KEY_GLOBAL_AUTO_CLEANUP, settings.globalAutoCleanup)
             .putString(KEY_THEME_MODE, settings.themeMode.name)
             .putString(KEY_AUTO_BACKUP_FREQUENCY, settings.autoBackupFrequency.name)
+            .putString(KEY_HOME_LAYOUT_MODE, settings.homeLayoutMode.name)
+            .putString(KEY_HOME_SORT_MODE, settings.homeSortMode.name)
+            .putBoolean(KEY_OEM_BATTERY_BANNER_DISMISSED, settings.oemBatteryBannerDismissed)
+            .putString(
+                KEY_CONTENT_LANGUAGES,
+                settings.contentLanguages.sorted().joinToString(","),
+            )
+            .putBoolean(KEY_USE_ALL_CONTENT_LANGUAGES, settings.useAllContentLanguages)
             .apply()
+    }
+
+    private fun parseLanguageSet(raw: String?): Set<String> {
+        if (raw.isNullOrBlank()) return emptySet()
+        return raw.split(',')
+            .mapNotNullTo(LinkedHashSet()) { token ->
+                token.trim()
+                    .lowercase(Locale.ROOT)
+                    .takeIf { it.length == 2 && it.all(Char::isLetter) }
+            }
     }
 
     private fun normalizeSyncInterval(hours: Int): Int = when (hours) {
@@ -265,6 +372,11 @@ class AppSettingsRepository private constructor(context: Context) {
         private const val KEY_GLOBAL_AUTO_CLEANUP = "global_auto_cleanup"
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_AUTO_BACKUP_FREQUENCY = "auto_backup_frequency"
+        private const val KEY_HOME_LAYOUT_MODE = "home_layout_mode"
+        private const val KEY_HOME_SORT_MODE = "home_sort_mode"
+        private const val KEY_OEM_BATTERY_BANNER_DISMISSED = "oem_battery_banner_dismissed"
+        private const val KEY_CONTENT_LANGUAGES = "content_languages"
+        private const val KEY_USE_ALL_CONTENT_LANGUAGES = "use_all_content_languages"
 
         private const val MIN_SEEK_SECONDS = 5
         private const val MAX_SEEK_SECONDS = 120

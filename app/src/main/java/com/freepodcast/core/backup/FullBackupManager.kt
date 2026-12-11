@@ -14,6 +14,8 @@ import com.freepodcast.core.settings.AppSettingsRepository
 import com.freepodcast.core.settings.AppThemeMode
 import com.freepodcast.core.settings.AutoBackupFrequency
 import com.freepodcast.core.settings.BufferProfile
+import com.freepodcast.core.settings.HomeLayoutMode
+import com.freepodcast.core.settings.HomeSortMode
 import com.freepodcast.data.local.db.FreePodcastDatabase
 import com.freepodcast.data.local.db.entity.BookmarkEntity
 import com.freepodcast.data.local.db.entity.EpisodeEntity
@@ -39,7 +41,7 @@ data class FreePodcastBackupPayload(
     val episodeStubs: List<BackupEpisodeStub> = emptyList(),
 ) {
     companion object {
-        const val BACKUP_SCHEMA_VERSION = 1
+        const val BACKUP_SCHEMA_VERSION = 2
     }
 }
 
@@ -70,6 +72,10 @@ data class BackupSettings(
     val globalAutoCleanup: Boolean = true,
     val themeMode: String = AppThemeMode.OLED_BLACK.name,
     val autoBackupFrequency: String = AutoBackupFrequency.WEEKLY.name,
+    val homeLayoutMode: String = HomeLayoutMode.GRID.name,
+    val homeSortMode: String = HomeSortMode.CUSTOM.name,
+    val contentLanguages: List<String> = emptyList(),
+    val useAllContentLanguages: Boolean = false,
 )
 
 @Serializable
@@ -86,6 +92,8 @@ data class BackupSubscription(
     val autoDownloadNew: Boolean = false,
     val isFavorite: Boolean = false,
     val preferredSpeed: Float? = null,
+    val customOrder: Int = 0,
+    val isPrivate: Boolean = false,
 )
 
 @Serializable
@@ -131,6 +139,10 @@ class FullBackupManager(context: Context) {
         appContext.getSharedPreferences(LOCAL_STATE_PREFS, Context.MODE_PRIVATE)
 
     fun getLastAutoBackupTimestamp(): Long = localPrefs.getLong(KEY_LAST_BACKUP_AT, 0L)
+
+    suspend fun getAutoBackupStatusAsync(): AutoBackupStatus = withContext(Dispatchers.IO) {
+        getAutoBackupStatus()
+    }
 
     fun getAutoBackupStatus(): AutoBackupStatus {
         val file = getAutoBackupFile()
@@ -355,6 +367,8 @@ class FullBackupManager(context: Context) {
                 autoDownloadNew = sub.autoDownloadNew,
                 isFavorite = sub.isFavorite,
                 preferredSpeed = sub.preferredSpeed,
+                customOrder = sub.customOrder,
+                isPrivate = sub.isPrivate,
             )
         }
 
@@ -435,6 +449,8 @@ class FullBackupManager(context: Context) {
                         autoDownloadNew = sub.autoDownloadNew,
                         isFavorite = sub.isFavorite,
                         preferredSpeed = sub.preferredSpeed,
+                        customOrder = sub.customOrder,
+                        isPrivate = sub.isPrivate,
                     ),
                 )
             } else {
@@ -449,6 +465,12 @@ class FullBackupManager(context: Context) {
                 }
                 if (existing.preferredSpeed != sub.preferredSpeed) {
                     subscriptionDao.setPreferredSpeed(existing.id, sub.preferredSpeed)
+                }
+                if (existing.customOrder != sub.customOrder) {
+                    subscriptionDao.updateCustomOrder(existing.id, sub.customOrder)
+                }
+                if (existing.isPrivate != sub.isPrivate) {
+                    subscriptionDao.setPrivate(existing.id, sub.isPrivate)
                 }
             }
         }
@@ -580,6 +602,10 @@ class FullBackupManager(context: Context) {
         settingsRepo.setAutoBackupFrequency(
             parseEnum(settings.autoBackupFrequency, defaults.autoBackupFrequency),
         )
+        settingsRepo.setHomeLayoutMode(parseEnum(settings.homeLayoutMode, defaults.homeLayoutMode))
+        settingsRepo.setHomeSortMode(parseEnum(settings.homeSortMode, defaults.homeSortMode))
+        settingsRepo.setContentLanguages(settings.contentLanguages.toSet())
+        settingsRepo.setUseAllContentLanguages(settings.useAllContentLanguages)
     }
 
     private fun AppSettings.toBackupSettings(): BackupSettings = BackupSettings(
@@ -596,6 +622,10 @@ class FullBackupManager(context: Context) {
         globalAutoCleanup = globalAutoCleanup,
         themeMode = themeMode.name,
         autoBackupFrequency = autoBackupFrequency.name,
+        homeLayoutMode = homeLayoutMode.name,
+        homeSortMode = homeSortMode.name,
+        contentLanguages = contentLanguages.sorted(),
+        useAllContentLanguages = useAllContentLanguages,
     )
 
     private fun getAutoBackupFile(): File =

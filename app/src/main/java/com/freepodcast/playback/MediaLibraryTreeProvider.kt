@@ -70,7 +70,7 @@ class MediaLibraryTreeProvider(context: Context) {
                 parentId == RECENT_ID -> {
                     val recentItems = db.episodeDao().getRecentUnplayedPage(limit = limit, offset = offset)
                     if (recentItems.isEmpty()) return@withContext emptyList()
-                    val downloadsByEpisodeId = completedDownloadsMap()
+                    val downloadsByEpisodeId = completedDownloadsMap(recentItems.map { it.episode.id })
                     recentItems.map { item ->
                         buildEpisodeSummaryItem(
                             episode = item.episode,
@@ -81,9 +81,10 @@ class MediaLibraryTreeProvider(context: Context) {
                 }
 
                 parentId == PODCASTS_ID -> {
-                    val podcasts = db.subscriptionDao()
-                        .getByType(SourceType.PODCAST)
-                        .sortedBy { it.title.lowercase() }
+                    val podcasts = (
+                        db.subscriptionDao().getByType(SourceType.PODCAST) +
+                            db.subscriptionDao().getByType(SourceType.AUDIOBOOK)
+                        ).sortedBy { it.title.lowercase() }
                     paginateList(podcasts, offset, limit).map(::buildPodcastFolderItem)
                 }
 
@@ -101,7 +102,7 @@ class MediaLibraryTreeProvider(context: Context) {
                     val queueItems = db.playbackQueueDao().getQueueItems()
                     val paged = paginateList(queueItems, offset, limit)
                     if (paged.isEmpty()) return@withContext emptyList()
-                    val downloadsByEpisodeId = completedDownloadsMap()
+                    val downloadsByEpisodeId = completedDownloadsMap(paged.map { it.episode.id })
                     paged.map { item ->
                         buildEpisodeSummaryItem(
                             episode = item.episode,
@@ -114,14 +115,18 @@ class MediaLibraryTreeProvider(context: Context) {
                 parentId.startsWith(PODCAST_PREFIX) -> {
                     val subscriptionId = parentId.removePrefix(PODCAST_PREFIX).toLongOrNull()
                         ?: return@withContext emptyList()
-                    val showTitle = db.subscriptionDao().getById(subscriptionId)?.title ?: "Podcast"
+                    val sub = db.subscriptionDao().getById(subscriptionId)
+                    if (sub == null || sub.sourceType == SourceType.RADIO) {
+                        return@withContext emptyList()
+                    }
+                    val showTitle = sub.title
                     val episodes = db.episodeDao().getSubscriptionEpisodesNewest(
                         subscriptionId = subscriptionId,
                         limit = limit,
                         offset = offset,
                     )
                     if (episodes.isEmpty()) return@withContext emptyList()
-                    val downloadsByEpisodeId = completedDownloadsMap()
+                    val downloadsByEpisodeId = completedDownloadsMap(episodes.map { it.id })
                     episodes.map { episode ->
                         buildEpisodeSummaryItem(
                             episode = episode,
@@ -161,7 +166,7 @@ class MediaLibraryTreeProvider(context: Context) {
             mediaId.startsWith(PODCAST_PREFIX) -> {
                 val subId = mediaId.removePrefix(PODCAST_PREFIX).toLongOrNull() ?: return@withContext null
                 val sub = db.subscriptionDao().getById(subId) ?: return@withContext null
-                if (sub.sourceType != SourceType.PODCAST) return@withContext null
+                if (sub.sourceType == SourceType.RADIO) return@withContext null
                 buildPodcastFolderItem(sub)
             }
             mediaId.startsWith(EPISODE_PREFIX) -> {
@@ -181,8 +186,10 @@ class MediaLibraryTreeProvider(context: Context) {
         if (cleanQuery.isBlank()) return@withContext emptyList()
         val safeLimit = limit.coerceIn(1, MAX_PAGE_SIZE)
 
-        val podcastMatches = db.subscriptionDao()
-            .getByType(SourceType.PODCAST)
+        val podcastMatches = (
+            db.subscriptionDao().getByType(SourceType.PODCAST) +
+                db.subscriptionDao().getByType(SourceType.AUDIOBOOK)
+            )
             .asSequence()
             .filter {
                 it.title.contains(cleanQuery, ignoreCase = true) ||
@@ -207,11 +214,7 @@ class MediaLibraryTreeProvider(context: Context) {
                     it.showTitle.contains(cleanQuery, ignoreCase = true)
             }
 
-        val downloadsByEpisodeId = if (recentMatchesRaw.isNotEmpty()) {
-            completedDownloadsMap()
-        } else {
-            emptyMap()
-        }
+        val downloadsByEpisodeId = completedDownloadsMap(recentMatchesRaw.map { it.episode.id })
 
         val episodeMatches = recentMatchesRaw.asSequence().map { item ->
             buildEpisodeSummaryItem(
@@ -261,11 +264,7 @@ class MediaLibraryTreeProvider(context: Context) {
                 emptyMap()
             }
 
-            val downloadsByEpisodeId = if (episodesById.isNotEmpty()) {
-                completedDownloadsMap()
-            } else {
-                emptyMap()
-            }
+            val downloadsByEpisodeId = completedDownloadsMap(episodesById.keys.toList())
 
             requestedItems.mapNotNull { requested ->
                 val mediaId = requested.mediaId
@@ -349,7 +348,7 @@ class MediaLibraryTreeProvider(context: Context) {
         } else {
             emptyMap()
         }
-        val downloadsByEpisodeId = completedDownloadsMap()
+        val downloadsByEpisodeId = completedDownloadsMap(episodesById.keys.toList())
 
         orderedIds.mapNotNull { episodeId ->
             val episode = episodesById[episodeId] ?: return@mapNotNull null
@@ -381,8 +380,13 @@ class MediaLibraryTreeProvider(context: Context) {
         return buildRadioItem(sub)
     }
 
-    private suspend fun completedDownloadsMap(): Map<Long, DownloadEntity> =
-        db.downloadDao().getAllCompleted().associateBy { it.episodeId }
+    private suspend fun completedDownloadsMap(episodeIds: List<Long>): Map<Long, DownloadEntity> {
+        if (episodeIds.isEmpty()) return emptyMap()
+        return episodeIds.distinct()
+            .chunked(SQL_BATCH_LIMIT)
+            .flatMap { batch -> db.downloadDao().getCompletedByEpisodeIds(batch) }
+            .associateBy { it.episodeId }
+    }
 
     private fun buildFolderItem(
         mediaId: String,

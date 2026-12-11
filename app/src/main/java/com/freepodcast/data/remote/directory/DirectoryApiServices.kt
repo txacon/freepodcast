@@ -2,6 +2,11 @@ package com.freepodcast.data.remote.directory
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.Path
@@ -82,6 +87,7 @@ data class FyydPodcastDto(
     val xmlURL: String? = null,
     val imgURL: String? = null,
     val thumbImageURL: String? = null,
+    val language: String? = null,
 )
 
 interface FyydApiService {
@@ -179,12 +185,14 @@ data class RadioBrowserStationDto(
     val bitrate: Int = 0,
     val hls: Int = 0,
     val lastcheckok: Int = 0,
+    val language: String = "",
 )
 
 interface RadioBrowserApiService {
     @GET("json/stations/search")
     suspend fun searchStations(
         @Query("name") query: String,
+        @Query("language") language: String? = null,
         @Query("limit") limit: Int = 25,
         @Query("hidebroken") hideBroken: Boolean = true,
         @Query("order") order: String = "clickcount",
@@ -195,6 +203,7 @@ interface RadioBrowserApiService {
     suspend fun browseStations(
         @Query("countrycode") countryCode: String? = null,
         @Query("tag") tag: String? = null,
+        @Query("language") language: String? = null,
         @Query("limit") limit: Int = 30,
         @Query("hidebroken") hideBroken: Boolean = true,
         @Query("order") order: String = "clickcount",
@@ -262,4 +271,119 @@ interface RadioGardenApiService {
     suspend fun search(
         @Query("q") query: String,
     ): RadioGardenSearchResponse
+}
+
+// --- 7. LibriVox Open Audiobook API (Public-domain Audiobooks, no auth) ---
+
+@Serializable
+data class LibriVoxResponse(
+    val books: List<LibriVoxBookDto> = emptyList(),
+)
+
+@Serializable
+data class LibriVoxBookDto(
+    val id: String = "",
+    val title: String = "",
+    val description: String = "",
+    @SerialName("url_rss")
+    val urlRss: String? = null,
+    @SerialName("url_iarchive")
+    val urlIarchive: String? = null,
+    val language: String = "",
+    val totaltime: String = "",
+    val authors: List<LibriVoxAuthorDto> = emptyList(),
+)
+
+@Serializable
+data class LibriVoxAuthorDto(
+    @SerialName("first_name")
+    val firstName: String = "",
+    @SerialName("last_name")
+    val lastName: String = "",
+)
+
+interface LibriVoxApiService {
+    @GET("api/feed/audiobooks")
+    suspend fun getAudiobooks(
+        @Query("title") title: String? = null,
+        @Query("limit") limit: Int = 25,
+        @Query("offset") offset: Int = 0,
+        @Query("format") format: String = "json",
+        @Query("extended") extended: Int = 1,
+    ): LibriVoxResponse
+}
+
+// --- 8. Internet Archive Open Audio API (Public-domain Audiobooks, no auth) ---
+
+@Serializable
+data class ArchiveSearchResponse(
+    val response: ArchiveSearchBody = ArchiveSearchBody(),
+)
+
+@Serializable
+data class ArchiveSearchBody(
+    val docs: List<ArchiveSearchDocDto> = emptyList(),
+)
+
+@Serializable
+data class ArchiveSearchDocDto(
+    val identifier: String = "",
+    val title: JsonElement? = null,
+    val creator: JsonElement? = null,
+    val language: JsonElement? = null,
+    val downloads: Long = 0L,
+)
+
+@Serializable
+data class ArchiveMetadataResponse(
+    val metadata: ArchiveItemMetadata = ArchiveItemMetadata(),
+    val files: List<ArchiveFileDto> = emptyList(),
+)
+
+@Serializable
+data class ArchiveItemMetadata(
+    val identifier: String = "",
+    val title: JsonElement? = null,
+    val creator: JsonElement? = null,
+    val description: JsonElement? = null,
+    val language: JsonElement? = null,
+)
+
+@Serializable
+data class ArchiveFileDto(
+    val name: String = "",
+    val format: String = "",
+    val title: String? = null,
+    val track: String? = null,
+    val length: String? = null,
+    val size: String? = null,
+)
+
+fun JsonElement?.firstArchiveString(): String = when (this) {
+    null, is JsonNull -> ""
+    is JsonPrimitive -> contentOrNull?.trim().orEmpty()
+    is JsonArray -> firstNotNullOfOrNull { element ->
+        (element as? JsonPrimitive)
+            ?.takeUnless { it is JsonNull }
+            ?.contentOrNull
+            ?.trim()
+            ?.takeIf(String::isNotEmpty)
+    }.orEmpty()
+    else -> ""
+}
+
+interface ArchiveApiService {
+    @GET("advancedsearch.php")
+    suspend fun searchAudiobooks(
+        @Query("q") query: String,
+        @Query("output") output: String = "json",
+        @Query("rows") rows: Int = 20,
+        @Query("fl[]") fields: List<String> = listOf("identifier", "title", "creator", "language", "downloads"),
+        @Query("sort[]") sort: String = "downloads desc",
+    ): ArchiveSearchResponse
+
+    @GET("metadata/{identifier}")
+    suspend fun getMetadata(
+        @Path("identifier") identifier: String,
+    ): ArchiveMetadataResponse
 }

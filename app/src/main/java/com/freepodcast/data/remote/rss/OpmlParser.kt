@@ -52,7 +52,7 @@ object OpmlParser {
         return entries.distinctBy { it.feedUrl.lowercase() }
     }
 
-    fun export(subscriptions: List<SubscriptionEntity>): String {
+    fun export(subscriptions: List<SubscriptionEntity>, includePrivate: Boolean = false): String {
         val sb = StringBuilder(256 + subscriptions.size * 140)
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
         sb.append("<opml version=\"2.0\">\n")
@@ -60,6 +60,7 @@ object OpmlParser {
         sb.append("  <body>\n")
         for (sub in subscriptions) {
             if (sub.sourceType != SourceType.PODCAST) continue
+            if (!includePrivate && sub.isPrivate) continue
             val escapedTitle = escapeXmlAttr(sub.title)
             sb.append("    <outline type=\"rss\" text=\"").append(escapedTitle)
                 .append("\" title=\"").append(escapedTitle)

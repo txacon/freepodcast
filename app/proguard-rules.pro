@@ -17,7 +17,7 @@
 # ---------------------------------------------------------------------------
 # 2. Attributes & Generic Signatures (Retrofit, Coroutines, Serialization)
 # ---------------------------------------------------------------------------
--keepattributes Signature, InnerClasses, EnclosingMethod, RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations
+-keepattributes Signature, InnerClasses, EnclosingMethod, RuntimeVisibleAnnotations, RuntimeVisibleParameterAnnotations, Exceptions, AnnotationDefault
 
 # ---------------------------------------------------------------------------
 # 3. kotlinx.serialization (R8 Full Mode safe)
@@ -28,18 +28,19 @@
 # Keep Companion field & serializer() method names for reflective lookup
 # (e.g., retrofit2.converter.kotlinx.serialization), while allowing obfuscation
 # and repackaging of the @Serializable data classes themselves.
+-keep,allowobfuscation @kotlinx.serialization.Serializable class com.freepodcast.**
 -if @kotlinx.serialization.Serializable class com.freepodcast.**
--keepclassmembers class <1> {
+-keepclasseswithmembers,allowobfuscation class <1> {
     static <1>$Companion Companion;
 }
 
 -if @kotlinx.serialization.Serializable class com.freepodcast.**
--keepclassmembers class <1>$Companion {
+-keepclasseswithmembers,allowobfuscation class <1>$Companion {
     kotlinx.serialization.KSerializer serializer(...);
 }
 
 -if @kotlinx.serialization.Serializable class com.freepodcast.**
--keep,allowobfuscation class <1>$$serializer {
+-keep,allowobfuscation,includedescriptorclasses class <1>$$serializer {
     *;
 }
 
