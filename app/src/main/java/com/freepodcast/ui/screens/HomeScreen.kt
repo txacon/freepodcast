@@ -1,7 +1,6 @@
 package com.freepodcast.ui.screens
 
 import android.content.res.Configuration
-import android.text.format.DateUtils
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -40,7 +39,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -78,17 +76,16 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.freepodcast.R
 import com.freepodcast.core.settings.HomeLayoutMode
 import com.freepodcast.core.settings.HomeSortMode
 import com.freepodcast.core.system.BatteryRestrictionStatus
-import com.freepodcast.core.system.OemVendor
 import com.freepodcast.data.local.db.dao.DownloadedEpisodeItem
 import com.freepodcast.data.local.db.dao.EpisodeSortOrder
 import com.freepodcast.data.local.db.dao.EpisodeSummary
@@ -97,19 +94,27 @@ import com.freepodcast.data.local.db.entity.ListeningHistoryEntity
 import com.freepodcast.data.local.db.entity.SourceType
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
 import com.freepodcast.data.repository.ActiveDownloadProgress
+import com.freepodcast.domain.model.DownloadedLibrary
+import com.freepodcast.domain.model.SubscriptionCatalog
+import com.freepodcast.domain.model.SubscriptionFilter
 import com.freepodcast.ui.components.StudioArtworkBox
 import com.freepodcast.ui.components.StudioCircularIconButton
+import com.freepodcast.ui.components.StudioFeedbackBanner
 import com.freepodcast.ui.components.StudioHairlineDivider
 import com.freepodcast.ui.components.StudioIcons
 import com.freepodcast.ui.components.StudioLiveBadge
 import com.freepodcast.ui.components.StudioPillChip
 import com.freepodcast.ui.components.StudioUtilityPill
+import com.freepodcast.ui.components.batteryGuidanceRes
+import com.freepodcast.ui.components.computeDownloadPercent
+import com.freepodcast.ui.components.computeGridSwap
+import com.freepodcast.ui.components.formatBytesMb
+import com.freepodcast.ui.components.formatCompactEpisodeDate
+import com.freepodcast.ui.components.formatSpeedBytesPerSec
+import com.freepodcast.ui.components.moveListItem
 import com.freepodcast.ui.theme.StudioColors
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.StateFlow
 
 private enum class HomeQuickSheet {
     NONE,
@@ -118,20 +123,14 @@ private enum class HomeQuickSheet {
     DOWNLOADS,
 }
 
-enum class HomeFilter {
-    ALL,
-    FAVORITES,
-    RADIOS,
-    PODCASTS,
-    AUDIOBOOKS,
-}
+typealias HomeFilter = SubscriptionFilter
 
 private val TileActionScrim = Color.Black.copy(alpha = 0.65f)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
-    subscriptions: List<SubscriptionEntity>,
+    subscriptionCatalog: SubscriptionCatalog,
     filter: HomeFilter,
     onFilterChange: (HomeFilter) -> Unit,
     homeLayoutMode: HomeLayoutMode,
@@ -143,10 +142,9 @@ fun HomeScreen(
     recentEpisodes: List<RecentEpisodeItem>,
     hasMoreRecentEpisodes: Boolean,
     historyItems: List<ListeningHistoryEntity>,
-    downloadedItems: List<DownloadedEpisodeItem>,
-    downloadedEpisodeIds: Set<Long>,
+    downloadedLibrary: DownloadedLibrary,
     activeDownloadEpisodeIds: Set<Long>,
-    activeDownloads: Map<Long, ActiveDownloadProgress>,
+    activeDownloadsFlow: StateFlow<Map<Long, ActiveDownloadProgress>>,
     selectedSubscription: SubscriptionEntity?,
     selectedEpisodes: List<EpisodeSummary>,
     episodeSortOrder: EpisodeSortOrder,
@@ -206,7 +204,7 @@ fun HomeScreen(
 
     LaunchedEffect(isReorderMode) {
         if (isReorderMode) {
-            reorderList = subscriptions
+            reorderList = subscriptionCatalog.all
         } else {
             draggedId = null
             dragOffsetX = 0f
@@ -214,17 +212,13 @@ fun HomeScreen(
         }
     }
 
-    LaunchedEffect(subscriptions) {
+    LaunchedEffect(subscriptionCatalog) {
         if (isReorderMode) {
-            if (subscriptions.isEmpty()) {
+            if (subscriptionCatalog.isEmpty) {
                 isReorderMode = false
                 reorderList = emptyList()
             } else {
-                val byId = subscriptions.associateBy { it.id }
-                val retained = reorderList.mapNotNull { byId[it.id] }
-                val existingIds = retained.mapTo(HashSet()) { it.id }
-                val appended = subscriptions.filter { it.id !in existingIds }
-                reorderList = retained + appended
+                reorderList = subscriptionCatalog.reorderSnapshot(reorderList.map { it.id })
             }
         }
     }
@@ -243,29 +237,13 @@ fun HomeScreen(
         if (isReorderMode) {
             currentCommitOrder()
             isReorderMode = false
-        } else if (subscriptions.isNotEmpty()) {
+        } else if (!subscriptionCatalog.isEmpty) {
             isReorderMode = true
         }
     }
 
-    val filteredSubscriptions = remember(subscriptions, filter, homeSortMode) {
-        val filtered = when (filter) {
-            HomeFilter.ALL -> subscriptions
-            HomeFilter.FAVORITES -> subscriptions.filter { it.isFavorite }
-            HomeFilter.RADIOS -> subscriptions.filter { it.sourceType == SourceType.RADIO }
-            HomeFilter.PODCASTS -> subscriptions.filter { it.sourceType == SourceType.PODCAST }
-            HomeFilter.AUDIOBOOKS -> subscriptions.filter { it.sourceType == SourceType.AUDIOBOOK }
-        }
-        when (homeSortMode) {
-            HomeSortMode.CUSTOM -> filtered
-            HomeSortMode.ALPHABETICAL -> filtered.sortedBy { it.title.lowercase(Locale.getDefault()) }
-            HomeSortMode.FAVORITES_FIRST -> filtered.sortedWith(
-                compareByDescending<SubscriptionEntity> { it.isFavorite }
-                    .thenBy { it.customOrder }
-                    .thenBy { it.title.lowercase(Locale.getDefault()) },
-            )
-            HomeSortMode.RECENTLY_ADDED -> filtered.sortedByDescending { it.createdAt }
-        }
+    val filteredSubscriptions = remember(subscriptionCatalog, filter, homeSortMode) {
+        subscriptionCatalog.view(filter, homeSortMode)
     }
 
     val displayedSubscriptions = if (isReorderMode) reorderList else filteredSubscriptions
@@ -318,12 +296,12 @@ fun HomeScreen(
                     contentDescription = stringResource(R.string.action_reorder_mode),
                     onClick = toggleReorderMode,
                     active = isReorderMode,
-                    enabled = subscriptions.isNotEmpty() || isReorderMode,
+                    enabled = !subscriptionCatalog.isEmpty || isReorderMode,
                     size = 34.dp,
                     iconSize = 17.dp,
                 )
                 HomeUtilityPillsRow(
-                    downloadedCount = downloadedItems.size,
+                    downloadedCount = downloadedLibrary.size,
                     quickSheet = quickSheet,
                     onOpenNewEpisodes = {
                         onOpenRecentEpisodes()
@@ -353,7 +331,7 @@ fun HomeScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
                 HomeUtilityPillsRow(
-                    downloadedCount = downloadedItems.size,
+                    downloadedCount = downloadedLibrary.size,
                     quickSheet = quickSheet,
                     onOpenNewEpisodes = {
                         onOpenRecentEpisodes()
@@ -385,7 +363,7 @@ fun HomeScreen(
                     homeLayoutMode = homeLayoutMode,
                     homeSortMode = homeSortMode,
                     isReorderMode = isReorderMode,
-                    canReorder = subscriptions.isNotEmpty(),
+                    canReorder = !subscriptionCatalog.isEmpty,
                     onSetHomeLayoutMode = onSetHomeLayoutMode,
                     onSetHomeSortMode = onSetHomeSortMode,
                     onToggleReorderMode = toggleReorderMode,
@@ -435,47 +413,51 @@ fun HomeScreen(
                 items(displayedSubscriptions, key = { it.id }) { sub ->
                     val isDragged = isReorderMode && draggedId == sub.id
                     var rowHeightPx by remember(sub.id) { mutableFloatStateOf(0f) }
-                    val dragModifier = if (isReorderMode) {
-                        Modifier
-                            .onSizeChanged { size -> rowHeightPx = size.height.toFloat() }
-                            .pointerInput(isReorderMode, sub.id) {
-                                detectDragGestures(
-                                    onDragStart = {
-                                        draggedId = sub.id
-                                        dragOffsetX = 0f
-                                        dragOffsetY = 0f
-                                    },
-                                    onDrag = { change, dragAmount ->
-                                        change.consume()
-                                        dragOffsetY += dragAmount.y
-                                        val strideY = rowHeightPx + listSpacingPx
-                                        if (strideY <= 1f) return@detectDragGestures
-                                        val list = currentReorderList
-                                        val currentIndex = list.indexOfFirst { it.id == sub.id }
-                                        if (currentIndex >= 0) {
-                                            val rowShift = (dragOffsetY / strideY).roundToInt()
-                                            if (rowShift != 0) {
-                                                val targetIndex = (currentIndex + rowShift).coerceIn(0, list.lastIndex)
-                                                if (targetIndex != currentIndex) {
-                                                    reorderList = moveItem(list, currentIndex, targetIndex)
-                                                    dragOffsetY -= (targetIndex - currentIndex) * strideY
-                                                }
+                    val dragHandleModifier = if (isReorderMode) {
+                        Modifier.pointerInput(isReorderMode, sub.id) {
+                            var orderChanged = false
+                            detectDragGestures(
+                                onDragStart = {
+                                    draggedId = sub.id
+                                    dragOffsetX = 0f
+                                    dragOffsetY = 0f
+                                    orderChanged = false
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    dragOffsetY += dragAmount.y
+                                    val strideY = rowHeightPx + listSpacingPx
+                                    if (strideY <= 1f) return@detectDragGestures
+                                    val list = currentReorderList
+                                    val currentIndex = list.indexOfFirst { it.id == sub.id }
+                                    if (currentIndex >= 0) {
+                                        val rowShift = (dragOffsetY / strideY).roundToInt()
+                                        if (rowShift != 0) {
+                                            val targetIndex = (currentIndex + rowShift).coerceIn(0, list.lastIndex)
+                                            if (targetIndex != currentIndex) {
+                                                reorderList = moveListItem(list, currentIndex, targetIndex)
+                                                dragOffsetY -= (targetIndex - currentIndex) * strideY
+                                                orderChanged = true
                                             }
                                         }
-                                    },
-                                    onDragEnd = {
-                                        draggedId = null
-                                        dragOffsetX = 0f
-                                        dragOffsetY = 0f
+                                    }
+                                },
+                                onDragEnd = {
+                                    draggedId = null
+                                    dragOffsetX = 0f
+                                    dragOffsetY = 0f
+                                    currentCommitOrder()
+                                },
+                                onDragCancel = {
+                                    if (orderChanged) {
                                         currentCommitOrder()
-                                    },
-                                    onDragCancel = {
-                                        draggedId = null
-                                        dragOffsetX = 0f
-                                        dragOffsetY = 0f
-                                    },
-                                )
-                            }
+                                    }
+                                    draggedId = null
+                                    dragOffsetX = 0f
+                                    dragOffsetY = 0f
+                                },
+                            )
+                        }
                     } else {
                         Modifier
                     }
@@ -484,19 +466,24 @@ fun HomeScreen(
                         subscription = sub,
                         isReorderMode = isReorderMode,
                         isDragged = isDragged,
+                        dragHandleModifier = dragHandleModifier,
                         onClick = { if (!isReorderMode) onSubscriptionClick(sub) },
                         onLongClick = { if (!isReorderMode) isReorderMode = true },
                         onToggleFavorite = { onToggleFavorite(sub) },
                         onRequestUnsubscribe = { pendingUnsubscribe = sub },
                         modifier = (if (!isDragged) Modifier.animateItem() else Modifier)
                             .zIndex(if (isDragged) 1f else 0f)
+                            .onSizeChanged { size ->
+                                if (isReorderMode) {
+                                    rowHeightPx = size.height.toFloat()
+                                }
+                            }
                             .graphicsLayer {
                                 translationY = if (isDragged) dragOffsetY else 0f
                                 scaleX = if (isDragged) 1.02f else 1f
                                 scaleY = if (isDragged) 1.02f else 1f
                                 alpha = if (isDragged) 0.92f else 1f
-                            }
-                            .then(dragModifier),
+                            },
                     )
                 }
             }
@@ -523,60 +510,59 @@ fun HomeScreen(
                     val isDragged = isReorderMode && draggedId == sub.id
                     var cellWidthPx by remember(sub.id) { mutableFloatStateOf(0f) }
                     var cellHeightPx by remember(sub.id) { mutableFloatStateOf(0f) }
-                    val dragModifier = if (isReorderMode) {
-                        Modifier
-                            .onSizeChanged { size ->
-                                cellWidthPx = size.width.toFloat()
-                                cellHeightPx = size.height.toFloat()
-                            }
-                            .pointerInput(isReorderMode, sub.id, columns) {
-                                detectDragGestures(
-                                    onDragStart = {
-                                        draggedId = sub.id
-                                        dragOffsetX = 0f
-                                        dragOffsetY = 0f
-                                    },
-                                    onDrag = { change, dragAmount ->
-                                        change.consume()
-                                        dragOffsetX += dragAmount.x
-                                        dragOffsetY += dragAmount.y
-                                        val strideX = cellWidthPx + hSpacingPx
-                                        val strideY = cellHeightPx + vSpacingPx
-                                        if (strideX <= 1f || strideY <= 1f) return@detectDragGestures
-                                        val list = currentReorderList
-                                        val currentIndex = list.indexOfFirst { it.id == sub.id }
-                                        if (currentIndex >= 0) {
-                                            val currentCol = currentIndex % columns
-                                            val currentRow = currentIndex / columns
-                                            val colShift = (dragOffsetX / strideX).roundToInt()
-                                            val rowShift = (dragOffsetY / strideY).roundToInt()
-                                            if (colShift != 0 || rowShift != 0) {
-                                                val targetCol = (currentCol + colShift).coerceIn(0, columns - 1)
-                                                val targetRow = (currentRow + rowShift).coerceAtLeast(0)
-                                                val targetIndex = (targetRow * columns + targetCol).coerceIn(0, list.lastIndex)
-                                                if (targetIndex != currentIndex) {
-                                                    reorderList = moveItem(list, currentIndex, targetIndex)
-                                                    val newCol = targetIndex % columns
-                                                    val newRow = targetIndex / columns
-                                                    dragOffsetX -= (newCol - currentCol) * strideX
-                                                    dragOffsetY -= (newRow - currentRow) * strideY
-                                                }
-                                            }
+                    val dragHandleModifier = if (isReorderMode) {
+                        Modifier.pointerInput(isReorderMode, sub.id, columns) {
+                            var orderChanged = false
+                            detectDragGestures(
+                                onDragStart = {
+                                    draggedId = sub.id
+                                    dragOffsetX = 0f
+                                    dragOffsetY = 0f
+                                    orderChanged = false
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    dragOffsetX += dragAmount.x
+                                    dragOffsetY += dragAmount.y
+                                    val strideX = cellWidthPx + hSpacingPx
+                                    val strideY = cellHeightPx + vSpacingPx
+                                    if (strideX <= 1f || strideY <= 1f) return@detectDragGestures
+                                    val list = currentReorderList
+                                    val currentIndex = list.indexOfFirst { it.id == sub.id }
+                                    if (currentIndex >= 0) {
+                                        val colDelta = (dragOffsetX / strideX).roundToInt()
+                                        val rowDelta = (dragOffsetY / strideY).roundToInt()
+                                        val swap = computeGridSwap(
+                                            currentIndex = currentIndex,
+                                            itemCount = list.size,
+                                            columns = columns,
+                                            colDelta = colDelta,
+                                            rowDelta = rowDelta,
+                                        )
+                                        if (swap != null) {
+                                            reorderList = moveListItem(list, currentIndex, swap.targetIndex)
+                                            dragOffsetX -= swap.colStep * strideX
+                                            dragOffsetY -= swap.rowStep * strideY
+                                            orderChanged = true
                                         }
-                                    },
-                                    onDragEnd = {
-                                        draggedId = null
-                                        dragOffsetX = 0f
-                                        dragOffsetY = 0f
+                                    }
+                                },
+                                onDragEnd = {
+                                    draggedId = null
+                                    dragOffsetX = 0f
+                                    dragOffsetY = 0f
+                                    currentCommitOrder()
+                                },
+                                onDragCancel = {
+                                    if (orderChanged) {
                                         currentCommitOrder()
-                                    },
-                                    onDragCancel = {
-                                        draggedId = null
-                                        dragOffsetX = 0f
-                                        dragOffsetY = 0f
-                                    },
-                                )
-                            }
+                                    }
+                                    draggedId = null
+                                    dragOffsetX = 0f
+                                    dragOffsetY = 0f
+                                },
+                            )
+                        }
                     } else {
                         Modifier
                     }
@@ -587,20 +573,26 @@ fun HomeScreen(
                         isCompact = isCompact,
                         isReorderMode = isReorderMode,
                         isDragged = isDragged,
+                        dragHandleModifier = dragHandleModifier,
                         onClick = { if (!isReorderMode) onSubscriptionClick(sub) },
                         onLongClick = { if (!isReorderMode) isReorderMode = true },
                         onToggleFavorite = { onToggleFavorite(sub) },
                         onRequestUnsubscribe = { pendingUnsubscribe = sub },
                         modifier = (if (!isDragged) Modifier.animateItem() else Modifier)
                             .zIndex(if (isDragged) 1f else 0f)
+                            .onSizeChanged { size ->
+                                if (isReorderMode) {
+                                    cellWidthPx = size.width.toFloat()
+                                    cellHeightPx = size.height.toFloat()
+                                }
+                            }
                             .graphicsLayer {
                                 translationX = if (isDragged) dragOffsetX else 0f
                                 translationY = if (isDragged) dragOffsetY else 0f
                                 scaleX = if (isDragged) 1.04f else 1f
                                 scaleY = if (isDragged) 1.04f else 1f
                                 alpha = if (isDragged) 0.92f else 1f
-                            }
-                            .then(dragModifier),
+                            },
                     )
                 }
             }
@@ -615,12 +607,13 @@ fun HomeScreen(
             },
             containerColor = StudioColors.Surface,
         ) {
+            val activeDownloads by activeDownloadsFlow.collectAsStateWithLifecycle()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
             ) {
-                DownloadsFeedbackBanner(
+                StudioFeedbackBanner(
                     message = downloadsFeedbackMessage,
                     onDismiss = onDismissDownloadsFeedback,
                 )
@@ -673,7 +666,7 @@ fun HomeScreen(
                             .fillMaxWidth()
                             .height(2.dp),
                         color = StudioColors.Amber,
-                        trackColor = StudioColors.Border,
+                        trackColor = StudioColors.Divider,
                     )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
@@ -702,7 +695,7 @@ fun HomeScreen(
                         }
                         EpisodeRow(
                             episode = episode,
-                            isDownloaded = episode.id in downloadedEpisodeIds,
+                            isDownloaded = episode.id in downloadedLibrary,
                             isDownloading = episode.id in activeDownloadEpisodeIds || episode.id in activeDownloads,
                             downloadProgress = activeDownloads[episode.id],
                             onPlay = {
@@ -712,7 +705,7 @@ fun HomeScreen(
                             onPlayNext = { onPlayNextEpisode(episode) },
                             onAddToQueue = { onAddToQueue(episode) },
                             onUseAsAlarm = {
-                                val downloaded = downloadedItems.firstOrNull { it.episode.id == episode.id }
+                                val downloaded = downloadedLibrary[episode.id]
                                 if (downloaded != null) {
                                     pendingAlarmExport = downloaded
                                 } else {
@@ -743,12 +736,13 @@ fun HomeScreen(
             },
             containerColor = StudioColors.Surface,
         ) {
+            val activeDownloads by activeDownloadsFlow.collectAsStateWithLifecycle()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
             ) {
-                DownloadsFeedbackBanner(
+                StudioFeedbackBanner(
                     message = downloadsFeedbackMessage,
                     onDismiss = onDismissDownloadsFeedback,
                 )
@@ -774,7 +768,7 @@ fun HomeScreen(
                             EpisodeRow(
                                 episode = item.episode,
                                 showTitle = item.showTitle,
-                                isDownloaded = item.episode.id in downloadedEpisodeIds,
+                                isDownloaded = item.episode.id in downloadedLibrary,
                                 isDownloading = item.episode.id in activeDownloadEpisodeIds || item.episode.id in activeDownloads,
                                 downloadProgress = activeDownloads[item.episode.id],
                                 onPlay = {
@@ -784,7 +778,7 @@ fun HomeScreen(
                                 onPlayNext = { onPlayNextEpisode(item.episode) },
                                 onAddToQueue = { onAddToQueue(item.episode) },
                                 onUseAsAlarm = {
-                                    val downloaded = downloadedItems.firstOrNull { it.episode.id == item.episode.id }
+                                    val downloaded = downloadedLibrary[item.episode.id]
                                     if (downloaded != null) {
                                         pendingAlarmExport = downloaded
                                     } else {
@@ -867,9 +861,6 @@ fun HomeScreen(
     }
 
     if (quickSheet == HomeQuickSheet.DOWNLOADS) {
-        val totalBytes = remember(downloadedItems) {
-            downloadedItems.sumOf { it.bytesTotal.coerceAtLeast(0L) }
-        }
         ModalBottomSheet(
             onDismissRequest = {
                 onDismissDownloadsFeedback()
@@ -877,12 +868,13 @@ fun HomeScreen(
             },
             containerColor = StudioColors.Surface,
         ) {
+            val activeDownloads by activeDownloadsFlow.collectAsStateWithLifecycle()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
             ) {
-                DownloadsFeedbackBanner(
+                StudioFeedbackBanner(
                     message = downloadsFeedbackMessage,
                     onDismiss = onDismissDownloadsFeedback,
                 )
@@ -893,21 +885,21 @@ fun HomeScreen(
                 ) {
                     Column {
                         Text(
-                            text = stringResource(R.string.home_downloads_count, downloadedItems.size),
+                            text = stringResource(R.string.home_downloads_count, downloadedLibrary.size),
                             style = MaterialTheme.typography.titleMedium,
                             color = StudioColors.TextPrimary,
                         )
                         Text(
                             text = stringResource(
                                 R.string.meta_downloads_summary,
-                                downloadedItems.size,
-                                formatBytes(totalBytes),
+                                downloadedLibrary.size,
+                                formatBytesMb(downloadedLibrary.totalBytes),
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (downloadedItems.isNotEmpty()) {
+                    if (!downloadedLibrary.isEmpty) {
                         Row {
                             TextButton(onClick = onDeletePlayedDownloads) {
                                 Text(
@@ -927,11 +919,11 @@ fun HomeScreen(
                 StudioHairlineDivider(modifier = Modifier.padding(vertical = 10.dp))
                 DownloadsAlarmTipCard()
                 if (activeDownloads.isNotEmpty()) {
-                    val activeTitles = remember(activeDownloads, selectedEpisodes, recentEpisodes, downloadedItems) {
+                    val activeTitles = remember(activeDownloads.keys, selectedEpisodes, recentEpisodes, downloadedLibrary) {
                         buildMap {
                             selectedEpisodes.forEach { put(it.id, it.title) }
                             recentEpisodes.forEach { put(it.episode.id, it.episode.title) }
-                            downloadedItems.forEach { put(it.episode.id, it.episode.title) }
+                            downloadedLibrary.items.forEach { put(it.episode.id, it.episode.title) }
                         }
                     }
                     ActiveDownloadsSection(
@@ -941,7 +933,7 @@ fun HomeScreen(
                         modifier = Modifier.padding(bottom = 10.dp),
                     )
                 }
-                if (downloadedItems.isEmpty() && activeDownloads.isEmpty()) {
+                if (downloadedLibrary.isEmpty && activeDownloads.isEmpty()) {
                     Text(
                         text = stringResource(R.string.empty_downloads),
                         style = MaterialTheme.typography.bodyMedium,
@@ -950,7 +942,7 @@ fun HomeScreen(
                     )
                 } else {
                     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                        itemsIndexed(downloadedItems, key = { _, item -> item.episode.id }) { index, item ->
+                        itemsIndexed(downloadedLibrary.items, key = { _, item -> item.episode.id }) { index, item ->
                             if (index > 0) {
                                 StudioHairlineDivider()
                             }
@@ -1479,13 +1471,7 @@ private fun OemBatteryBannerCard(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val bodyRes = when (status.vendor) {
-        OemVendor.HONOR_HUAWEI -> R.string.oem_battery_banner_body_honor
-        OemVendor.XIAOMI -> R.string.oem_battery_banner_body_xiaomi
-        OemVendor.SAMSUNG -> R.string.oem_battery_banner_body_samsung
-        OemVendor.OPPO_REALME_ONEPLUS -> R.string.oem_battery_banner_body_oppo
-        OemVendor.VIVO, OemVendor.OTHER -> R.string.oem_battery_banner_body_generic
-    }
+    val bodyRes = status.vendor.batteryGuidanceRes()
     Surface(
         color = StudioColors.SurfaceElevated,
         shape = RoundedCornerShape(14.dp),
@@ -1590,6 +1576,7 @@ private fun SubscriptionTile(
     isCompact: Boolean,
     isReorderMode: Boolean,
     isDragged: Boolean,
+    dragHandleModifier: Modifier = Modifier,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -1641,18 +1628,24 @@ private fun SubscriptionTile(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(overlayPad)
-                        .size(scrimSize)
-                        .clip(CircleShape)
-                        .background(TileActionScrim),
+                        .size(40.dp)
+                        .then(dragHandleModifier),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = StudioIcons.DragHandle,
-                        contentDescription = stringResource(R.string.action_reorder_mode),
-                        tint = StudioColors.Amber,
-                        modifier = Modifier.size(iconSize),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(scrimSize)
+                            .clip(CircleShape)
+                            .background(TileActionScrim),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = StudioIcons.DragHandle,
+                            contentDescription = stringResource(R.string.action_reorder_mode),
+                            tint = StudioColors.Amber,
+                            modifier = Modifier.size(iconSize),
+                        )
+                    }
                 }
             } else {
                 Box(
@@ -1671,7 +1664,7 @@ private fun SubscriptionTile(
                             if (subscription.isFavorite) R.string.action_favorite_remove else R.string.action_favorite_add,
                         ),
                         tint = if (subscription.isFavorite) {
-                            Color(0xFFF2A65A)
+                            StudioColors.Amber
                         } else {
                             Color.White
                         },
@@ -1760,6 +1753,7 @@ private fun SubscriptionListRow(
     subscription: SubscriptionEntity,
     isReorderMode: Boolean,
     isDragged: Boolean,
+    dragHandleModifier: Modifier = Modifier,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -1847,12 +1841,19 @@ private fun SubscriptionListRow(
                 }
             }
             if (isReorderMode) {
-                Icon(
-                    imageVector = StudioIcons.DragHandle,
-                    contentDescription = stringResource(R.string.action_reorder_mode),
-                    tint = StudioColors.Amber,
-                    modifier = Modifier.size(20.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .then(dragHandleModifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = StudioIcons.DragHandle,
+                        contentDescription = stringResource(R.string.action_reorder_mode),
+                        tint = StudioColors.Amber,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             } else {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1928,14 +1929,6 @@ private fun SubscriptionOptionsMenu(
             },
         )
     }
-}
-
-private fun <T> moveItem(list: List<T>, fromIndex: Int, toIndex: Int): List<T> {
-    if (fromIndex == toIndex) return list
-    val mutable = list.toMutableList()
-    val moved = mutable.removeAt(fromIndex)
-    mutable.add(toIndex, moved)
-    return mutable
 }
 
 @Composable
@@ -2017,7 +2010,7 @@ private fun EpisodeRow(
                         .height(2.dp)
                         .clip(RoundedCornerShape(1.dp)),
                     color = StudioColors.Amber,
-                    trackColor = StudioColors.Border,
+                    trackColor = StudioColors.Divider,
                 )
             }
         }
@@ -2124,50 +2117,6 @@ private fun EpisodeRow(
 }
 
 @Composable
-private fun DownloadsFeedbackBanner(
-    message: String?,
-    onDismiss: () -> Unit,
-) {
-    if (message.isNullOrBlank()) return
-    Surface(
-        color = StudioColors.SurfaceElevated,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, StudioColors.Amber.copy(alpha = 0.65f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = 10.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.CheckCircle,
-                contentDescription = null,
-                tint = StudioColors.Amber,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = StudioColors.TextPrimary,
-                modifier = Modifier.weight(1f),
-            )
-            StudioCircularIconButton(
-                icon = Icons.Outlined.Close,
-                contentDescription = stringResource(R.string.label_close),
-                onClick = onDismiss,
-                size = 26.dp,
-                iconSize = 14.dp,
-            )
-        }
-    }
-}
-
-@Composable
 private fun ActiveDownloadsSection(
     activeDownloads: Map<Long, ActiveDownloadProgress>,
     episodeTitles: Map<Long, String>,
@@ -2193,16 +2142,14 @@ private fun ActiveDownloadsSection(
             )
             activeDownloads.values.forEach { progress ->
                 val title = episodeTitles[progress.episodeId]
+                val percent = computeDownloadPercent(progress.bytesDownloaded, progress.bytesTotal)
                 val statusText = when {
-                    progress.bytesTotal > 0L -> {
-                        val percent = ((progress.bytesDownloaded * 100L) / progress.bytesTotal)
-                            .toInt()
-                            .coerceIn(0, 100)
+                    percent != null -> {
                         if (progress.bytesPerSecond > 0L) {
                             stringResource(
                                 R.string.downloads_progress_speed,
                                 percent,
-                                formatSpeedBytes(progress.bytesPerSecond),
+                                formatSpeedBytesPerSec(progress.bytesPerSecond),
                             )
                         } else {
                             stringResource(R.string.downloads_progress_only, percent)
@@ -2238,7 +2185,7 @@ private fun ActiveDownloadsSection(
                                     .height(3.dp)
                                     .clip(RoundedCornerShape(2.dp)),
                                 color = StudioColors.Amber,
-                                trackColor = StudioColors.Border,
+                                trackColor = StudioColors.Divider,
                             )
                         } else {
                             LinearProgressIndicator(
@@ -2247,7 +2194,7 @@ private fun ActiveDownloadsSection(
                                     .height(3.dp)
                                     .clip(RoundedCornerShape(2.dp)),
                                 color = StudioColors.Amber,
-                                trackColor = StudioColors.Border,
+                                trackColor = StudioColors.Divider,
                             )
                         }
                         Text(
@@ -2329,7 +2276,7 @@ private fun DownloadedEpisodeRow(
             val playedLabel = stringResource(R.string.meta_played)
             val statusSuffix = if (item.episode.isPlayed) " · $playedLabel" else ""
             Text(
-                text = "${item.showTitle} · ${formatBytes(item.bytesTotal)}$statusSuffix",
+                text = "${item.showTitle} · ${formatBytesMb(item.bytesTotal)}$statusSuffix",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -2371,63 +2318,27 @@ private fun EpisodeSortOrder.displayLabel(): String = when (this) {
 }
 
 @Composable
-private fun formatCompactEpisodeDate(publishedAtMs: Long): String? {
-    if (publishedAtMs <= 0L) return null
-    val context = LocalContext.current
-    val todayLabel = stringResource(R.string.date_today)
-    val yesterdayLabel = stringResource(R.string.date_yesterday)
-    return remember(publishedAtMs, todayLabel, yesterdayLabel) {
-        val now = Calendar.getInstance()
-        val target = Calendar.getInstance().apply { timeInMillis = publishedAtMs }
-        val sameYear = now.get(Calendar.YEAR) == target.get(Calendar.YEAR)
-        val sameDay = sameYear && now.get(Calendar.DAY_OF_YEAR) == target.get(Calendar.DAY_OF_YEAR)
-        if (sameDay) {
-            todayLabel
-        } else {
-            val yesterday = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
-            val isYesterday = yesterday.get(Calendar.YEAR) == target.get(Calendar.YEAR) &&
-                yesterday.get(Calendar.DAY_OF_YEAR) == target.get(Calendar.DAY_OF_YEAR)
-            when {
-                isYesterday -> yesterdayLabel
-                sameYear -> DateUtils.formatDateTime(
-                    context,
-                    publishedAtMs,
-                    DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH,
-                )
-                else -> SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(publishedAtMs))
-            }
-        }
-    }
-}
-
-@Composable
 private fun formatEpisodeMetadata(episode: EpisodeSummary): String? {
-    val parts = mutableListOf<String>()
-    formatCompactEpisodeDate(episode.publishedAt)?.let { parts.add(it) }
-    if (episode.durationMs > 0L) {
+    val dateLabel = formatCompactEpisodeDate(episode.publishedAt)
+    val durationLabel = if (episode.durationMs > 0L) {
         val mins = (episode.durationMs / 60_000L).coerceAtLeast(1L)
-        parts.add(stringResource(R.string.meta_minutes, mins))
+        stringResource(R.string.meta_minutes, mins)
+    } else {
+        null
     }
-    when {
-        episode.isPlayed -> parts.add(stringResource(R.string.meta_played))
+    val statusLabel = when {
+        episode.isPlayed -> stringResource(R.string.meta_played)
         episode.playbackPositionMs > 0L && episode.durationMs > episode.playbackPositionMs -> {
             val remainingMins = ((episode.durationMs - episode.playbackPositionMs) / 60_000L).coerceAtLeast(1L)
-            parts.add(stringResource(R.string.meta_minutes_left, remainingMins))
+            stringResource(R.string.meta_minutes_left, remainingMins)
         }
+        else -> null
     }
-    return if (parts.isEmpty()) null else parts.joinToString(" · ")
-}
-
-private fun formatSpeedBytes(bytesPerSecond: Long): String {
-    if (bytesPerSecond >= 1024L * 1024L) {
-        return String.format(Locale.US, "%.1f MB", bytesPerSecond / (1024.0 * 1024.0))
+    return remember(dateLabel, durationLabel, statusLabel) {
+        buildList {
+            if (dateLabel.isNotEmpty()) add(dateLabel)
+            if (durationLabel != null) add(durationLabel)
+            if (statusLabel != null) add(statusLabel)
+        }.takeIf { it.isNotEmpty() }?.joinToString(" · ")
     }
-    val kb = (bytesPerSecond / 1024L).coerceAtLeast(1L)
-    return "$kb KB"
-}
-
-private fun formatBytes(bytes: Long): String {
-    if (bytes <= 0L) return "0 MB"
-    val mb = bytes / (1024.0 * 1024.0)
-    return String.format(Locale.US, "%.1f MB", mb)
 }

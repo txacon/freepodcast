@@ -59,13 +59,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.freepodcast.R
 import com.freepodcast.core.diagnostics.UserErrorMapper
 import com.freepodcast.core.system.OemBatteryGuard
 import com.freepodcast.ui.components.StudioHairlineDivider
 import com.freepodcast.ui.components.StudioIcons
+import com.freepodcast.ui.components.formatBytesMb
 import com.freepodcast.ui.screens.ExploreScreen
 import com.freepodcast.ui.screens.FullPlayerScreen
 import com.freepodcast.ui.screens.HomeScreen
@@ -75,7 +76,6 @@ import com.freepodcast.ui.state.FreePodcastViewModel
 import com.freepodcast.ui.state.ShortcutNavigationAction
 import com.freepodcast.ui.theme.StudioColors
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 private enum class RootTab {
     HOME,
@@ -99,22 +99,17 @@ fun FreePodcastRoot(
     val shareOpmlTitle = stringResource(R.string.chooser_share_opml)
     val shareReportTitle = stringResource(R.string.action_share_report)
 
-    val subscriptions by viewModel.subscriptions.collectAsStateWithLifecycle()
+    val subscriptionCatalog by viewModel.subscriptionCatalog.collectAsStateWithLifecycle()
     val homeFilter by viewModel.homeFilter.collectAsStateWithLifecycle()
-    val hasPodcastSubscriptions by viewModel.hasPodcastSubscriptions.collectAsStateWithLifecycle()
-    val privatePodcastCount by viewModel.privatePodcastCount.collectAsStateWithLifecycle()
-    val subscribedUrls by viewModel.subscribedUrls.collectAsStateWithLifecycle()
     val queueItems by viewModel.queueItems.collectAsStateWithLifecycle()
     val historyItems by viewModel.historyItems.collectAsStateWithLifecycle()
     val currentEpisodeBookmarks by viewModel.currentEpisodeBookmarks.collectAsStateWithLifecycle()
-    val currentEpisodeChapters by viewModel.currentEpisodeChapters.collectAsStateWithLifecycle()
+    val currentChapterTimeline by viewModel.currentChapterTimeline.collectAsStateWithLifecycle()
     val playerSubTab by viewModel.playerSubTab.collectAsStateWithLifecycle()
     val recentEpisodes by viewModel.recentEpisodes.collectAsStateWithLifecycle()
     val hasMoreRecentEpisodes by viewModel.hasMoreRecentEpisodes.collectAsStateWithLifecycle()
-    val downloadedItems by viewModel.downloadedItems.collectAsStateWithLifecycle()
-    val downloadedEpisodeIds by viewModel.downloadedEpisodeIds.collectAsStateWithLifecycle()
+    val downloadedLibrary by viewModel.downloadedLibrary.collectAsStateWithLifecycle()
     val activeDownloadEpisodeIds by viewModel.activeDownloadEpisodeIds.collectAsStateWithLifecycle()
-    val activeDownloads by viewModel.activeDownloads.collectAsStateWithLifecycle()
     val selectedSubscription by viewModel.selectedSubscription.collectAsStateWithLifecycle()
     val selectedEpisodes by viewModel.selectedEpisodes.collectAsStateWithLifecycle()
     val episodeSortOrder by viewModel.episodeSortOrder.collectAsStateWithLifecycle()
@@ -149,6 +144,7 @@ fun FreePodcastRoot(
     val settingsFeedbackMessage by viewModel.settingsFeedbackMessage.collectAsStateWithLifecycle()
     val downloadsFeedbackMessage by viewModel.downloadsFeedbackMessage.collectAsStateWithLifecycle()
     val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
+    val diagnosticReportPreview by viewModel.diagnosticReportPreview.collectAsStateWithLifecycle()
     val shortcutNavigation by viewModel.shortcutNavigation.collectAsStateWithLifecycle()
 
     LaunchedEffect(activeTab) {
@@ -174,9 +170,9 @@ fun FreePodcastRoot(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri -> uri?.let(viewModel::restoreFullBackup) }
 
-    LifecycleStartEffect(Unit) {
+    LifecycleResumeEffect(Unit) {
         viewModel.setUiVisible(true)
-        onStopOrDispose {
+        onPauseOrDispose {
             viewModel.setUiVisible(false)
         }
     }
@@ -264,7 +260,7 @@ fun FreePodcastRoot(
         tabStateHolder.SaveableStateProvider(key = activeTab.name) {
             when (activeTab) {
                 RootTab.HOME -> HomeScreen(
-                    subscriptions = subscriptions,
+                    subscriptionCatalog = subscriptionCatalog,
                     filter = homeFilter,
                     onFilterChange = viewModel::setHomeFilter,
                     homeLayoutMode = settings.homeLayoutMode,
@@ -276,10 +272,9 @@ fun FreePodcastRoot(
                     recentEpisodes = recentEpisodes,
                     hasMoreRecentEpisodes = hasMoreRecentEpisodes,
                     historyItems = historyItems,
-                    downloadedItems = downloadedItems,
-                    downloadedEpisodeIds = downloadedEpisodeIds,
+                    downloadedLibrary = downloadedLibrary,
                     activeDownloadEpisodeIds = activeDownloadEpisodeIds,
-                    activeDownloads = activeDownloads,
+                    activeDownloadsFlow = viewModel.activeDownloads,
                     selectedSubscription = selectedSubscription,
                     selectedEpisodes = selectedEpisodes,
                     episodeSortOrder = episodeSortOrder,
@@ -339,13 +334,13 @@ fun FreePodcastRoot(
                     selectedContentLanguages = effectiveContentLanguages,
                     isUsingAllLanguagesTemp = tempAllLanguagesOverride,
                     results = searchResults,
-                    subscribedUrls = subscribedUrls,
+                    subscribedUrls = subscriptionCatalog.subscribedFeedUrls,
                     isSearching = isSearching,
                     pendingSources = pendingDirectorySources,
                     isShowingCachedCatalog = isShowingCachedCatalog,
                     isSubscribing = isSubscribing,
-                    hasSubscriptionsToExport = hasPodcastSubscriptions,
-                    privatePodcastCount = privatePodcastCount,
+                    hasSubscriptionsToExport = subscriptionCatalog.hasPodcasts,
+                    privatePodcastCount = subscriptionCatalog.privatePodcastCount,
                     previewPodcast = previewPodcast,
                     previewAudiobook = previewAudiobook,
                     previewFeed = previewFeed,
@@ -396,7 +391,7 @@ fun FreePodcastRoot(
                     onActiveTabChange = viewModel::setPlayerSubTab,
                     queueItems = queueItems,
                     bookmarks = currentEpisodeBookmarks,
-                    chapters = currentEpisodeChapters,
+                    chapterTimeline = currentChapterTimeline,
                     skipSilenceEnabled = settings.skipSilenceEnabled,
                     voiceBoostEnabled = settings.voiceBoostEnabled,
                     onTogglePlayPause = viewModel.playerHolder::togglePlayPause,
@@ -426,10 +421,7 @@ fun FreePodcastRoot(
     }
 
     if (showSettingsSheet) {
-        val cacheLabel = remember(cacheSizeBytes) {
-            if (cacheSizeBytes <= 0L) "0 MB"
-            else String.format(Locale.US, "%.1f MB", cacheSizeBytes / (1024.0 * 1024.0))
-        }
+        val cacheLabel = remember(cacheSizeBytes) { formatBytesMb(cacheSizeBytes) }
         SettingsModalSheet(
             settings = settings,
             cacheSizeLabel = cacheLabel,
@@ -477,7 +469,9 @@ fun FreePodcastRoot(
             },
             onUpdateContentLanguages = viewModel::setContentLanguages,
             onOpenBatterySettings = { OemBatteryGuard.openBatteryOptimizationSettings(context) },
-            onGenerateDiagnosticReport = viewModel::generateDiagnosticReport,
+            diagnosticReportPreview = diagnosticReportPreview,
+            onRequestDiagnosticReport = viewModel::requestDiagnosticReport,
+            onDismissDiagnosticReport = viewModel::dismissDiagnosticReport,
             onShareDiagnosticReport = { report ->
                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"

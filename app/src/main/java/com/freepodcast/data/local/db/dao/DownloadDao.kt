@@ -47,6 +47,9 @@ interface DownloadDao {
     @Query("SELECT * FROM downloads WHERE status = 'COMPLETED'")
     suspend fun getAllCompleted(): List<DownloadEntity>
 
+    @Query("SELECT * FROM downloads WHERE status = 'COMPLETED' AND episode_id IN (:episodeIds)")
+    suspend fun getCompletedByEpisodeIds(episodeIds: List<Long>): List<DownloadEntity>
+
     @Query("SELECT episode_id FROM downloads WHERE status IN ('QUEUED', 'DOWNLOADING')")
     fun observeActiveDownloadEpisodeIds(): Flow<List<Long>>
 

@@ -5,6 +5,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import com.freepodcast.core.device.DeviceMemoryProfile
 import com.freepodcast.core.settings.AppSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Instant
 import java.util.concurrent.Executors
@@ -77,6 +79,9 @@ class DiagnosticLogBuffer private constructor(context: Context) {
             }
         }
     }
+
+    suspend fun buildAnonymousReportAsync(context: Context, settings: AppSettings): String =
+        withContext(Dispatchers.IO) { buildAnonymousReport(context, settings) }
 
     fun buildAnonymousReport(context: Context, settings: AppSettings): String {
         val targetContext = context.applicationContext

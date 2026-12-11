@@ -47,7 +47,6 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
 import java.io.InputStream
-import java.util.concurrent.ConcurrentHashMap
 
 data class PlayableEpisodePayload(
     val episode: EpisodeEntity,
@@ -80,14 +79,8 @@ class LibraryRepository(context: Context) {
     private val playbackQueueDao = db.playbackQueueDao()
     private val listeningHistoryDao = db.listeningHistoryDao()
     private val bookmarkDao = db.bookmarkDao()
-    private val httpClient = OkHttpFactory.getClient(appContext)
+    private val httpClient by lazy { OkHttpFactory.getClient(appContext) }
     private val downloadManager = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-    private val downloadSpeedSamples = ConcurrentHashMap<Long, DownloadSpeedSample>()
-
-    private data class DownloadSpeedSample(
-        val timestampMs: Long,
-        val bytesDownloaded: Long,
-    )
 
     private data class SystemDownloadRow(
         val sysId: Long,
@@ -143,10 +136,9 @@ class LibraryRepository(context: Context) {
     fun observeQueue(): Flow<List<QueueEpisodeItem>> = playbackQueueDao.observeQueueItems()
 
     suspend fun getQueuePayloads(): List<PlayableEpisodePayload> = withContext(Dispatchers.IO) {
-        val queueItems = playbackQueueDao.getQueueItems()
-        if (queueItems.isEmpty()) return@withContext emptyList()
+        val orderedEpisodeIds = playbackQueueDao.getEpisodeIds()
+        if (orderedEpisodeIds.isEmpty()) return@withContext emptyList()
 
-        val orderedEpisodeIds = queueItems.map { it.episode.id }
         val episodesById = orderedEpisodeIds
             .chunked(SQL_BATCH_LIMIT)
             .flatMap { batch -> episodeDao.getEpisodesByIds(batch) }
@@ -158,7 +150,9 @@ class LibraryRepository(context: Context) {
             .flatMap { batch -> subscriptionDao.getByIds(batch) }
             .associateBy { it.id }
 
-        val completedDownloadsByEpisodeId = downloadDao.getAllCompleted()
+        val completedDownloadsByEpisodeId = orderedEpisodeIds
+            .chunked(SQL_BATCH_LIMIT)
+            .flatMap { batch -> downloadDao.getCompletedByEpisodeIds(batch) }
             .associateBy { it.episodeId }
 
         orderedEpisodeIds.mapNotNull { episodeId ->
@@ -599,8 +593,13 @@ class LibraryRepository(context: Context) {
     }
 
     suspend fun unsubscribe(subscriptionId: Long) = withContext(Dispatchers.IO) {
-        val sub = subscriptionDao.getById(subscriptionId)
-        subscriptionDao.deleteById(subscriptionId)
+        val sub = db.withTransaction {
+            val existing = subscriptionDao.getById(subscriptionId)
+            if (existing != null) {
+                subscriptionDao.deleteById(subscriptionId)
+            }
+            existing
+        }
         if (sub != null) {
             PrivateFeedAuthStore.getInstance(appContext).removeCredential(sub.feedUrl)
         }
@@ -674,7 +673,6 @@ class LibraryRepository(context: Context) {
         entity.systemDownloadId?.let { sysId ->
             runCatching { downloadManager.remove(sysId) }
         }
-        downloadSpeedSamples.remove(episodeId)
         deleteLocalFiles(listOf(entity))
         downloadDao.deleteByEpisodeIds(listOf(episodeId))
     }
@@ -706,7 +704,8 @@ class LibraryRepository(context: Context) {
 
     suspend fun calculateCacheSizeBytes(): Long = withContext(Dispatchers.IO) {
         directorySizeBytes(File(appContext.cacheDir, "http_cache")) +
-            directorySizeBytes(File(appContext.cacheDir, "image_cache"))
+            directorySizeBytes(File(appContext.cacheDir, "image_cache")) +
+            exploreCatalogCacheSizeBytes()
     }
 
     suspend fun clearTemporaryCache() = withContext(Dispatchers.IO) {
@@ -722,7 +721,24 @@ class LibraryRepository(context: Context) {
         runCatching {
             File(appContext.cacheDir, "exports").deleteRecursively()
         }
+        runCatching {
+            exploreCatalogCacheFiles().forEach { it.delete() }
+        }
         Unit
+    }
+
+    private fun exploreCatalogCacheFiles(): List<File> {
+        return appContext.cacheDir.listFiles { file ->
+            file.isFile &&
+                file.name.startsWith(EXPLORE_CACHE_FILE_PREFIX) &&
+                file.name.endsWith(EXPLORE_CACHE_FILE_SUFFIX)
+        }?.toList().orEmpty()
+    }
+
+    private fun exploreCatalogCacheSizeBytes(): Long {
+        return runCatching {
+            exploreCatalogCacheFiles().sumOf { it.length() }
+        }.getOrDefault(0L)
     }
 
     private fun directorySizeBytes(dir: File): Long {
@@ -764,10 +780,13 @@ class LibraryRepository(context: Context) {
         val activeIds = downloadDao.getActiveSystemDownloadIds()
         if (activeIds.isEmpty()) return@withContext
 
-        val systemRows = querySystemDownloads(activeIds)
-        if (systemRows.isEmpty()) return@withContext
-
+        val systemRows = querySystemDownloads(activeIds) ?: return@withContext
         val rowBySysId = systemRows.associateBy { it.sysId }
+        val missingSysIds = activeIds.filter { it !in rowBySysId }
+        deleteOrphanedDownloads(missingSysIds)
+
+        if (rowBySysId.isEmpty()) return@withContext
+
         val existingEntities = rowBySysId.keys.toList()
             .chunked(SQL_BATCH_LIMIT)
             .flatMap { batch -> downloadDao.getBySystemDownloadIds(batch) }
@@ -805,20 +824,23 @@ class LibraryRepository(context: Context) {
 
     /**
      * Queries active (`QUEUED`/`DOWNLOADING`) downloads and polls [DownloadManager] in chunks.
-     * Returns live progress in memory without writing to Room while downloads remain active,
-     * persisting only terminal (`COMPLETED`/`FAILED`) transitions in a batched transaction.
+     * Returns only still-active entries in memory without writing to Room while downloads remain active,
+     * persisting terminal (`COMPLETED`/`FAILED`) transitions in a batched transaction and cleaning up
+     * any orphaned rows missing from [DownloadManager].
      */
     suspend fun queryActiveDownloadsProgress(): List<ActiveDownloadProgress> = withContext(Dispatchers.IO) {
         val activeIds = downloadDao.getActiveSystemDownloadIds()
         if (activeIds.isEmpty()) {
-            downloadSpeedSamples.clear()
             return@withContext emptyList()
         }
 
-        val systemRows = querySystemDownloads(activeIds)
-        if (systemRows.isEmpty()) return@withContext emptyList()
-
+        val systemRows = querySystemDownloads(activeIds) ?: return@withContext emptyList()
         val rowBySysId = systemRows.associateBy { it.sysId }
+        val missingSysIds = activeIds.filter { it !in rowBySysId }
+        deleteOrphanedDownloads(missingSysIds)
+
+        if (rowBySysId.isEmpty()) return@withContext emptyList()
+
         val activeEntities = rowBySysId.keys.toList()
             .chunked(SQL_BATCH_LIMIT)
             .flatMap { batch -> downloadDao.getBySystemDownloadIds(batch) }
@@ -833,22 +855,6 @@ class LibraryRepository(context: Context) {
             val sysRow = existing.systemDownloadId?.let(rowBySysId::get) ?: continue
             val resolvedTotalBytes = resolveTotalBytes(sysRow, existing.localFileUri)
             val isTerminal = sysRow.status == DownloadStatus.COMPLETED || sysRow.status == DownloadStatus.FAILED
-            val bytesPerSecond = if (isTerminal) {
-                downloadSpeedSamples.remove(existing.episodeId)
-                0L
-            } else {
-                computeBytesPerSecond(existing.episodeId, sysRow.downloadedBytes, now)
-            }
-
-            progressList.add(
-                ActiveDownloadProgress(
-                    episodeId = existing.episodeId,
-                    bytesDownloaded = sysRow.downloadedBytes,
-                    bytesTotal = resolvedTotalBytes,
-                    bytesPerSecond = bytesPerSecond,
-                    status = sysRow.status,
-                ),
-            )
 
             if (isTerminal) {
                 terminalUpdates.add(
@@ -861,6 +867,16 @@ class LibraryRepository(context: Context) {
                         } else {
                             existing.downloadedAt
                         },
+                    ),
+                )
+            } else {
+                progressList.add(
+                    ActiveDownloadProgress(
+                        episodeId = existing.episodeId,
+                        bytesDownloaded = sysRow.downloadedBytes,
+                        bytesTotal = resolvedTotalBytes,
+                        bytesPerSecond = 0L,
+                        status = sysRow.status,
                     ),
                 )
             }
@@ -877,19 +893,37 @@ class LibraryRepository(context: Context) {
         progressList
     }
 
-    private fun querySystemDownloads(activeIds: List<Long>): List<SystemDownloadRow> {
+    private suspend fun deleteOrphanedDownloads(missingSysIds: List<Long>) {
+        if (missingSysIds.isEmpty()) return
+        val orphanedEntities = missingSysIds
+            .chunked(SQL_BATCH_LIMIT)
+            .flatMap { batch -> downloadDao.getBySystemDownloadIds(batch) }
+            .filter { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.DOWNLOADING }
+        if (orphanedEntities.isEmpty()) return
+
+        deleteLocalFiles(orphanedEntities)
+        val episodeIds = orphanedEntities.map { it.episodeId }
+        db.withTransaction {
+            episodeIds.chunked(SQL_BATCH_LIMIT).forEach { batch ->
+                downloadDao.deleteByEpisodeIds(batch)
+            }
+        }
+    }
+
+    private fun querySystemDownloads(activeIds: List<Long>): List<SystemDownloadRow>? {
         val systemRows = ArrayList<SystemDownloadRow>(activeIds.size)
         for (idChunk in activeIds.chunked(DOWNLOAD_MANAGER_QUERY_CHUNK)) {
             val query = DownloadManager.Query().setFilterById(*idChunk.toLongArray())
-            downloadManager.query(query)?.use { cursor ->
-                val idIdx = cursor.getColumnIndex(DownloadManager.COLUMN_ID)
-                val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
-                val totalIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
-                val downloadedIdx = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
-                if (idIdx < 0 || statusIdx < 0) return@use
+            val cursor = downloadManager.query(query) ?: return null
+            cursor.use { c ->
+                val idIdx = c.getColumnIndex(DownloadManager.COLUMN_ID)
+                val statusIdx = c.getColumnIndex(DownloadManager.COLUMN_STATUS)
+                val totalIdx = c.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                val downloadedIdx = c.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                if (idIdx < 0 || statusIdx < 0) return null
 
-                while (cursor.moveToNext()) {
-                    val mappedStatus = when (cursor.getInt(statusIdx)) {
+                while (c.moveToNext()) {
+                    val mappedStatus = when (c.getInt(statusIdx)) {
                         DownloadManager.STATUS_SUCCESSFUL -> DownloadStatus.COMPLETED
                         DownloadManager.STATUS_FAILED -> DownloadStatus.FAILED
                         DownloadManager.STATUS_PENDING -> DownloadStatus.QUEUED
@@ -897,10 +931,10 @@ class LibraryRepository(context: Context) {
                     }
                     systemRows.add(
                         SystemDownloadRow(
-                            sysId = cursor.getLong(idIdx),
+                            sysId = c.getLong(idIdx),
                             status = mappedStatus,
-                            totalBytes = if (totalIdx >= 0) cursor.getLong(totalIdx).coerceAtLeast(0L) else 0L,
-                            downloadedBytes = if (downloadedIdx >= 0) cursor.getLong(downloadedIdx).coerceAtLeast(0L) else 0L,
+                            totalBytes = if (totalIdx >= 0) c.getLong(totalIdx).coerceAtLeast(0L) else 0L,
+                            downloadedBytes = if (downloadedIdx >= 0) c.getLong(downloadedIdx).coerceAtLeast(0L) else 0L,
                         ),
                     )
                 }
@@ -913,17 +947,6 @@ class LibraryRepository(context: Context) {
         sysRow.totalBytes > 0L -> sysRow.totalBytes
         sysRow.status == DownloadStatus.COMPLETED -> resolveLocalFileSize(localFileUri)
         else -> 0L
-    }
-
-    private fun computeBytesPerSecond(episodeId: Long, bytesDownloaded: Long, nowMs: Long): Long {
-        val previous = downloadSpeedSamples.put(
-            episodeId,
-            DownloadSpeedSample(timestampMs = nowMs, bytesDownloaded = bytesDownloaded),
-        ) ?: return 0L
-        val elapsedMs = nowMs - previous.timestampMs
-        val deltaBytes = bytesDownloaded - previous.bytesDownloaded
-        if (elapsedMs <= 0L || deltaBytes <= 0L) return 0L
-        return (deltaBytes * 1_000L) / elapsedMs
     }
 
     private fun resolveLocalFileSize(localFileUri: String?): Long {
@@ -1099,5 +1122,7 @@ class LibraryRepository(context: Context) {
         private const val OPML_BUFFER_BYTES = 32 * 1024
         private const val DEFAULT_OPML_FILENAME = "freepodcast_subscriptions.opml"
         private const val MAX_HISTORY_ROWS = 30
+        private const val EXPLORE_CACHE_FILE_PREFIX = "explore_catalog_cache_"
+        private const val EXPLORE_CACHE_FILE_SUFFIX = ".json"
     }
 }

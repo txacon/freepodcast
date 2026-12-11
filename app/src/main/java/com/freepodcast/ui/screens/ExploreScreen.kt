@@ -1,7 +1,6 @@
 package com.freepodcast.ui.screens
 
 import android.content.res.Configuration
-import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -75,21 +74,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.text.HtmlCompat
 import com.freepodcast.R
 import com.freepodcast.core.security.FeedAuthCredential
 import com.freepodcast.core.security.FeedAuthType
-import com.freepodcast.data.remote.directory.ContentLanguageFilter
 import com.freepodcast.data.remote.directory.SourceLoadStage
 import com.freepodcast.data.remote.directory.UnifiedSearchResult
 import com.freepodcast.data.remote.rss.ParsedEpisode
@@ -99,6 +96,7 @@ import com.freepodcast.domain.model.PodcastSearchResult
 import com.freepodcast.domain.model.RadioQualityFilter
 import com.freepodcast.domain.model.RadioStationResult
 import com.freepodcast.domain.model.matchesQuality
+import com.freepodcast.ui.components.ContentLanguagesDialog
 import com.freepodcast.ui.components.StudioArtworkBox
 import com.freepodcast.ui.components.StudioCircularIconButton
 import com.freepodcast.ui.components.StudioHairlineDivider
@@ -106,6 +104,7 @@ import com.freepodcast.ui.components.StudioIcons
 import com.freepodcast.ui.components.StudioPillChip
 import com.freepodcast.ui.components.StudioSectionLabel
 import com.freepodcast.ui.components.StudioUtilityPill
+import com.freepodcast.ui.components.formatCompactEpisodeDate
 import com.freepodcast.ui.theme.StudioColors
 import java.util.Locale
 
@@ -255,23 +254,16 @@ fun ExploreScreen(
                     onExport = { showExportDialog = true },
                 )
             }
-            if (filter == ExploreFilter.PODCASTS) {
-                Spacer(modifier = Modifier.height(6.dp))
-                PodcastQuickFilterRow(
-                    selected = selectedPodcastFilter,
-                    onSelect = onSelectPodcastFilter,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else if (filter == ExploreFilter.RADIO) {
-                Spacer(modifier = Modifier.height(6.dp))
-                RadioQuickFilterRow(
-                    selected = selectedRadioFilter,
-                    selectedQuality = selectedRadioQuality,
-                    onSelect = onSelectRadioFilter,
-                    onSelectQuality = onSelectRadioQuality,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            ExploreCategorySubFilterRow(
+                filter = filter,
+                selectedPodcastFilter = selectedPodcastFilter,
+                selectedRadioFilter = selectedRadioFilter,
+                selectedRadioQuality = selectedRadioQuality,
+                onSelectPodcastFilter = onSelectPodcastFilter,
+                onSelectRadioFilter = onSelectRadioFilter,
+                onSelectRadioQuality = onSelectRadioQuality,
+                topSpacing = 6.dp,
+            )
             Spacer(modifier = Modifier.height(6.dp))
         } else {
             Spacer(modifier = Modifier.height(12.dp))
@@ -302,23 +294,16 @@ fun ExploreScreen(
                 onOpenLanguageDialog = { showContentLanguagesDialog = true },
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (filter == ExploreFilter.PODCASTS) {
-                Spacer(modifier = Modifier.height(8.dp))
-                PodcastQuickFilterRow(
-                    selected = selectedPodcastFilter,
-                    onSelect = onSelectPodcastFilter,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else if (filter == ExploreFilter.RADIO) {
-                Spacer(modifier = Modifier.height(8.dp))
-                RadioQuickFilterRow(
-                    selected = selectedRadioFilter,
-                    selectedQuality = selectedRadioQuality,
-                    onSelect = onSelectRadioFilter,
-                    onSelectQuality = onSelectRadioQuality,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            ExploreCategorySubFilterRow(
+                filter = filter,
+                selectedPodcastFilter = selectedPodcastFilter,
+                selectedRadioFilter = selectedRadioFilter,
+                selectedRadioQuality = selectedRadioQuality,
+                onSelectPodcastFilter = onSelectPodcastFilter,
+                onSelectRadioFilter = onSelectRadioFilter,
+                onSelectRadioQuality = onSelectRadioQuality,
+                topSpacing = 8.dp,
+            )
             Spacer(modifier = Modifier.height(10.dp))
         }
 
@@ -675,6 +660,40 @@ private fun ExploreSourcesMenuButton(
 }
 
 @Composable
+private fun ExploreCategorySubFilterRow(
+    filter: ExploreFilter,
+    selectedPodcastFilter: PodcastQuickFilter,
+    selectedRadioFilter: RadioQuickFilter,
+    selectedRadioQuality: RadioQualityFilter,
+    onSelectPodcastFilter: (PodcastQuickFilter) -> Unit,
+    onSelectRadioFilter: (RadioQuickFilter) -> Unit,
+    onSelectRadioQuality: (RadioQualityFilter) -> Unit,
+    topSpacing: Dp,
+) {
+    when (filter) {
+        ExploreFilter.PODCASTS -> {
+            Spacer(modifier = Modifier.height(topSpacing))
+            PodcastQuickFilterRow(
+                selected = selectedPodcastFilter,
+                onSelect = onSelectPodcastFilter,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        ExploreFilter.RADIO -> {
+            Spacer(modifier = Modifier.height(topSpacing))
+            RadioQuickFilterRow(
+                selected = selectedRadioFilter,
+                selectedQuality = selectedRadioQuality,
+                onSelect = onSelectRadioFilter,
+                onSelectQuality = onSelectRadioQuality,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        ExploreFilter.ALL, ExploreFilter.AUDIOBOOKS -> Unit
+    }
+}
+
+@Composable
 private fun PodcastQuickFilterRow(
     selected: PodcastQuickFilter,
     onSelect: (PodcastQuickFilter) -> Unit,
@@ -885,11 +904,12 @@ private fun PodcastPreviewSheet(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ExploreItemArtwork(
+                    StudioArtworkBox(
                         artworkUrl = feed?.artworkUrl ?: artworkUrl,
                         contentDescription = title,
                         fallbackIcon = if (isAudiobook) StudioIcons.MenuBook else StudioIcons.Radio,
                         cornerRadius = 12.dp,
+                        fallbackIconSize = 22.dp,
                         decodeSizePx = 220,
                         modifier = Modifier.size(60.dp),
                     )
@@ -1050,25 +1070,16 @@ private fun PreviewEpisodeRow(
     episode: ParsedEpisode,
     onPlay: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val dateLabel = remember(episode.publishedAt, context) {
-        if (episode.publishedAt > 0L) {
-            DateUtils.formatDateTime(
-                context,
-                episode.publishedAt,
-                DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH,
-            )
-        } else {
-            null
-        }
-    }
+    val dateLabel = formatCompactEpisodeDate(episode.publishedAt).takeIf { it.isNotEmpty() }
     val durationLabel = if (episode.durationMs > 0L) {
         val mins = (episode.durationMs / 60_000L).toInt().coerceAtLeast(1)
         stringResource(R.string.meta_minutes, mins)
     } else {
         null
     }
-    val metaLine = listOfNotNull(dateLabel, durationLabel).joinToString(" · ")
+    val metaLine = remember(dateLabel, durationLabel) {
+        listOfNotNull(dateLabel, durationLabel).joinToString(" · ")
+    }
 
     Row(
         modifier = Modifier
@@ -1273,85 +1284,6 @@ private fun ExploreFilterChipsRow(
             onClick = onOpenLanguageDialog,
         )
     }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun ContentLanguagesDialog(
-    selectedLanguages: Set<String>,
-    onDismiss: () -> Unit,
-    onApply: (Set<String>) -> Unit,
-) {
-    var draft by remember(selectedLanguages) { mutableStateOf(selectedLanguages) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = StudioColors.Surface,
-        titleContentColor = StudioColors.TextPrimary,
-        textContentColor = StudioColors.TextPrimary,
-        title = {
-            Text(
-                text = stringResource(R.string.content_languages_title),
-                style = MaterialTheme.typography.titleMedium,
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = stringResource(R.string.content_languages_help),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = StudioColors.TextSecondary,
-                )
-                StudioPillChip(
-                    label = stringResource(R.string.content_languages_all),
-                    selected = draft.isEmpty(),
-                    onClick = { draft = emptySet() },
-                )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ContentLanguageFilter.SUPPORTED_LANGUAGES.forEach { option ->
-                        val isSelected = option.code in draft
-                        StudioPillChip(
-                            label = "${option.nativeName} · ${option.code.uppercase(Locale.ROOT)}",
-                            selected = isSelected,
-                            onClick = {
-                                draft = if (isSelected) {
-                                    draft - option.code
-                                } else {
-                                    draft + option.code
-                                }
-                            },
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    onApply(draft)
-                    onDismiss()
-                },
-                colors = ButtonDefaults.textButtonColors(contentColor = StudioColors.Amber),
-            ) {
-                Text(stringResource(R.string.action_done))
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                colors = ButtonDefaults.textButtonColors(contentColor = StudioColors.TextSecondary),
-            ) {
-                Text(stringResource(R.string.label_cancel))
-            }
-        },
-    )
 }
 
 @Composable
@@ -1938,11 +1870,13 @@ private fun AudiobookResultRow(
     onOpenPreview: () -> Unit,
     onSubscribe: () -> Unit,
 ) {
-    val metadata = listOfNotNull(
-        book.subtitle.takeIf { it.isNotBlank() },
-        book.language.takeIf { it.isNotBlank() },
-        book.totalTime.takeIf { it.isNotBlank() },
-    ).joinToString(" · ")
+    val metadata = remember(book.subtitle, book.language, book.totalTime) {
+        listOfNotNull(
+            book.subtitle.takeIf { it.isNotBlank() },
+            book.language.takeIf { it.isNotBlank() },
+            book.totalTime.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+    }
 
     Row(
         modifier = Modifier
@@ -1951,11 +1885,12 @@ private fun AudiobookResultRow(
             .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ExploreItemArtwork(
+        StudioArtworkBox(
             artworkUrl = book.artworkUrl,
             contentDescription = book.title,
             fallbackIcon = StudioIcons.MenuBook,
             cornerRadius = 10.dp,
+            fallbackIconSize = 22.dp,
             decodeSizePx = 160,
             modifier = Modifier.size(48.dp),
         )
@@ -1986,41 +1921,5 @@ private fun AudiobookResultRow(
             active = isSubscribed,
             enabled = !isSubscribed,
         )
-    }
-}
-
-@Composable
-private fun ExploreItemArtwork(
-    artworkUrl: String?,
-    contentDescription: String,
-    fallbackIcon: ImageVector,
-    cornerRadius: androidx.compose.ui.unit.Dp,
-    decodeSizePx: Int,
-    modifier: Modifier = Modifier,
-) {
-    if (!artworkUrl.isNullOrBlank()) {
-        StudioArtworkBox(
-            artworkUrl = artworkUrl,
-            contentDescription = contentDescription,
-            cornerRadius = cornerRadius,
-            decodeSizePx = decodeSizePx,
-            modifier = modifier,
-        )
-    } else {
-        val shape = RoundedCornerShape(cornerRadius)
-        Box(
-            modifier = modifier
-                .clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = fallbackIcon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp),
-            )
-        }
     }
 }

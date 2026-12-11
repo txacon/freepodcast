@@ -140,6 +140,10 @@ class FullBackupManager(context: Context) {
 
     fun getLastAutoBackupTimestamp(): Long = localPrefs.getLong(KEY_LAST_BACKUP_AT, 0L)
 
+    suspend fun getAutoBackupStatusAsync(): AutoBackupStatus = withContext(Dispatchers.IO) {
+        getAutoBackupStatus()
+    }
+
     fun getAutoBackupStatus(): AutoBackupStatus {
         val file = getAutoBackupFile()
         if (!file.exists()) {

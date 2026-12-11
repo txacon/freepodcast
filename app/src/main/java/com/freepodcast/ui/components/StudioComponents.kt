@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +35,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -44,6 +48,7 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.size.Precision
 import com.freepodcast.R
+import com.freepodcast.ui.theme.StudioColors
 
 /**
  * Shared capsule filter/action pill matching the OLED Amber Studio visual language:
@@ -275,6 +280,7 @@ fun StudioArtworkBox(
     fallbackIconSize: Dp = 24.dp,
     decodeSizePx: Int = 320,
     modifier: Modifier = Modifier,
+    fallbackIcon: ImageVector = StudioIcons.Radio,
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     val context = LocalContext.current
@@ -302,10 +308,58 @@ fun StudioArtworkBox(
             )
         } else {
             Icon(
-                imageVector = StudioIcons.Radio,
+                imageVector = fallbackIcon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(fallbackIconSize),
+            )
+        }
+    }
+}
+
+/**
+ * Dismissible amber-bordered status banner shared across sheets and screens.
+ */
+@Composable
+fun StudioFeedbackBanner(
+    message: String?,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (message.isNullOrBlank()) return
+    Surface(
+        color = StudioColors.SurfaceElevated,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, StudioColors.Amber.copy(alpha = 0.65f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(bottom = 10.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.CheckCircle,
+                contentDescription = null,
+                tint = StudioColors.Amber,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodySmall,
+                color = StudioColors.TextPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            StudioCircularIconButton(
+                icon = Icons.Outlined.Close,
+                contentDescription = stringResource(R.string.label_close),
+                onClick = onDismiss,
+                size = 26.dp,
+                iconSize = 14.dp,
             )
         }
     }

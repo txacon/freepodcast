@@ -13,6 +13,7 @@ import java.security.KeyStore
 import java.util.Base64
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -55,6 +56,11 @@ class PrivateFeedAuthStore private constructor(context: Context) {
 
     private val credentialsByUrl = HashMap<String, FeedAuthCredential>()
 
+    private val loadLatch = CountDownLatch(1)
+
+    @Volatile
+    private var cachedKey: SecretKey? = null
+
     @Volatile
     private var headersByUrl = ConcurrentHashMap<String, String>()
 
@@ -62,7 +68,35 @@ class PrivateFeedAuthStore private constructor(context: Context) {
     private var headersByHost = ConcurrentHashMap<String, String>()
 
     init {
-        loadFromPrefs()
+        Thread(
+            {
+                try {
+                    loadFromPrefs()
+                } finally {
+                    loadLatch.countDown()
+                }
+            },
+            "FreePodcast-AuthInit",
+        ).apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun ensureLoaded() {
+        if (loadLatch.count == 0L) return
+        var interrupted = false
+        while (true) {
+            try {
+                loadLatch.await()
+                break
+            } catch (_: InterruptedException) {
+                interrupted = true
+            }
+        }
+        if (interrupted) {
+            Thread.currentThread().interrupt()
+        }
     }
 
     fun saveCredential(feedUrl: String, credential: FeedAuthCredential) {
@@ -73,6 +107,7 @@ class PrivateFeedAuthStore private constructor(context: Context) {
             return
         }
 
+        ensureLoaded()
         synchronized(lock) {
             credentialsByUrl[normalizedUrl] = credential
             persistToPrefs()
@@ -82,6 +117,7 @@ class PrivateFeedAuthStore private constructor(context: Context) {
 
     fun removeCredential(feedUrl: String) {
         val normalizedUrl = normalizeFeedUrl(feedUrl) ?: return
+        ensureLoaded()
         synchronized(lock) {
             if (credentialsByUrl.remove(normalizedUrl) != null) {
                 persistToPrefs()
@@ -91,12 +127,14 @@ class PrivateFeedAuthStore private constructor(context: Context) {
     }
 
     fun hasCredential(feedUrl: String): Boolean {
+        ensureLoaded()
         if (headersByUrl.isEmpty()) return false
         val normalizedUrl = normalizeFeedUrl(feedUrl) ?: return false
         return headersByUrl.containsKey(normalizedUrl)
     }
 
     fun getAuthorizationHeader(url: String): String? {
+        ensureLoaded()
         val urlMap = headersByUrl
         val hostMap = headersByHost
         if (urlMap.isEmpty() && hostMap.isEmpty()) return null
@@ -110,6 +148,7 @@ class PrivateFeedAuthStore private constructor(context: Context) {
     }
 
     fun getAuthorizationHeaderForFeed(feedUrl: String): String? {
+        ensureLoaded()
         val urlMap = headersByUrl
         if (urlMap.isEmpty()) return null
         val normalizedUrl = normalizeFeedUrl(feedUrl) ?: return null
@@ -237,10 +276,14 @@ class PrivateFeedAuthStore private constructor(context: Context) {
     }
 
     private fun getOrCreateKeystoreKey(): SecretKey? {
+        cachedKey?.let { return it }
         return runCatching {
             val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
             val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
-            if (existing != null) return existing
+            if (existing != null) {
+                cachedKey = existing
+                return existing
+            }
 
             val keyGenerator = KeyGenerator.getInstance(
                 KeyProperties.KEY_ALGORITHM_AES,
@@ -255,7 +298,7 @@ class PrivateFeedAuthStore private constructor(context: Context) {
                 .setKeySize(AES_KEY_BITS)
                 .build()
             keyGenerator.init(spec)
-            keyGenerator.generateKey()
+            keyGenerator.generateKey().also { cachedKey = it }
         }.getOrNull()
     }
 

@@ -128,6 +128,12 @@ object ContentLanguageFilter {
     private val SUPPORTED_BY_CODE: Map<String, ContentLanguageOption> =
         SUPPORTED_LANGUAGES.associateBy { it.code }
 
+    fun optionFor(code: String?): ContentLanguageOption? {
+        val clean = code?.trim()?.lowercase(Locale.ROOT) ?: return null
+        if (clean.isEmpty()) return null
+        return SUPPORTED_BY_CODE[clean]
+    }
+
     private val DIACRITICS_REGEX = Regex("\\p{InCombiningDiacriticalMarks}+")
     private val MULTI_VALUE_DELIMITERS = charArrayOf(',', ';', '/', '|')
 

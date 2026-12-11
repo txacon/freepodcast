@@ -106,4 +106,94 @@ class RssAndOpmlParserTest {
         assertEquals(podcastUrl, outline.getAttribute("xmlUrl"))
         assertEquals(podcastSite, outline.getAttribute("htmlUrl"))
     }
+
+    @Test
+    fun opmlExport_excludesPrivatePodcastsAndAudiobooksWhenIncludePrivateIsFalse() {
+        val subscriptions = listOf(
+            SubscriptionEntity(
+                sourceType = SourceType.PODCAST,
+                title = "Public Show",
+                feedUrl = "https://example.com/public.xml",
+                isPrivate = false,
+            ),
+            SubscriptionEntity(
+                sourceType = SourceType.PODCAST,
+                title = "Secret Member Feed",
+                feedUrl = "https://user:token@example.com/private.xml",
+                isPrivate = true,
+            ),
+            SubscriptionEntity(
+                sourceType = SourceType.AUDIOBOOK,
+                title = "Moby Dick",
+                feedUrl = "https://archive.org/details/moby_dick",
+                isPrivate = false,
+            ),
+            SubscriptionEntity(
+                sourceType = SourceType.RADIO,
+                title = "Chill Radio",
+                feedUrl = "https://radio.example.com/chill",
+                streamUrl = "https://radio.example.com/chill.mp3",
+            ),
+        )
+
+        val xml = OpmlParser.export(subscriptions, includePrivate = false)
+
+        assertTrue(xml.contains("Public Show"))
+        assertFalse(xml.contains("Secret Member Feed"))
+        assertFalse(xml.contains("private.xml"))
+        assertFalse(xml.contains("Moby Dick"))
+        assertFalse(xml.contains("Chill Radio"))
+
+        val doc = DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder()
+            .parse(InputSource(StringReader(xml)))
+        val outlines = doc.getElementsByTagName("outline")
+        assertEquals(1, outlines.length)
+        assertEquals("Public Show", (outlines.item(0) as Element).getAttribute("title"))
+    }
+
+    @Test
+    fun opmlExport_includePrivateIncludesPrivatePodcastsWhileExcludingRadiosAndAudiobooks() {
+        val subscriptions = listOf(
+            SubscriptionEntity(
+                sourceType = SourceType.PODCAST,
+                title = "Public Show",
+                feedUrl = "https://example.com/public.xml",
+                isPrivate = false,
+            ),
+            SubscriptionEntity(
+                sourceType = SourceType.PODCAST,
+                title = "Secret Member Feed",
+                feedUrl = "https://user:token@example.com/private.xml",
+                isPrivate = true,
+            ),
+            SubscriptionEntity(
+                sourceType = SourceType.AUDIOBOOK,
+                title = "Moby Dick",
+                feedUrl = "https://archive.org/details/moby_dick",
+                isPrivate = true,
+            ),
+            SubscriptionEntity(
+                sourceType = SourceType.RADIO,
+                title = "Chill Radio",
+                feedUrl = "https://radio.example.com/chill",
+                streamUrl = "https://radio.example.com/chill.mp3",
+            ),
+        )
+
+        val xml = OpmlParser.export(subscriptions, includePrivate = true)
+
+        assertTrue(xml.contains("Public Show"))
+        assertTrue(xml.contains("Secret Member Feed"))
+        assertFalse(xml.contains("Moby Dick"))
+        assertFalse(xml.contains("Chill Radio"))
+
+        val doc = DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder()
+            .parse(InputSource(StringReader(xml)))
+        val outlines = doc.getElementsByTagName("outline")
+        assertEquals(2, outlines.length)
+        assertEquals("Public Show", (outlines.item(0) as Element).getAttribute("title"))
+        assertEquals("Secret Member Feed", (outlines.item(1) as Element).getAttribute("title"))
+    }
 }

@@ -19,6 +19,7 @@ import com.freepodcast.data.local.db.entity.SubscriptionEntity
 import com.freepodcast.data.remote.rss.ParsedFeed
 import com.freepodcast.data.remote.rss.RssFeedParser
 import com.freepodcast.data.repository.LibraryRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -138,9 +139,11 @@ class FeedSyncWorker(
 
         cleanupPlayedDownloads(db)
 
-        val episodeDao = db.episodeDao()
-        for (podcast in podcasts) {
-            episodeDao.pruneOldEpisodes(podcast.id, MAX_EPISODES_PER_PODCAST)
+        db.withTransaction {
+            val episodeDao = db.episodeDao()
+            for (podcast in podcasts) {
+                episodeDao.pruneOldEpisodes(podcast.id, MAX_EPISODES_PER_PODCAST)
+            }
         }
         db.performMaintenance()
 
@@ -173,6 +176,8 @@ class FeedSyncWorker(
                     else -> FetchResult.PermanentSkip
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             FetchResult.TransientError
         }

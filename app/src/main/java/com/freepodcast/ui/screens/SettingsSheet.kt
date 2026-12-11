@@ -66,15 +66,20 @@ import com.freepodcast.core.settings.HomeLayoutMode
 import com.freepodcast.core.settings.HomeSortMode
 import com.freepodcast.core.stats.ListeningStats
 import com.freepodcast.core.system.BatteryRestrictionStatus
-import com.freepodcast.core.system.OemVendor
 import com.freepodcast.data.remote.directory.ContentLanguageFilter
+import com.freepodcast.ui.components.ContentLanguagesDialog
 import com.freepodcast.ui.components.StudioBrandWordmark
 import com.freepodcast.ui.components.StudioCircularIconButton
+import com.freepodcast.ui.components.StudioFeedbackBanner
 import com.freepodcast.ui.components.StudioHairlineDivider
 import com.freepodcast.ui.components.StudioIcons
 import com.freepodcast.ui.components.StudioPillChip
 import com.freepodcast.ui.components.StudioSectionLabel
 import com.freepodcast.ui.components.StudioUtilityPill
+import com.freepodcast.ui.components.batteryGuidanceRes
+import com.freepodcast.ui.components.formatCompactHoursMinutes
+import com.freepodcast.ui.components.formatCompactStorageSize
+import com.freepodcast.ui.components.labelRes
 import com.freepodcast.ui.theme.StudioColors
 import java.util.Locale
 import kotlin.math.abs
@@ -127,14 +132,18 @@ fun SettingsModalSheet(
     onOpenLanguageSettings: () -> Unit,
     onUpdateContentLanguages: (Set<String>) -> Unit,
     onOpenBatterySettings: () -> Unit,
-    onGenerateDiagnosticReport: () -> String,
+    diagnosticReportPreview: String?,
+    onRequestDiagnosticReport: () -> Unit,
+    onDismissDiagnosticReport: () -> Unit,
     onShareDiagnosticReport: (String) -> Unit,
     onCopyDiagnosticReport: (String) -> Unit,
     onClearDiagnosticLog: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var reportPreviewText by remember { mutableStateOf<String?>(null) }
     var showContentLanguagesDialog by remember { mutableStateOf(false) }
+    val effectiveLanguages = remember(settings.contentLanguages, settings.useAllContentLanguages) {
+        settings.effectiveContentLanguages()
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -179,44 +188,10 @@ fun SettingsModalSheet(
                 )
             }
 
-            if (!settingsFeedbackMessage.isNullOrBlank()) {
-                Surface(
-                    color = StudioColors.SurfaceElevated,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, StudioColors.Amber.copy(alpha = 0.65f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CheckCircle,
-                            contentDescription = null,
-                            tint = StudioColors.Amber,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = settingsFeedbackMessage,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = StudioColors.TextPrimary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        StudioCircularIconButton(
-                            icon = Icons.Outlined.Close,
-                            contentDescription = stringResource(R.string.label_close),
-                            onClick = onDismissFeedback,
-                            size = 26.dp,
-                            iconSize = 14.dp,
-                        )
-                    }
-                }
-            }
+            StudioFeedbackBanner(
+                message = settingsFeedbackMessage,
+                onDismiss = onDismissFeedback,
+            )
 
             LazyColumn(
                 modifier = Modifier.fillMaxWidth(),
@@ -284,6 +259,7 @@ fun SettingsModalSheet(
                 item(key = "appearance") {
                     AppearanceSectionCard(
                         settings = settings,
+                        effectiveContentLanguages = effectiveLanguages,
                         onSetThemeMode = onSetThemeMode,
                         onSetHomeLayoutMode = onSetHomeLayoutMode,
                         onSetHomeSortMode = onSetHomeSortMode,
@@ -294,9 +270,7 @@ fun SettingsModalSheet(
 
                 item(key = "diagnostics") {
                     DiagnosticsSectionCard(
-                        onPreviewReport = {
-                            reportPreviewText = onGenerateDiagnosticReport()
-                        },
+                        onPreviewReport = onRequestDiagnosticReport,
                         onClearDiagnosticLog = onClearDiagnosticLog,
                     )
                 }
@@ -304,24 +278,21 @@ fun SettingsModalSheet(
         }
     }
 
-    reportPreviewText?.let { reportText ->
+    diagnosticReportPreview?.let { reportText ->
         DiagnosticReportPreviewDialog(
             reportText = reportText,
             onShare = {
                 onShareDiagnosticReport(reportText)
-                reportPreviewText = null
+                onDismissDiagnosticReport()
             },
             onCopy = { onCopyDiagnosticReport(reportText) },
-            onDismiss = { reportPreviewText = null },
+            onDismiss = onDismissDiagnosticReport,
         )
     }
 
     if (showContentLanguagesDialog) {
-        val currentContentLanguages = remember(settings.contentLanguages, settings.useAllContentLanguages) {
-            settings.effectiveContentLanguages()
-        }
         ContentLanguagesDialog(
-            selectedLanguages = currentContentLanguages,
+            selectedLanguages = effectiveLanguages,
             onDismiss = { showContentLanguagesDialog = false },
             onApply = onUpdateContentLanguages,
         )
@@ -334,13 +305,7 @@ private fun OemBatteryStatusCard(
     onOpenBatterySettings: () -> Unit,
 ) {
     if (status.shouldWarnUser) {
-        val guidanceRes = when (status.vendor) {
-            OemVendor.HONOR_HUAWEI -> R.string.oem_battery_banner_body_honor
-            OemVendor.XIAOMI -> R.string.oem_battery_banner_body_xiaomi
-            OemVendor.SAMSUNG -> R.string.oem_battery_banner_body_samsung
-            OemVendor.OPPO_REALME_ONEPLUS -> R.string.oem_battery_banner_body_oppo
-            OemVendor.VIVO, OemVendor.OTHER -> R.string.oem_battery_banner_body_generic
-        }
+        val guidanceRes = status.vendor.batteryGuidanceRes()
         Surface(
             color = StudioColors.SurfaceElevated,
             shape = RoundedCornerShape(14.dp),
@@ -509,13 +474,8 @@ private fun NetworkSectionCard(
             )
             SettingsChipWrapRow {
                 BufferProfile.entries.forEach { profile ->
-                    val labelRes = when (profile) {
-                        BufferProfile.BATTERY_SAVER -> R.string.settings_buffer_battery
-                        BufferProfile.LOW_COVERAGE -> R.string.settings_buffer_low_coverage
-                        BufferProfile.LOW_DATA -> R.string.settings_buffer_low_data
-                    }
                     StudioPillChip(
-                        label = stringResource(labelRes),
+                        label = stringResource(profile.labelRes()),
                         selected = settings.bufferProfile == profile,
                         onClick = { onSetBufferProfile(profile) },
                     )
@@ -710,12 +670,7 @@ private fun BackupSectionCard(
         }
     }
     val formattedSize = remember(autoBackupStatus.sizeBytes) {
-        val bytes = autoBackupStatus.sizeBytes
-        when {
-            bytes <= 0L -> "0 KB"
-            bytes < 1024L * 1024L -> "${(bytes / 1024L).coerceAtLeast(1L)} KB"
-            else -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
-        }
+        formatCompactStorageSize(autoBackupStatus.sizeBytes)
     }
 
     SettingsSectionBlock(title = stringResource(R.string.settings_section_backup)) {
@@ -842,8 +797,12 @@ private fun BackupSectionCard(
 private fun LocalStatsSectionCard(
     stats: ListeningStats,
 ) {
-    val listenedText = remember(stats.totalListenedMs) { formatCompactHoursMinutes(stats.totalListenedMs) }
-    val savedText = remember(stats.timeSavedMs) { formatCompactHoursMinutes(stats.timeSavedMs) }
+    val listenedText = remember(stats.totalListenedMs) {
+        formatCompactHoursMinutes((stats.totalListenedMs / 60_000L).coerceAtLeast(0L))
+    }
+    val savedText = remember(stats.timeSavedMs) {
+        formatCompactHoursMinutes((stats.timeSavedMs / 60_000L).coerceAtLeast(0L))
+    }
 
     SettingsSectionBlock(title = stringResource(R.string.settings_section_stats)) {
         Column(
@@ -885,20 +844,10 @@ private fun LocalStatsSectionCard(
     }
 }
 
-private fun formatCompactHoursMinutes(durationMs: Long): String {
-    val totalMinutes = (durationMs / 60_000L).coerceAtLeast(0L)
-    val hours = totalMinutes / 60L
-    val mins = totalMinutes % 60L
-    return when {
-        hours > 0L && mins > 0L -> "${hours}h ${mins}m"
-        hours > 0L -> "${hours}h"
-        else -> "${mins}m"
-    }
-}
-
 @Composable
 private fun AppearanceSectionCard(
     settings: AppSettings,
+    effectiveContentLanguages: Set<String>,
     onSetThemeMode: (AppThemeMode) -> Unit,
     onSetHomeLayoutMode: (HomeLayoutMode) -> Unit,
     onSetHomeSortMode: (HomeSortMode) -> Unit,
@@ -977,17 +926,13 @@ private fun AppearanceSectionCard(
             onActionClick = onOpenLanguageSettings,
         )
         StudioHairlineDivider()
-        val effectiveContentLanguages = remember(settings.contentLanguages, settings.useAllContentLanguages) {
-            settings.effectiveContentLanguages()
-        }
         val contentLanguagesSummary = if (effectiveContentLanguages.isEmpty()) {
             stringResource(R.string.content_languages_all)
         } else {
-            val byCode = ContentLanguageFilter.SUPPORTED_LANGUAGES.associateBy { it.code }
             effectiveContentLanguages
                 .sorted()
                 .joinToString(" · ") { code ->
-                    byCode[code]?.nativeName ?: code.uppercase(Locale.ROOT)
+                    ContentLanguageFilter.optionFor(code)?.nativeName ?: code.uppercase(Locale.ROOT)
                 }
         }
         SettingsActionRow(
