@@ -105,6 +105,7 @@ import com.freepodcast.ui.components.StudioPillChip
 import com.freepodcast.ui.components.StudioSectionLabel
 import com.freepodcast.ui.components.StudioUtilityPill
 import com.freepodcast.ui.components.formatCompactEpisodeDate
+import com.freepodcast.ui.components.studioHorizontalFadeEdge
 import com.freepodcast.ui.theme.StudioColors
 import java.util.Locale
 
@@ -280,6 +281,13 @@ fun ExploreScreen(
                     modifier = Modifier.weight(1f),
                 )
                 ExploreSourcesMenuButton(
+                    languageSummary = formatCompactLanguageBadge(
+                        selectedContentLanguages = selectedContentLanguages,
+                        isUsingAllLanguagesTemp = isUsingAllLanguagesTemp,
+                        allLabel = stringResource(R.string.content_languages_all_short),
+                    ),
+                    hasLanguageFilter = selectedContentLanguages.isNotEmpty() && !isUsingAllLanguagesTemp,
+                    onOpenLanguageDialog = { showContentLanguagesDialog = true },
                     onAddUrl = { showAddSourceDialog = true },
                     onImport = { importOpmlLauncher.launch(arrayOf("*/*")) },
                     onExport = { showExportDialog = true },
@@ -292,6 +300,7 @@ fun ExploreScreen(
                 selectedContentLanguages = selectedContentLanguages,
                 isUsingAllLanguagesTemp = isUsingAllLanguagesTemp,
                 onOpenLanguageDialog = { showContentLanguagesDialog = true },
+                showLanguagePill = false,
                 modifier = Modifier.fillMaxWidth(),
             )
             ExploreCategorySubFilterRow(
@@ -591,6 +600,9 @@ private fun SourceLoadStage.readableName(): String = when (this) {
 
 @Composable
 private fun ExploreSourcesMenuButton(
+    languageSummary: String,
+    hasLanguageFilter: Boolean,
+    onOpenLanguageDialog: () -> Unit,
     onAddUrl: () -> Unit,
     onImport: () -> Unit,
     onExport: () -> Unit,
@@ -610,6 +622,27 @@ private fun ExploreSourcesMenuButton(
             onDismissRequest = { menuExpanded = false },
             containerColor = StudioColors.SurfaceElevated,
         ) {
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        text = "${stringResource(R.string.content_languages_title)} ($languageSummary)",
+                        color = StudioColors.TextPrimary,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = StudioIcons.Language,
+                        contentDescription = null,
+                        tint = if (hasLanguageFilter) StudioColors.Amber else StudioColors.TextSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+                onClick = {
+                    menuExpanded = false
+                    onOpenLanguageDialog()
+                },
+            )
+            StudioHairlineDivider(modifier = Modifier.padding(vertical = 4.dp))
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.action_add_url)) },
                 leadingIcon = {
@@ -699,8 +732,13 @@ private fun PodcastQuickFilterRow(
     onSelect: (PodcastQuickFilter) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val scrollState = rememberScrollState()
+    val backgroundColor = MaterialTheme.colorScheme.background
+
     Row(
-        modifier = modifier.horizontalScroll(rememberScrollState()),
+        modifier = modifier
+            .studioHorizontalFadeEdge(scrollState, backgroundColor)
+            .horizontalScroll(scrollState),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -757,8 +795,13 @@ private fun RadioQuickFilterRow(
 ) {
     var qualityMenuExpanded by remember { mutableStateOf(false) }
 
+    val scrollState = rememberScrollState()
+    val backgroundColor = MaterialTheme.colorScheme.background
+
     Row(
-        modifier = modifier.horizontalScroll(rememberScrollState()),
+        modifier = modifier
+            .studioHorizontalFadeEdge(scrollState, backgroundColor)
+            .horizontalScroll(scrollState),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1235,6 +1278,17 @@ private fun ExploreSearchField(
     )
 }
 
+private fun formatCompactLanguageBadge(
+    selectedContentLanguages: Set<String>,
+    isUsingAllLanguagesTemp: Boolean,
+    allLabel: String,
+): String {
+    if (selectedContentLanguages.isEmpty() || isUsingAllLanguagesTemp) return allLabel
+    val sorted = selectedContentLanguages.sorted()
+    val head = sorted.take(2).joinToString("·") { it.uppercase(Locale.ROOT) }
+    return if (sorted.size > 2) "$head+${sorted.size - 2}" else head
+}
+
 @Composable
 private fun ExploreFilterChipsRow(
     filter: ExploreFilter,
@@ -1242,18 +1296,26 @@ private fun ExploreFilterChipsRow(
     selectedContentLanguages: Set<String>,
     isUsingAllLanguagesTemp: Boolean,
     onOpenLanguageDialog: () -> Unit,
+    showLanguagePill: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val languageChipLabel = if (selectedContentLanguages.isEmpty() || isUsingAllLanguagesTemp) {
-        stringResource(R.string.content_languages_all_short)
+    val languageChipLabel = if (showLanguagePill) {
+        formatCompactLanguageBadge(
+            selectedContentLanguages = selectedContentLanguages,
+            isUsingAllLanguagesTemp = isUsingAllLanguagesTemp,
+            allLabel = stringResource(R.string.content_languages_all_short),
+        )
     } else {
-        val sorted = selectedContentLanguages.sorted()
-        val head = sorted.take(2).joinToString("·") { it.uppercase(Locale.ROOT) }
-        if (sorted.size > 2) "$head+${sorted.size - 2}" else head
+        ""
     }
 
+    val scrollState = rememberScrollState()
+    val backgroundColor = MaterialTheme.colorScheme.background
+
     Row(
-        modifier = modifier.horizontalScroll(rememberScrollState()),
+        modifier = modifier
+            .studioHorizontalFadeEdge(scrollState, backgroundColor)
+            .horizontalScroll(scrollState),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1277,12 +1339,14 @@ private fun ExploreFilterChipsRow(
             selected = filter == ExploreFilter.AUDIOBOOKS,
             onClick = { onFilterChange(ExploreFilter.AUDIOBOOKS) },
         )
-        StudioUtilityPill(
-            label = languageChipLabel,
-            leadingIcon = StudioIcons.Language,
-            highlighted = selectedContentLanguages.isNotEmpty() && !isUsingAllLanguagesTemp,
-            onClick = onOpenLanguageDialog,
-        )
+        if (showLanguagePill) {
+            StudioUtilityPill(
+                label = languageChipLabel,
+                leadingIcon = StudioIcons.Language,
+                highlighted = selectedContentLanguages.isNotEmpty() && !isUsingAllLanguagesTemp,
+                onClick = onOpenLanguageDialog,
+            )
+        }
     }
 }
 
@@ -1293,8 +1357,13 @@ private fun ExploreUtilityPillsRow(
     onExport: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val scrollState = rememberScrollState()
+    val backgroundColor = MaterialTheme.colorScheme.background
+
     Row(
-        modifier = modifier.horizontalScroll(rememberScrollState()),
+        modifier = modifier
+            .studioHorizontalFadeEdge(scrollState, backgroundColor)
+            .horizontalScroll(scrollState),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -103,6 +103,7 @@ import com.freepodcast.ui.components.StudioFeedbackBanner
 import com.freepodcast.ui.components.StudioHairlineDivider
 import com.freepodcast.ui.components.StudioIcons
 import com.freepodcast.ui.components.StudioLiveBadge
+import com.freepodcast.ui.components.studioHorizontalFadeEdge
 import com.freepodcast.ui.components.StudioPillChip
 import com.freepodcast.ui.components.StudioUtilityPill
 import com.freepodcast.ui.components.batteryGuidanceRes
@@ -271,6 +272,7 @@ fun HomeScreen(
                 )
                 HomeFilterChipsRow(
                     filter = filter,
+                    showAudiobooks = subscriptionCatalog.hasAudiobooks || filter == HomeFilter.AUDIOBOOKS,
                     onFilterChange = onFilterChange,
                     modifier = Modifier.weight(1f),
                 )
@@ -343,32 +345,29 @@ fun HomeScreen(
                         quickSheet = HomeQuickSheet.DOWNLOADS
                     },
                     onOpenSettings = onOpenSettings,
+                    trailingOverflow = {
+                        HomeViewOptionsButton(
+                            homeLayoutMode = homeLayoutMode,
+                            homeSortMode = homeSortMode,
+                            isReorderMode = isReorderMode,
+                            canReorder = !subscriptionCatalog.isEmpty,
+                            onSetHomeLayoutMode = onSetHomeLayoutMode,
+                            onSetHomeSortMode = onSetHomeSortMode,
+                            onToggleReorderMode = toggleReorderMode,
+                        )
+                    },
                     modifier = Modifier.weight(1f),
                 )
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            Row(
+            HomeFilterChipsRow(
+                filter = filter,
+                showAudiobooks = subscriptionCatalog.hasAudiobooks || filter == HomeFilter.AUDIOBOOKS,
+                onFilterChange = onFilterChange,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                HomeFilterChipsRow(
-                    filter = filter,
-                    onFilterChange = onFilterChange,
-                    modifier = Modifier.weight(1f),
-                )
-                HomeViewOptionsButton(
-                    homeLayoutMode = homeLayoutMode,
-                    homeSortMode = homeSortMode,
-                    isReorderMode = isReorderMode,
-                    canReorder = !subscriptionCatalog.isEmpty,
-                    onSetHomeLayoutMode = onSetHomeLayoutMode,
-                    onSetHomeSortMode = onSetHomeSortMode,
-                    onToggleReorderMode = toggleReorderMode,
-                )
-            }
+            )
 
             Spacer(modifier = Modifier.height(14.dp))
         }
@@ -1138,17 +1137,21 @@ private fun HomeUtilityPillsRow(
     onOpenHistory: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
+    trailingOverflow: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val pillsScrollState = rememberScrollState()
+    val backgroundColor = MaterialTheme.colorScheme.background
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             modifier = Modifier
                 .weight(1f, fill = false)
-                .horizontalScroll(rememberScrollState()),
+                .studioHorizontalFadeEdge(pillsScrollState, backgroundColor)
+                .horizontalScroll(pillsScrollState),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1168,6 +1171,7 @@ private fun HomeUtilityPillsRow(
                 highlighted = quickSheet == HomeQuickSheet.DOWNLOADS,
             )
         }
+        trailingOverflow?.invoke()
         StudioCircularIconButton(
             icon = Icons.Outlined.Settings,
             contentDescription = stringResource(R.string.action_settings),
@@ -1240,11 +1244,16 @@ private fun HistoryItemRow(
 @Composable
 private fun HomeFilterChipsRow(
     filter: HomeFilter,
+    showAudiobooks: Boolean,
     onFilterChange: (HomeFilter) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val scrollState = rememberScrollState()
+    val backgroundColor = MaterialTheme.colorScheme.background
     Row(
-        modifier = modifier.horizontalScroll(rememberScrollState()),
+        modifier = modifier
+            .studioHorizontalFadeEdge(scrollState, backgroundColor)
+            .horizontalScroll(scrollState),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         StudioPillChip(
@@ -1267,11 +1276,13 @@ private fun HomeFilterChipsRow(
             selected = filter == HomeFilter.PODCASTS,
             onClick = { onFilterChange(HomeFilter.PODCASTS) },
         )
-        StudioPillChip(
-            label = stringResource(R.string.filter_audiobooks),
-            selected = filter == HomeFilter.AUDIOBOOKS,
-            onClick = { onFilterChange(HomeFilter.AUDIOBOOKS) },
-        )
+        if (showAudiobooks) {
+            StudioPillChip(
+                label = stringResource(R.string.filter_audiobooks),
+                selected = filter == HomeFilter.AUDIOBOOKS,
+                onClick = { onFilterChange(HomeFilter.AUDIOBOOKS) },
+            )
+        }
     }
 }
 
