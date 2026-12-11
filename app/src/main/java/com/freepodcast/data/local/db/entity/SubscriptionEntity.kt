@@ -8,6 +8,7 @@ import androidx.room.PrimaryKey
 enum class SourceType {
     PODCAST,
     RADIO,
+    AUDIOBOOK,
 }
 
 @Entity(
@@ -18,6 +19,7 @@ enum class SourceType {
         Index(value = ["title"]),
         Index(value = ["auto_cleanup_played"]),
         Index(value = ["is_favorite"]),
+        Index(value = ["custom_order", "title"]),
     ],
 )
 data class SubscriptionEntity(
@@ -77,6 +79,12 @@ data class SubscriptionEntity(
 
     @ColumnInfo(name = "preferred_speed")
     val preferredSpeed: Float? = null,
+
+    @ColumnInfo(name = "custom_order", defaultValue = "0")
+    val customOrder: Int = 0,
+
+    @ColumnInfo(name = "is_private", defaultValue = "0")
+    val isPrivate: Boolean = false,
 
     @ColumnInfo(name = "created_at")
     val createdAt: Long = System.currentTimeMillis(),

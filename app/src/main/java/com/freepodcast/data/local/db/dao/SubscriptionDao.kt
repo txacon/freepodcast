@@ -11,10 +11,10 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface SubscriptionDao {
 
-    @Query("SELECT * FROM subscriptions ORDER BY title ASC")
+    @Query("SELECT * FROM subscriptions ORDER BY custom_order ASC, title ASC")
     fun observeAll(): Flow<List<SubscriptionEntity>>
 
-    @Query("SELECT * FROM subscriptions ORDER BY title ASC")
+    @Query("SELECT * FROM subscriptions ORDER BY custom_order ASC, title ASC")
     suspend fun getAll(): List<SubscriptionEntity>
 
     @Query("SELECT * FROM subscriptions WHERE source_type = :type")
@@ -81,6 +81,15 @@ interface SubscriptionDao {
 
     @Query("UPDATE subscriptions SET preferred_speed = :speed WHERE id = :id")
     suspend fun setPreferredSpeed(id: Long, speed: Float?)
+
+    @Query("UPDATE subscriptions SET custom_order = :order WHERE id = :id")
+    suspend fun updateCustomOrder(id: Long, order: Int)
+
+    @Query("SELECT MAX(custom_order) FROM subscriptions")
+    suspend fun getMaxCustomOrder(): Int?
+
+    @Query("UPDATE subscriptions SET is_private = :isPrivate WHERE id = :id")
+    suspend fun setPrivate(id: Long, isPrivate: Boolean)
 
     @Query("DELETE FROM subscriptions WHERE id = :id")
     suspend fun deleteById(id: Long)

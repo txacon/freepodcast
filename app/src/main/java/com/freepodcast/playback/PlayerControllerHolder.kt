@@ -13,6 +13,9 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
+import com.freepodcast.core.diagnostics.DiagnosticLogBuffer
+import com.freepodcast.core.diagnostics.UserErrorKind
+import com.freepodcast.core.diagnostics.UserErrorMapper
 import com.freepodcast.data.local.db.entity.EpisodeEntity
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
 import com.freepodcast.data.repository.PlayableEpisodePayload
@@ -60,6 +63,7 @@ data class PlayerUiState(
     val sleepTimerMode: SleepTimerMode = SleepTimerMode.Off,
     val liveMetadata: LiveStreamMetadata = LiveStreamMetadata(),
     val errorMessage: String? = null,
+    val errorKind: UserErrorKind? = null,
 )
 
 /**
@@ -98,11 +102,18 @@ class PlayerControllerHolder(
         override fun onPlaybackStateChanged(playbackState: Int) = syncFromPlayer()
         override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) = syncFromPlayer()
         override fun onPlayerError(error: PlaybackException) {
+            val kind = UserErrorMapper.classifyPlaybackError(error.errorCode)
+            DiagnosticLogBuffer.getInstance(appContext).record(
+                "PLAYER",
+                error.errorCodeName,
+                error.cause?.javaClass?.simpleName.orEmpty(),
+            )
             _uiState.update {
                 it.copy(
                     isPlaying = false,
                     isBuffering = false,
-                    errorMessage = "Error al reproducir (${error.errorCodeName})",
+                    errorKind = kind,
+                    errorMessage = null,
                 )
             }
         }
@@ -143,7 +154,7 @@ class PlayerControllerHolder(
     }
 
     fun clearError() {
-        _uiState.update { it.copy(errorMessage = null) }
+        _uiState.update { it.copy(errorMessage = null, errorKind = null) }
     }
 
     fun playEpisode(
@@ -152,7 +163,7 @@ class PlayerControllerHolder(
         playableUri: String,
     ) {
         val mc = controller ?: return
-        _uiState.update { it.copy(errorMessage = null) }
+        _uiState.update { it.copy(errorMessage = null, errorKind = null) }
         val mediaItem = buildEpisodeMediaItem(
             PlayableEpisodePayload(
                 episode = episode,
@@ -175,7 +186,7 @@ class PlayerControllerHolder(
         chaptersUrl: String? = null,
     ) {
         val mc = controller ?: return
-        _uiState.update { it.copy(errorMessage = null) }
+        _uiState.update { it.copy(errorMessage = null, errorKind = null) }
         val extras = Bundle().apply {
             putBoolean(FreePodcastMediaService.EXTRA_IS_LIVE_RADIO, false)
             putString(FreePodcastMediaService.EXTRA_DESCRIPTION_HTML, descriptionHtml)
@@ -209,7 +220,7 @@ class PlayerControllerHolder(
     fun playQueue(payloads: List<PlayableEpisodePayload>, startIndex: Int = 0) {
         val mc = controller ?: return
         if (payloads.isEmpty()) return
-        _uiState.update { it.copy(errorMessage = null) }
+        _uiState.update { it.copy(errorMessage = null, errorKind = null) }
         val safeIndex = startIndex.coerceIn(0, payloads.lastIndex)
         val items = payloads.map(::buildEpisodeMediaItem)
         val startPos = payloads[safeIndex].episode.playbackPositionMs.coerceAtLeast(0L)
@@ -270,7 +281,7 @@ class PlayerControllerHolder(
     fun jumpToQueueIndex(index: Int) {
         val mc = controller ?: return
         if (!_uiState.value.isLiveRadio && index in 0 until mc.mediaItemCount) {
-            _uiState.update { it.copy(errorMessage = null) }
+            _uiState.update { it.copy(errorMessage = null, errorKind = null) }
             mc.seekToDefaultPosition(index)
             if (mc.playbackState == Player.STATE_IDLE) {
                 mc.prepare()
@@ -327,7 +338,7 @@ class PlayerControllerHolder(
 
     fun playRadioStation(title: String, subtitle: String, streamUrl: String, artworkUrl: String?) {
         val mc = controller ?: return
-        _uiState.update { it.copy(errorMessage = null) }
+        _uiState.update { it.copy(errorMessage = null, errorKind = null) }
         val extras = Bundle().apply {
             putBoolean(FreePodcastMediaService.EXTRA_IS_LIVE_RADIO, true)
             putString(FreePodcastMediaService.EXTRA_STREAM_URL, streamUrl)
@@ -370,7 +381,7 @@ class PlayerControllerHolder(
         if (mc.isPlaying) {
             mc.pause()
         } else {
-            _uiState.update { it.copy(errorMessage = null) }
+            _uiState.update { it.copy(errorMessage = null, errorKind = null) }
             if (mc.playbackState == Player.STATE_IDLE && mc.mediaItemCount > 0) {
                 mc.prepare()
             }
@@ -528,6 +539,8 @@ class PlayerControllerHolder(
                 durationMs = if (isLive) 0L else mc.duration.coerceAtLeast(0L),
                 playbackSpeed = mc.playbackParameters.speed,
                 liveMetadata = updatedLiveMetadata,
+                errorKind = if (mc.isPlaying) null else current.errorKind,
+                errorMessage = if (mc.isPlaying) null else current.errorMessage,
             )
         }
     }

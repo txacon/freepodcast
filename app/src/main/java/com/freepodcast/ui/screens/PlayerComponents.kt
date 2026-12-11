@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.freepodcast.R
+import com.freepodcast.core.diagnostics.UserErrorMapper
 import com.freepodcast.data.local.db.dao.QueueEpisodeItem
 import com.freepodcast.data.local.db.entity.BookmarkEntity
 import com.freepodcast.data.repository.EpisodeChapter
@@ -353,6 +354,9 @@ private fun PlayerControlsPane(
     seekBackSeconds: Int,
     seekForwardSeconds: Int,
 ) {
+    val playbackErrorText = state.errorKind?.let { stringResource(UserErrorMapper.messageRes(it)) }
+        ?: state.errorMessage
+
     if (!state.hasMedia) {
         Column(
             modifier = Modifier
@@ -361,9 +365,9 @@ private fun PlayerControlsPane(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            if (state.errorMessage != null) {
+            if (playbackErrorText != null) {
                 PlaybackErrorBanner(
-                    message = state.errorMessage,
+                    message = playbackErrorText,
                     onRetry = {
                         onClearError()
                         onTogglePlayPause()
@@ -426,9 +430,9 @@ private fun PlayerControlsPane(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (state.errorMessage != null) {
+                if (playbackErrorText != null) {
                     PlaybackErrorBanner(
-                        message = state.errorMessage,
+                        message = playbackErrorText,
                         onRetry = {
                             onClearError()
                             onTogglePlayPause()
@@ -490,9 +494,9 @@ private fun PlayerControlsPane(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            if (state.errorMessage != null) {
+            if (playbackErrorText != null) {
                 PlaybackErrorBanner(
-                    message = state.errorMessage,
+                    message = playbackErrorText,
                     onRetry = {
                         onClearError()
                         onTogglePlayPause()
@@ -501,7 +505,7 @@ private fun PlayerControlsPane(
                 )
             }
 
-            val artWidthFraction = if (state.errorMessage != null) 0.56f else 0.70f
+            val artWidthFraction = if (playbackErrorText != null) 0.56f else 0.70f
             PlayerArtworkWithGlow(
                 artworkUrl = state.artworkUrl,
                 contentDescription = state.title,
