@@ -407,4 +407,27 @@
     <string name="explore_loading_more">Chargement de plus de résultats…</string>
     <string name="explore_no_more_results">Aucun autre résultat</string>
     <string name="preview_load_more_episodes">Charger plus d\'épisodes</string>
+    <string name="home_continue_listening">Continuer l\'écoute</string>
+    <string name="action_search_library">Rechercher dans la bibliothèque</string>
+    <string name="local_search_hint">Rechercher abonnements et épisodes…</string>
+    <string name="local_search_section_subscriptions">Abonnements</string>
+    <string name="local_search_section_episodes">Épisodes</string>
+    <string name="local_search_empty_prompt">Saisissez au moins 2 caractères pour rechercher hors ligne dans votre bibliothèque.</string>
+    <string name="local_search_no_results">Aucun résultat dans votre bibliothèque.</string>
+    <string name="action_mark_played">Marquer comme écouté</string>
+    <string name="action_mark_unplayed">Marquer comme non écouté</string>
+    <string name="msg_marked_played">Marqué comme écouté</string>
+    <string name="msg_marked_unplayed">Marqué comme non écouté</string>
+    <string name="action_delete_history_item">Retirer de l\'historique</string>
+    <string name="label_skip_intro_outro">Passer intro/fin</string>
+    <string name="label_skip_intro_outro_active">Passer %1$ds / %2$ds</string>
+    <string name="dialog_skip_intro_outro_title">Passer l\'intro et la fin</string>
+    <string name="dialog_skip_intro_outro_subtitle">Appliqué automatiquement aux épisodes de cette émission. Aucun impact sur la batterie.</string>
+    <string name="label_skip_intro">Passer l\'intro (début)</string>
+    <string name="label_skip_outro">Passer la fin (clôture)</string>
+    <string name="label_skip_off">Non</string>
+    <string name="label_skip_seconds_short">%1$ds</string>
+    <string name="player_timer_repeat_last">Répéter le dernier (%1$d min)</string>
+    <string name="player_timer_extend_five">+5 min</string>
+    <string name="player_timer_quick_hint">Astuce : appuyez longuement sur le minuteur pour activer %1$d min.</string>
 </resources>

@@ -86,6 +86,12 @@ data class SubscriptionEntity(
     @ColumnInfo(name = "is_private", defaultValue = "0")
     val isPrivate: Boolean = false,
 
+    @ColumnInfo(name = "skip_intro_sec", defaultValue = "0")
+    val skipIntroSec: Int = 0,
+
+    @ColumnInfo(name = "skip_outro_sec", defaultValue = "0")
+    val skipOutroSec: Int = 0,
+
     @ColumnInfo(name = "created_at")
     val createdAt: Long = System.currentTimeMillis(),
 )

@@ -407,4 +407,27 @@
     <string name="explore_loading_more">Cargando más resultados…</string>
     <string name="explore_no_more_results">No hay más resultados</string>
     <string name="preview_load_more_episodes">Cargar más episodios</string>
+    <string name="home_continue_listening">Seguir escuchando</string>
+    <string name="action_search_library">Buscar en tu biblioteca</string>
+    <string name="local_search_hint">Buscar suscripciones y episodios…</string>
+    <string name="local_search_section_subscriptions">Suscripciones</string>
+    <string name="local_search_section_episodes">Episodios</string>
+    <string name="local_search_empty_prompt">Escribe al menos 2 caracteres para buscar sin conexión en tu biblioteca.</string>
+    <string name="local_search_no_results">Sin resultados en tu biblioteca.</string>
+    <string name="action_mark_played">Marcar como reproducido</string>
+    <string name="action_mark_unplayed">Marcar como no reproducido</string>
+    <string name="msg_marked_played">Marcado como reproducido</string>
+    <string name="msg_marked_unplayed">Marcado como no reproducido</string>
+    <string name="action_delete_history_item">Quitar del historial</string>
+    <string name="label_skip_intro_outro">Saltar intro/final</string>
+    <string name="label_skip_intro_outro_active">Saltar %1$ds / %2$ds</string>
+    <string name="dialog_skip_intro_outro_title">Saltar intro y final</string>
+    <string name="dialog_skip_intro_outro_subtitle">Se aplica automáticamente a los episodios de este programa. Sin consumo extra.</string>
+    <string name="label_skip_intro">Saltar intro (inicio)</string>
+    <string name="label_skip_outro">Saltar final (cierre)</string>
+    <string name="label_skip_off">No</string>
+    <string name="label_skip_seconds_short">%1$ds</string>
+    <string name="player_timer_repeat_last">Repetir último (%1$d min)</string>
+    <string name="player_timer_extend_five">+5 min</string>
+    <string name="player_timer_quick_hint">Consejo: mantén pulsado el temporizador para activar %1$d min.</string>
 </resources>

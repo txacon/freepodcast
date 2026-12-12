@@ -161,6 +161,8 @@ class PlayerControllerHolder(
         episode: EpisodeEntity,
         podcastTitle: String,
         playableUri: String,
+        skipIntroSec: Int = 0,
+        skipOutroSec: Int = 0,
     ) {
         val mc = controller ?: return
         _uiState.update { it.copy(errorMessage = null, errorKind = null) }
@@ -169,9 +171,16 @@ class PlayerControllerHolder(
                 episode = episode,
                 showTitle = podcastTitle,
                 playableUri = playableUri,
+                skipIntroSec = skipIntroSec,
+                skipOutroSec = skipOutroSec,
             ),
         )
-        mc.setMediaItem(mediaItem, episode.playbackPositionMs.coerceAtLeast(0L))
+        val startPos = EpisodePlaybackBoundsPolicy.resolveStartPositionMs(
+            savedPositionMs = episode.playbackPositionMs,
+            durationMs = episode.durationMs,
+            skipIntroSeconds = skipIntroSec,
+        )
+        mc.setMediaItem(mediaItem, startPos)
         mc.prepare()
         mc.play()
     }
@@ -223,7 +232,12 @@ class PlayerControllerHolder(
         _uiState.update { it.copy(errorMessage = null, errorKind = null) }
         val safeIndex = startIndex.coerceIn(0, payloads.lastIndex)
         val items = payloads.map(::buildEpisodeMediaItem)
-        val startPos = payloads[safeIndex].episode.playbackPositionMs.coerceAtLeast(0L)
+        val target = payloads[safeIndex]
+        val startPos = EpisodePlaybackBoundsPolicy.resolveStartPositionMs(
+            savedPositionMs = target.episode.playbackPositionMs,
+            durationMs = target.episode.durationMs,
+            skipIntroSeconds = target.skipIntroSec,
+        )
         mc.setMediaItems(items, safeIndex, startPos)
         mc.prepare()
         mc.play()
@@ -233,7 +247,12 @@ class PlayerControllerHolder(
         val mc = controller ?: return
         if (mc.mediaItemCount == 0 && payloads.isNotEmpty()) {
             val items = payloads.map(::buildEpisodeMediaItem)
-            val startPos = payloads[0].episode.playbackPositionMs.coerceAtLeast(0L)
+            val target = payloads[0]
+            val startPos = EpisodePlaybackBoundsPolicy.resolveStartPositionMs(
+                savedPositionMs = target.episode.playbackPositionMs,
+                durationMs = target.episode.durationMs,
+                skipIntroSeconds = target.skipIntroSec,
+            )
             mc.setMediaItems(items, 0, startPos)
             syncFromPlayer()
         }
@@ -309,6 +328,8 @@ class PlayerControllerHolder(
             payload.episode.chaptersUrl?.let { putString(FreePodcastMediaService.EXTRA_CHAPTERS_URL, it) }
             putString(FreePodcastMediaService.EXTRA_STREAM_URL, payload.playableUri)
             putBoolean(FreePodcastMediaService.EXTRA_IS_LOCAL_FILE, isLocal)
+            putInt(FreePodcastMediaService.EXTRA_SKIP_INTRO_SEC, payload.skipIntroSec)
+            putInt(FreePodcastMediaService.EXTRA_SKIP_OUTRO_SEC, payload.skipOutroSec)
         }
         val metadata = MediaMetadata.Builder()
             .setTitle(payload.episode.title)
@@ -424,6 +445,16 @@ class PlayerControllerHolder(
         }
         controller?.sendCustomCommand(
             SessionCommand(FreePodcastMediaService.CMD_SET_SLEEP_TIMER, Bundle.EMPTY),
+            args,
+        )
+    }
+
+    fun extendSleepTimerMinutes(extraMinutes: Int = SleepTimerPreferencePolicy.QUICK_EXTEND_MINUTES) {
+        val args = Bundle().apply {
+            putInt(FreePodcastMediaService.ARG_MINUTES, extraMinutes)
+        }
+        controller?.sendCustomCommand(
+            SessionCommand(FreePodcastMediaService.CMD_EXTEND_SLEEP_TIMER, Bundle.EMPTY),
             args,
         )
     }

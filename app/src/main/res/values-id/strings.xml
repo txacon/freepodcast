@@ -407,4 +407,27 @@
     <string name="explore_loading_more">Memuat hasil lainnya…</string>
     <string name="explore_no_more_results">Tidak ada hasil lagi</string>
     <string name="preview_load_more_episodes">Muat lebih banyak episode</string>
+    <string name="home_continue_listening">Lanjut dengarkan</string>
+    <string name="action_search_library">Cari di pustaka</string>
+    <string name="local_search_hint">Cari langganan dan episode…</string>
+    <string name="local_search_section_subscriptions">Langganan</string>
+    <string name="local_search_section_episodes">Episode</string>
+    <string name="local_search_empty_prompt">Ketik minimal 2 karakter untuk mencari secara offline di pustaka Anda.</string>
+    <string name="local_search_no_results">Tidak ada yang cocok di pustaka Anda.</string>
+    <string name="action_mark_played">Tandai sudah diputar</string>
+    <string name="action_mark_unplayed">Tandai belum diputar</string>
+    <string name="msg_marked_played">Ditandai sudah diputar</string>
+    <string name="msg_marked_unplayed">Ditandai belum diputar</string>
+    <string name="action_delete_history_item">Hapus dari riwayat</string>
+    <string name="label_skip_intro_outro">Lewati intro/outro</string>
+    <string name="label_skip_intro_outro_active">Lewati %1$ds / %2$ds</string>
+    <string name="dialog_skip_intro_outro_title">Lewati intro &amp; outro</string>
+    <string name="dialog_skip_intro_outro_subtitle">Diterapkan otomatis ke episode acara ini. Tanpa boros baterai.</string>
+    <string name="label_skip_intro">Lewati intro (awal)</string>
+    <string name="label_skip_outro">Lewati outro (akhir)</string>
+    <string name="label_skip_off">Nonaktif</string>
+    <string name="label_skip_seconds_short">%1$ds</string>
+    <string name="player_timer_repeat_last">Ulangi terakhir (%1$d mnt)</string>
+    <string name="player_timer_extend_five">+5 mnt</string>
+    <string name="player_timer_quick_hint">Tips: tekan lama timer untuk beralih %1$d mnt.</string>
 </resources>

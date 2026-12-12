@@ -29,7 +29,7 @@ import com.freepodcast.data.local.db.entity.SubscriptionEntity
         ListeningHistoryEntity::class,
         BookmarkEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -134,6 +134,16 @@ abstract class FreePodcastDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE subscriptions ADD COLUMN skip_intro_sec INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE subscriptions ADD COLUMN skip_outro_sec INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_episodes_is_played_last_played_at ON episodes(is_played, last_played_at)",
+                )
+            }
+        }
+
         @Volatile
         private var instance: FreePodcastDatabase? = null
 
@@ -144,7 +154,14 @@ abstract class FreePodcastDatabase : RoomDatabase() {
                     FreePodcastDatabase::class.java,
                     DB_NAME,
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7,
+                    )
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .addCallback(
                         object : Callback() {

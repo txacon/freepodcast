@@ -20,6 +20,7 @@ import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.PlayerMessage
 import androidx.media3.extractor.metadata.icy.IcyHeaders
 import androidx.media3.extractor.metadata.icy.IcyInfo
 import androidx.media3.extractor.metadata.id3.ChapterFrame
@@ -92,6 +93,13 @@ class FreePodcastMediaService : MediaLibraryService() {
     private var playingStartedElapsedMs: Long = 0L
     private var liveRadioPausedAtElapsedMs: Long = 0L
     private var liveRadioReleaseJob: Job? = null
+    private var activeSkipIntroSec: Int = 0
+    private var activeSkipOutroSec: Int = 0
+    private var lastSkipOutroSec: Int = 0
+    private var outroPlayerMessage: PlayerMessage? = null
+    private var outroSkippedForMediaId: String? = null
+    private var transientFocusSuppressedAtElapsedMs: Long = 0L
+    private var transientFocusSuppressedMediaId: String? = null
 
     // Dynamic Island / Live Capsule & live ICY / track / ID3 chapter metadata
     private var icyNowPlaying: String = ""
@@ -129,15 +137,25 @@ class FreePodcastMediaService : MediaLibraryService() {
             if (newEpisodeId != null && newEpisodeId == lastEpisodeId && !lastIsLive) {
                 lastPositionMs = newPosition.positionMs.coerceAtLeast(0L)
             }
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                scheduleOutroMessageIfEligible()
+            }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            cancelOutroMessage()
+            outroSkippedForMediaId = null
+            transientFocusSuppressedAtElapsedMs = 0L
+            transientFocusSuppressedMediaId = null
             cancelPendingLiveRelease()
             liveRadioPausedAtElapsedMs = 0L
             flushListeningStatsSegment()
             persistLastTrackedProgress()
             resetLiveStreamMetadata()
             if (mediaItem == null) {
+                activeSkipIntroSec = 0
+                activeSkipOutroSec = 0
+                lastSkipOutroSec = 0
                 lastEpisodeId = null
                 lastPositionMs = 0L
                 lastDurationMs = 0L
@@ -162,6 +180,35 @@ class FreePodcastMediaService : MediaLibraryService() {
             val duration = player.duration
             lastDurationMs = if (!isLiveRadio && duration != C.TIME_UNSET && duration > 0L) duration else 0L
 
+            activeSkipIntroSec = if (isLiveRadio) {
+                0
+            } else {
+                EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(extras?.getInt(EXTRA_SKIP_INTRO_SEC, 0) ?: 0)
+            }
+            activeSkipOutroSec = if (isLiveRadio) {
+                0
+            } else {
+                EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(extras?.getInt(EXTRA_SKIP_OUTRO_SEC, 0) ?: 0)
+            }
+            lastSkipOutroSec = activeSkipOutroSec
+
+            if (!isLiveRadio &&
+                activeSkipIntroSec > 0 &&
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO &&
+                player.currentPosition < 1_500L
+            ) {
+                val knownDur = if (duration != C.TIME_UNSET && duration > 0L) {
+                    duration
+                } else {
+                    mediaItem.mediaMetadata.durationMs ?: 0L
+                }
+                val introPos = EpisodePlaybackBoundsPolicy.resolveStartPositionMs(0L, knownDur, activeSkipIntroSec)
+                if (introPos > 0L) {
+                    player.seekTo(introPos)
+                    lastPositionMs = introPos
+                }
+            }
+
             if (mediaItem.mediaId != lastPausedMediaId) {
                 lastPausedElapsedMs = 0L
                 lastPausedMediaId = null
@@ -184,6 +231,9 @@ class FreePodcastMediaService : MediaLibraryService() {
             updateRoutingForMediaItem(mediaItem)
             applySkipSilence()
             applyVoiceBoost()
+            if (player.playbackState == Player.STATE_READY) {
+                scheduleOutroMessageIfEligible()
+            }
             publishSessionExtras()
             sessionPlayer?.notifyMetadataAndCommandsChanged()
             pushWidgetSnapshot()
@@ -313,14 +363,31 @@ class FreePodcastMediaService : MediaLibraryService() {
             applyVoiceBoost()
         }
 
+        override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+            when (playbackSuppressionReason) {
+                Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS -> {
+                    if (!isCurrentLiveRadio() && player.currentMediaItem != null) {
+                        transientFocusSuppressedAtElapsedMs = SystemClock.elapsedRealtime()
+                        transientFocusSuppressedMediaId = player.currentMediaItem?.mediaId
+                        lastPausedElapsedMs = 0L
+                    }
+                }
+                Player.PLAYBACK_SUPPRESSION_REASON_NONE -> {
+                    applyTransientFocusRewindIfPending()
+                }
+            }
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             snapshotCurrentTrack()
             if (!isPlaying) {
                 flushListeningStatsSegment()
                 persistLastTrackedProgress()
                 if (!isCurrentLiveRadio()) {
-                    lastPausedElapsedMs = SystemClock.elapsedRealtime()
-                    lastPausedMediaId = player.currentMediaItem?.mediaId
+                    if (player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE) {
+                        lastPausedElapsedMs = SystemClock.elapsedRealtime()
+                        lastPausedMediaId = player.currentMediaItem?.mediaId
+                    }
                 } else {
                     lastPausedElapsedMs = 0L
                     lastPausedMediaId = null
@@ -335,17 +402,21 @@ class FreePodcastMediaService : MediaLibraryService() {
                 playingStartedElapsedMs = SystemClock.elapsedRealtime()
                 cancelPendingLiveRelease()
                 liveRadioPausedAtElapsedMs = 0L
-                if (!isCurrentLiveRadio() &&
+                if (transientFocusSuppressedAtElapsedMs > 0L) {
+                    applyTransientFocusRewindIfPending()
+                } else if (!isCurrentLiveRadio() &&
                     player.currentMediaItem?.mediaId == lastPausedMediaId &&
                     lastPausedElapsedMs > 0L
                 ) {
-                    val pausedMs = SystemClock.elapsedRealtime() - lastPausedElapsedMs
+                    val pausedMs = (SystemClock.elapsedRealtime() - lastPausedElapsedMs)
+                        .coerceAtLeast(0L)
                     lastPausedElapsedMs = 0L
-                    if (pausedMs >= SMART_REWIND_LONG_PAUSE_MS && player.currentPosition > 12_000L) {
-                        player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L))
-                    } else if (pausedMs >= SMART_REWIND_SHORT_PAUSE_MS && player.currentPosition > 7_000L) {
-                        player.seekTo((player.currentPosition - 5_000L).coerceAtLeast(0L))
-                    }
+                    SmartRewindPolicy.computeManualPauseTargetPositionMs(
+                        currentPositionMs = player.currentPosition,
+                        pausedDurationMs = pausedMs,
+                        isLiveRadio = false,
+                        skipIntroMs = activeSkipIntroSec * 1_000L,
+                    )?.let { player.seekTo(it) }
                 }
             }
             updateWakeMode(isPlaying = isPlaying, playbackState = player.playbackState)
@@ -354,7 +425,9 @@ class FreePodcastMediaService : MediaLibraryService() {
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             snapshotCurrentTrack()
-            if (playbackState == Player.STATE_ENDED) {
+            if (playbackState == Player.STATE_READY) {
+                scheduleOutroMessageIfEligible()
+            } else if (playbackState == Player.STATE_ENDED) {
                 flushListeningStatsSegment()
                 persistLastTrackedProgress()
                 if (!isCurrentLiveRadio()) {
@@ -388,6 +461,7 @@ class FreePodcastMediaService : MediaLibraryService() {
             val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
                 .buildUpon()
                 .add(SessionCommand(CMD_SET_SLEEP_TIMER, Bundle.EMPTY))
+                .add(SessionCommand(CMD_EXTEND_SLEEP_TIMER, Bundle.EMPTY))
                 .add(SessionCommand(CMD_CANCEL_SLEEP_TIMER, Bundle.EMPTY))
                 .add(SessionCommand(CMD_SEEK_BY_MS, Bundle.EMPTY))
                 .build()
@@ -415,6 +489,10 @@ class FreePodcastMediaService : MediaLibraryService() {
                         val minutes = args.getInt(ARG_MINUTES, 30)
                         if (minutes > 0) sleepTimerController.startMinutes(minutes)
                     }
+                }
+                CMD_EXTEND_SLEEP_TIMER -> {
+                    val extraMins = args.getInt(ARG_MINUTES, SleepTimerPreferencePolicy.QUICK_EXTEND_MINUTES)
+                    if (extraMins > 0) sleepTimerController.addMinutes(extraMins)
                 }
                 CMD_CANCEL_SLEEP_TIMER -> sleepTimerController.cancel()
                 CMD_SEEK_BY_MS -> {
@@ -675,6 +753,7 @@ class FreePodcastMediaService : MediaLibraryService() {
         persistLastTrackedProgress()
         pushWidgetSnapshot(isPlayingOverride = false)
         releaseVoiceBoostEffects()
+        cancelOutroMessage()
         cancelPendingLiveRelease()
         liveRadioPausedAtElapsedMs = 0L
         timerNotificationTickerJob?.cancel()
@@ -870,9 +949,11 @@ class FreePodcastMediaService : MediaLibraryService() {
             if (duration != C.TIME_UNSET && duration > 0L) {
                 lastDurationMs = duration
             }
+            lastSkipOutroSec = activeSkipOutroSec
         } else {
             lastPositionMs = 0L
             lastDurationMs = 0L
+            lastSkipOutroSec = 0
         }
     }
 
@@ -882,7 +963,11 @@ class FreePodcastMediaService : MediaLibraryService() {
         val durationMs = lastDurationMs
         if (durationMs <= 0L) return
         val positionMs = lastPositionMs.coerceAtLeast(0L)
-        val isPlayed = positionMs >= (durationMs * 0.95).toLong()
+        val isPlayed = EpisodePlaybackBoundsPolicy.isEpisodeCompleted(
+            positionMs = positionMs,
+            durationMs = durationMs,
+            skipOutroSeconds = lastSkipOutroSec,
+        )
         val playedAt = System.currentTimeMillis()
         val appContext = applicationContext
 
@@ -1227,6 +1312,73 @@ class FreePodcastMediaService : MediaLibraryService() {
         }
     }
 
+    private fun cancelOutroMessage() {
+        runCatching { outroPlayerMessage?.cancel() }
+        outroPlayerMessage = null
+    }
+
+    private fun scheduleOutroMessageIfEligible() {
+        cancelOutroMessage()
+        if (!::player.isInitialized || isCurrentLiveRadio() || activeSkipOutroSec <= 0) return
+        val mediaId = player.currentMediaItem?.mediaId ?: return
+        if (outroSkippedForMediaId == mediaId) return
+        val duration = player.duration
+        if (duration == C.TIME_UNSET || duration <= 0L) return
+        val triggerMs = EpisodePlaybackBoundsPolicy.shouldArmOutroTrigger(
+            currentPositionMs = player.currentPosition,
+            durationMs = duration,
+            skipOutroSeconds = activeSkipOutroSec,
+        ) ?: return
+        val mediaIndex = player.currentMediaItemIndex
+        outroPlayerMessage = player.createMessage { _, _ ->
+            handleOutroTriggered(mediaId, duration)
+        }
+            .setLooper(player.applicationLooper)
+            .setPosition(mediaIndex, triggerMs)
+            .setDeleteAfterDelivery(true)
+            .send()
+    }
+
+    private fun handleOutroTriggered(expectedMediaId: String, durationMs: Long) {
+        outroPlayerMessage = null
+        if (!::player.isInitialized || isCurrentLiveRadio() || player.currentMediaItem?.mediaId != expectedMediaId) {
+            return
+        }
+        outroSkippedForMediaId = expectedMediaId
+        lastPositionMs = durationMs
+        lastDurationMs = durationMs
+        persistLastTrackedProgress()
+        when {
+            sleepTimerController.mode.value == SleepTimerMode.EndOfEpisode -> {
+                player.pause()
+                sleepTimerController.onEpisodeEnded()
+            }
+            player.hasNextMediaItem() -> {
+                ListeningStatsRepository.getInstance(applicationContext).recordEpisodeCompleted()
+                player.seekToNextMediaItem()
+            }
+            else -> {
+                player.seekTo(durationMs)
+            }
+        }
+    }
+
+    private fun applyTransientFocusRewindIfPending() {
+        if (transientFocusSuppressedAtElapsedMs <= 0L) return
+        val mediaId = transientFocusSuppressedMediaId
+        val suppressedMs = (SystemClock.elapsedRealtime() - transientFocusSuppressedAtElapsedMs)
+            .coerceAtLeast(0L)
+        transientFocusSuppressedAtElapsedMs = 0L
+        transientFocusSuppressedMediaId = null
+        if (player.currentMediaItem?.mediaId != mediaId) return
+        SmartRewindPolicy.computeTransientFocusRewindTargetMs(
+            currentPositionMs = player.currentPosition,
+            suppressedDurationMs = suppressedMs,
+            isLiveRadio = isCurrentLiveRadio(),
+            skipIntroMs = activeSkipIntroSec * 1_000L,
+        )?.let { player.seekTo(it) }
+    }
+
     private fun seekByDeltaMs(deltaMs: Long) {
         if (!::player.isInitialized || deltaMs == 0L || !player.isCurrentMediaItemSeekable) return
         val duration = player.duration
@@ -1254,6 +1406,7 @@ class FreePodcastMediaService : MediaLibraryService() {
 
     companion object {
         const val CMD_SET_SLEEP_TIMER = "com.freepodcast.CMD_SET_SLEEP_TIMER"
+        const val CMD_EXTEND_SLEEP_TIMER = "com.freepodcast.CMD_EXTEND_SLEEP_TIMER"
         const val CMD_CANCEL_SLEEP_TIMER = "com.freepodcast.CMD_CANCEL_SLEEP_TIMER"
         const val CMD_SEEK_BY_MS = "com.freepodcast.CMD_SEEK_BY_MS"
         const val ARG_MINUTES = "minutes"
@@ -1268,6 +1421,8 @@ class FreePodcastMediaService : MediaLibraryService() {
         const val EXTRA_STREAM_URL = "stream_url"
         const val EXTRA_IS_LOCAL_FILE = "is_local_file"
         const val EXTRA_RESUME_POSITION_MS = "resume_position_ms"
+        const val EXTRA_SKIP_INTRO_SEC = "skip_intro_sec"
+        const val EXTRA_SKIP_OUTRO_SEC = "skip_outro_sec"
         const val EXTRA_SLEEP_MODE = "sleep_mode"
         const val EXTRA_SLEEP_END_ELAPSED_MS = "sleep_end_elapsed_ms"
         const val SLEEP_MODE_OFF = "off"
@@ -1283,8 +1438,6 @@ class FreePodcastMediaService : MediaLibraryService() {
         const val EXTRA_AUDIO_BITRATE_KBPS = "audio_bitrate_kbps"
         const val EXTRA_AUDIO_SAMPLE_RATE_HZ = "audio_sample_rate_hz"
         private const val VOICE_BOOST_GAIN_MB = 1350
-        private const val SMART_REWIND_SHORT_PAUSE_MS = 3 * 60_000L
-        private const val SMART_REWIND_LONG_PAUSE_MS = 15 * 60_000L
         private val LIVE_RADIO_HIDDEN_COMMANDS = setOf(
             Player.COMMAND_SEEK_BACK,
             Player.COMMAND_SEEK_FORWARD,

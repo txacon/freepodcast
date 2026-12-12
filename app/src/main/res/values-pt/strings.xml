@@ -407,4 +407,27 @@
     <string name="explore_loading_more">Carregando mais resultados…</string>
     <string name="explore_no_more_results">Não há mais resultados</string>
     <string name="preview_load_more_episodes">Carregar mais episódios</string>
+    <string name="home_continue_listening">Continuar ouvindo</string>
+    <string name="action_search_library">Buscar na biblioteca</string>
+    <string name="local_search_hint">Buscar assinaturas e episódios…</string>
+    <string name="local_search_section_subscriptions">Assinaturas</string>
+    <string name="local_search_section_episodes">Episódios</string>
+    <string name="local_search_empty_prompt">Digite pelo menos 2 caracteres para buscar offline na sua biblioteca.</string>
+    <string name="local_search_no_results">Nenhum resultado na sua biblioteca.</string>
+    <string name="action_mark_played">Marcar como ouvido</string>
+    <string name="action_mark_unplayed">Marcar como não ouvido</string>
+    <string name="msg_marked_played">Marcado como ouvido</string>
+    <string name="msg_marked_unplayed">Marcado como não ouvido</string>
+    <string name="action_delete_history_item">Remover do histórico</string>
+    <string name="label_skip_intro_outro">Pular intro/final</string>
+    <string name="label_skip_intro_outro_active">Pular %1$ds / %2$ds</string>
+    <string name="dialog_skip_intro_outro_title">Pular intro e final</string>
+    <string name="dialog_skip_intro_outro_subtitle">Aplicado automaticamente aos episódios deste programa. Sem gasto extra de bateria.</string>
+    <string name="label_skip_intro">Pular intro (início)</string>
+    <string name="label_skip_outro">Pular final (encerramento)</string>
+    <string name="label_skip_off">Não</string>
+    <string name="label_skip_seconds_short">%1$ds</string>
+    <string name="player_timer_repeat_last">Repetir último (%1$d min)</string>
+    <string name="player_timer_extend_five">+5 min</string>
+    <string name="player_timer_quick_hint">Dica: pressione e segure o timer para alternar %1$d min.</string>
 </resources>

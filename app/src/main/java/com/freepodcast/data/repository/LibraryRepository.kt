@@ -19,6 +19,7 @@ import com.freepodcast.core.security.FeedAuthCredential
 import com.freepodcast.core.security.FeedAuthType
 import com.freepodcast.core.security.PrivateFeedAuthStore
 import com.freepodcast.core.settings.AppSettingsRepository
+import com.freepodcast.core.util.LocalSearchQuerySanitizer
 import com.freepodcast.data.local.db.FreePodcastDatabase
 import com.freepodcast.data.local.db.dao.DownloadedEpisodeItem
 import com.freepodcast.data.local.db.dao.EpisodeSortOrder
@@ -42,6 +43,7 @@ import com.freepodcast.data.remote.rss.RssFeedParser
 import com.freepodcast.data.remote.rss.RssParseOptions
 import com.freepodcast.domain.model.AudiobookSearchResult
 import com.freepodcast.domain.model.RadioStationResult
+import com.freepodcast.playback.EpisodePlaybackBoundsPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -61,6 +63,8 @@ data class PlayableEpisodePayload(
     val episode: EpisodeEntity,
     val showTitle: String,
     val playableUri: String,
+    val skipIntroSec: Int = 0,
+    val skipOutroSec: Int = 0,
 )
 
 data class ActiveDownloadProgress(
@@ -163,6 +167,21 @@ class LibraryRepository(context: Context) {
         episodeDao.getRecentUnplayedPage(pageSize, offset)
     }
 
+    fun observeContinueListening(limit: Int = 8): Flow<List<RecentEpisodeItem>> =
+        episodeDao.observeInProgressEpisodes(
+            minPositionMs = EpisodePlaybackBoundsPolicy.CONTINUE_LISTENING_MIN_POSITION_MS,
+            limit = limit,
+        )
+
+    suspend fun searchLocalEpisodes(
+        query: String,
+        limit: Int = 40,
+    ): List<RecentEpisodeItem> = withContext(Dispatchers.IO) {
+        val likePattern = LocalSearchQuerySanitizer.toSqlLikePattern(query)
+            ?: return@withContext emptyList()
+        episodeDao.searchLocalEpisodes(likePattern, limit)
+    }
+
     fun observeActiveDownloadEpisodeIds(): Flow<Set<Long>> =
         downloadDao.observeActiveDownloadEpisodeIds().map { it.toSet() }
 
@@ -194,11 +213,14 @@ class LibraryRepository(context: Context) {
         orderedEpisodeIds.mapNotNull { episodeId ->
             val episode = episodesById[episodeId] ?: return@mapNotNull null
             val playableUri = resolvePlayableUri(episode, completedDownloadsByEpisodeId[episodeId])
-            val showTitle = subscriptionsById[episode.subscriptionId]?.title ?: "Podcast"
+            val sub = subscriptionsById[episode.subscriptionId]
+            val showTitle = sub?.title ?: "Podcast"
             PlayableEpisodePayload(
                 episode = episode,
                 showTitle = showTitle,
                 playableUri = playableUri,
+                skipIntroSec = sub?.skipIntroSec ?: 0,
+                skipOutroSec = sub?.skipOutroSec ?: 0,
             )
         }
     }
@@ -277,10 +299,15 @@ class LibraryRepository(context: Context) {
         val episode = episodeDao.getById(episodeId) ?: return@withContext null
         val download = downloadDao.getByEpisodeId(episodeId)
         val playableUri = resolvePlayableUri(episode, download)
-        val showTitle = fallbackShowTitle
-            ?: subscriptionDao.getById(episode.subscriptionId)?.title
-            ?: "Podcast"
-        PlayableEpisodePayload(episode = episode, showTitle = showTitle, playableUri = playableUri)
+        val sub = subscriptionDao.getById(episode.subscriptionId)
+        val showTitle = fallbackShowTitle ?: sub?.title ?: "Podcast"
+        PlayableEpisodePayload(
+            episode = episode,
+            showTitle = showTitle,
+            playableUri = playableUri,
+            skipIntroSec = sub?.skipIntroSec ?: 0,
+            skipOutroSec = sub?.skipOutroSec ?: 0,
+        )
     }
 
     private fun resolvePlayableUri(episode: EpisodeEntity, download: DownloadEntity?): String {
@@ -681,7 +708,19 @@ class LibraryRepository(context: Context) {
         subscriptionDao.getById(subscriptionId)?.preferredSpeed
     }
 
-    fun observeHistory(limit: Int = 30): Flow<List<ListeningHistoryEntity>> =
+    suspend fun setSkipIntroOutro(
+        subscriptionId: Long,
+        skipIntroSec: Int,
+        skipOutroSec: Int,
+    ) = withContext(Dispatchers.IO) {
+        subscriptionDao.setSkipIntroOutro(
+            id = subscriptionId,
+            skipIntroSec = EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(skipIntroSec),
+            skipOutroSec = EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(skipOutroSec),
+        )
+    }
+
+    fun observeHistory(limit: Int = MAX_HISTORY_ROWS): Flow<List<ListeningHistoryEntity>> =
         listeningHistoryDao.observeRecent(limit)
 
     suspend fun recordListeningHistory(
@@ -716,6 +755,10 @@ class LibraryRepository(context: Context) {
 
     suspend fun clearHistory() = withContext(Dispatchers.IO) {
         listeningHistoryDao.clearAll()
+    }
+
+    suspend fun deleteHistoryEntry(id: Long) = withContext(Dispatchers.IO) {
+        listeningHistoryDao.deleteById(id)
     }
 
     fun observeBookmarks(episodeId: Long): Flow<List<BookmarkEntity>> =
@@ -754,7 +797,13 @@ class LibraryRepository(context: Context) {
         positionMs: Long,
         durationMs: Long,
     ) = withContext(Dispatchers.IO) {
-        val isPlayed = durationMs > 0L && positionMs >= (durationMs * 0.95).toLong()
+        val episode = episodeDao.getById(episodeId)
+        val sub = episode?.let { subscriptionDao.getById(it.subscriptionId) }
+        val isPlayed = EpisodePlaybackBoundsPolicy.isEpisodeCompleted(
+            positionMs = positionMs,
+            durationMs = durationMs,
+            skipOutroSeconds = sub?.skipOutroSec ?: 0,
+        )
         episodeDao.updateProgress(
             episodeId = episodeId,
             positionMs = positionMs.coerceAtLeast(0L),
@@ -762,6 +811,45 @@ class LibraryRepository(context: Context) {
             isPlayed = isPlayed,
             playedAt = System.currentTimeMillis(),
         )
+        if (isPlayed) {
+            playbackQueueDao.deleteByEpisodeId(episodeId)
+            cleanupDownloadIfAutoEnabled(episodeId, sub)
+        }
+    }
+
+    suspend fun setEpisodePlayed(episodeId: Long, played: Boolean) = withContext(Dispatchers.IO) {
+        val episode = episodeDao.getById(episodeId) ?: return@withContext
+        if (played) {
+            val finalPos = if (episode.durationMs > 0L) episode.durationMs else episode.playbackPositionMs
+            episodeDao.setPlayedState(
+                episodeId = episodeId,
+                isPlayed = true,
+                positionMs = finalPos,
+                playedAt = System.currentTimeMillis(),
+            )
+            playbackQueueDao.deleteByEpisodeId(episodeId)
+            val sub = subscriptionDao.getById(episode.subscriptionId)
+            cleanupDownloadIfAutoEnabled(episodeId, sub)
+        } else {
+            episodeDao.setPlayedState(
+                episodeId = episodeId,
+                isPlayed = false,
+                positionMs = 0L,
+                playedAt = null,
+            )
+        }
+    }
+
+    private suspend fun cleanupDownloadIfAutoEnabled(episodeId: Long, sub: SubscriptionEntity?) {
+        if (!AppSettingsRepository.getInstance(appContext).settings.value.globalAutoCleanup ||
+            sub?.autoCleanupPlayed != true
+        ) {
+            return
+        }
+        val download = downloadDao.getByEpisodeId(episodeId) ?: return
+        if (download.status != DownloadStatus.COMPLETED) return
+        deleteLocalFiles(listOf(download))
+        downloadDao.deleteByEpisodeIds(listOf(episodeId))
     }
 
     suspend fun enqueueDownload(episode: EpisodeSummary) = withContext(Dispatchers.IO) {
@@ -1340,7 +1428,7 @@ class LibraryRepository(context: Context) {
         private const val STREAM_CHANNEL_CAPACITY = 4
         private const val OPML_BUFFER_BYTES = 32 * 1024
         private const val DEFAULT_OPML_FILENAME = "freepodcast_subscriptions.opml"
-        private const val MAX_HISTORY_ROWS = 30
+        private const val MAX_HISTORY_ROWS = 100
         private const val EXPLORE_CACHE_FILE_PREFIX = "explore_catalog_cache_"
         private const val EXPLORE_CACHE_FILE_SUFFIX = ".json"
     }

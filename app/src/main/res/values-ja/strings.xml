@@ -407,4 +407,27 @@
     <string name="explore_loading_more">さらに結果を読み込み中…</string>
     <string name="explore_no_more_results">これ以上の結果はありません</string>
     <string name="preview_load_more_episodes">さらにエピソードを読み込む</string>
+    <string name="home_continue_listening">再生を続ける</string>
+    <string name="action_search_library">ライブラリ内を検索</string>
+    <string name="local_search_hint">登録番組やエピソードを検索…</string>
+    <string name="local_search_section_subscriptions">登録番組</string>
+    <string name="local_search_section_episodes">エピソード</string>
+    <string name="local_search_empty_prompt">ライブラリ内をオフライン検索するには2文字以上入力してください。</string>
+    <string name="local_search_no_results">ライブラリ内に一致する項目はありません。</string>
+    <string name="action_mark_played">再生済みにする</string>
+    <string name="action_mark_unplayed">未再生にする</string>
+    <string name="msg_marked_played">再生済みにしました</string>
+    <string name="msg_marked_unplayed">未再生にしました</string>
+    <string name="action_delete_history_item">履歴から削除</string>
+    <string name="label_skip_intro_outro">イントロ/アウトロをスキップ</string>
+    <string name="label_skip_intro_outro_active">スキップ %1$ds / %2$ds</string>
+    <string name="dialog_skip_intro_outro_title">イントロとアウトロをスキップ</string>
+    <string name="dialog_skip_intro_outro_subtitle">この番組のエピソードに自動適用されます。バッテリー消費への影響はありません。</string>
+    <string name="label_skip_intro">イントロをスキップ（冒頭）</string>
+    <string name="label_skip_outro">アウトロをスキップ（末尾）</string>
+    <string name="label_skip_off">オフ</string>
+    <string name="label_skip_seconds_short">%1$ds</string>
+    <string name="player_timer_repeat_last">前回を繰り返す（%1$d分）</string>
+    <string name="player_timer_extend_five">+5分</string>
+    <string name="player_timer_quick_hint">ヒント：タイマーを長押しすると%1$d分を切り替えられます。</string>
 </resources>

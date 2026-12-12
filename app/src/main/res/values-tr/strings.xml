@@ -407,4 +407,27 @@
     <string name="explore_loading_more">Daha fazla sonuç yükleniyor…</string>
     <string name="explore_no_more_results">Başka sonuç yok</string>
     <string name="preview_load_more_episodes">Daha fazla bölüm yükle</string>
+    <string name="home_continue_listening">Dinlemeye devam et</string>
+    <string name="action_search_library">Kitaplıkta ara</string>
+    <string name="local_search_hint">Aboneliklerde ve bölümlerde ara…</string>
+    <string name="local_search_section_subscriptions">Abonelikler</string>
+    <string name="local_search_section_episodes">Bölümler</string>
+    <string name="local_search_empty_prompt">Kitaplığınızda çevrimdışı aramak için en az 2 karakter yazın.</string>
+    <string name="local_search_no_results">Kitaplığınızda eşleşme bulunamadı.</string>
+    <string name="action_mark_played">Dinlendi olarak işaretle</string>
+    <string name="action_mark_unplayed">Dinlenmedi olarak işaretle</string>
+    <string name="msg_marked_played">Dinlendi olarak işaretlendi</string>
+    <string name="msg_marked_unplayed">Dinlenmedi olarak işaretlendi</string>
+    <string name="action_delete_history_item">Geçmişten kaldır</string>
+    <string name="label_skip_intro_outro">Giriş/bitiş atla</string>
+    <string name="label_skip_intro_outro_active">Atla %1$ds / %2$ds</string>
+    <string name="dialog_skip_intro_outro_title">Giriş ve bitişi atla</string>
+    <string name="dialog_skip_intro_outro_subtitle">Bu programın bölümlerine otomatik uygulanır. Pile ekstra yük bindirmez.</string>
+    <string name="label_skip_intro">Girişi atla (başlangıç)</string>
+    <string name="label_skip_outro">Bitişi atla (son)</string>
+    <string name="label_skip_off">Kapalı</string>
+    <string name="label_skip_seconds_short">%1$ds</string>
+    <string name="player_timer_repeat_last">Sonuncuyu tekrarla (%1$d dk)</string>
+    <string name="player_timer_extend_five">+5 dk</string>
+    <string name="player_timer_quick_hint">İpucu: %1$d dk açıp kapatmak için zamanlayıcıya basılı tutun.</string>
 </resources>

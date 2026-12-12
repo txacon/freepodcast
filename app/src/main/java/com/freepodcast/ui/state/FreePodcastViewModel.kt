@@ -33,6 +33,7 @@ import com.freepodcast.core.system.ExportedAlarmAudio
 import com.freepodcast.core.system.OemBatteryGuard
 import com.freepodcast.core.util.DeepLinkParser
 import com.freepodcast.core.util.DownloadSpeedTracker
+import com.freepodcast.core.util.LocalSearchQuerySanitizer
 import com.freepodcast.data.local.db.dao.DownloadedEpisodeItem
 import com.freepodcast.data.local.db.dao.EpisodeSortOrder
 import com.freepodcast.data.local.db.dao.EpisodeSummary
@@ -58,8 +59,10 @@ import com.freepodcast.domain.model.PodcastSearchResult
 import com.freepodcast.domain.model.RadioQualityFilter
 import com.freepodcast.domain.model.RadioStationResult
 import com.freepodcast.domain.model.SubscriptionCatalog
+import com.freepodcast.playback.EpisodePlaybackBoundsPolicy
 import com.freepodcast.playback.PlayerControllerHolder
 import com.freepodcast.playback.PlayerUiState
+import com.freepodcast.playback.SleepTimerPreferencePolicy
 import com.freepodcast.ui.components.labelRes
 import com.freepodcast.ui.screens.ExploreFilter
 import com.freepodcast.ui.screens.HomeFilter
@@ -184,7 +187,10 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     val queueItems: StateFlow<List<QueueEpisodeItem>> = libraryRepo.observeQueue()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val historyItems: StateFlow<List<ListeningHistoryEntity>> = libraryRepo.observeHistory(limit = 30)
+    val historyItems: StateFlow<List<ListeningHistoryEntity>> = libraryRepo.observeHistory(limit = 100)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val continueListeningEpisodes: StateFlow<List<RecentEpisodeItem>> = libraryRepo.observeContinueListening(limit = 8)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -225,6 +231,17 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
 
     private val _recentEpisodes = MutableStateFlow<List<RecentEpisodeItem>>(emptyList())
     val recentEpisodes: StateFlow<List<RecentEpisodeItem>> = _recentEpisodes.asStateFlow()
+
+    private val _localSearchQuery = MutableStateFlow("")
+    val localSearchQuery: StateFlow<String> = _localSearchQuery.asStateFlow()
+
+    private val _localSearchEpisodes = MutableStateFlow<List<RecentEpisodeItem>>(emptyList())
+    val localSearchEpisodes: StateFlow<List<RecentEpisodeItem>> = _localSearchEpisodes.asStateFlow()
+
+    private val _isSearchingLocal = MutableStateFlow(false)
+    val isSearchingLocal: StateFlow<Boolean> = _isSearchingLocal.asStateFlow()
+
+    private var localSearchJob: Job? = null
 
     private val _hasMoreRecentEpisodes = MutableStateFlow(false)
     val hasMoreRecentEpisodes: StateFlow<Boolean> = _hasMoreRecentEpisodes.asStateFlow()
@@ -594,6 +611,78 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    fun setSelectedSkipIntroOutro(skipIntroSec: Int, skipOutroSec: Int) {
+        val current = _selectedSubscription.value ?: return
+        val safeIntro = EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(skipIntroSec)
+        val safeOutro = EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(skipOutroSec)
+        _selectedSubscription.value = current.copy(skipIntroSec = safeIntro, skipOutroSec = safeOutro)
+        viewModelScope.launch {
+            libraryRepo.setSkipIntroOutro(current.id, safeIntro, safeOutro)
+        }
+    }
+
+    fun setLocalSearchQuery(query: String) {
+        _localSearchQuery.value = query
+        localSearchJob?.cancel()
+        if (LocalSearchQuerySanitizer.normalizeQuery(query).length < LocalSearchQuerySanitizer.MIN_QUERY_LENGTH) {
+            _localSearchEpisodes.value = emptyList()
+            _isSearchingLocal.value = false
+            return
+        }
+        localSearchJob = viewModelScope.launch {
+            delay(180L)
+            _isSearchingLocal.value = true
+            try {
+                _localSearchEpisodes.value = libraryRepo.searchLocalEpisodes(query, limit = 40)
+            } finally {
+                _isSearchingLocal.value = false
+            }
+        }
+    }
+
+    fun clearLocalSearch() {
+        localSearchJob?.cancel()
+        _localSearchQuery.value = ""
+        _localSearchEpisodes.value = emptyList()
+        _isSearchingLocal.value = false
+    }
+
+    fun toggleEpisodePlayed(episode: EpisodeSummary) {
+        val targetPlayed = !episode.isPlayed
+        viewModelScope.launch {
+            libraryRepo.setEpisodePlayed(episode.id, targetPlayed)
+            if (targetPlayed && !playerState.value.isLiveRadio && playerState.value.episodeId != episode.id) {
+                val idx = queueItems.value.indexOfFirst { it.episode.id == episode.id }
+                if (idx >= 0) playerHolder.removeQueueItem(idx)
+            }
+            fun EpisodeSummary.withPlayedToggle(): EpisodeSummary =
+                if (id != episode.id) {
+                    this
+                } else {
+                    copy(
+                        isPlayed = targetPlayed,
+                        playbackPositionMs = if (targetPlayed) {
+                            if (durationMs > 0L) durationMs else playbackPositionMs
+                        } else {
+                            0L
+                        },
+                    )
+                }
+            _selectedEpisodes.value = _selectedEpisodes.value.map { it.withPlayedToggle() }
+            _recentEpisodes.value = if (targetPlayed) {
+                _recentEpisodes.value.filterNot { it.episode.id == episode.id }
+            } else {
+                _recentEpisodes.value.map { it.copy(episode = it.episode.withPlayedToggle()) }
+            }
+            _localSearchEpisodes.value = _localSearchEpisodes.value.map {
+                it.copy(episode = it.episode.withPlayedToggle())
+            }
+            _statusMessage.value = getApplication<Application>().getString(
+                if (targetPlayed) R.string.msg_marked_played else R.string.msg_marked_unplayed,
+            )
+        }
+    }
+
     fun playEpisode(episode: EpisodeSummary, showTitle: String? = null) {
         playEpisodeById(episode.id, showTitle)
     }
@@ -690,6 +779,12 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
             streamOrAudioUrl = item.streamOrAudioUrl,
             artworkUrl = item.artworkUrl,
         )
+    }
+
+    fun deleteHistoryItem(id: Long) {
+        viewModelScope.launch {
+            libraryRepo.deleteHistoryEntry(id)
+        }
     }
 
     fun clearHistory() {
@@ -815,6 +910,16 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             libraryRepo.setPreferredSpeed(subId, speed)
         }
+    }
+
+    fun setSleepTimerMinutes(minutes: Int) {
+        val safe = SleepTimerPreferencePolicy.normalizeMinutes(minutes)
+        settingsRepo.setLastSleepTimerMinutes(safe)
+        playerHolder.setSleepTimerMinutes(safe)
+    }
+
+    fun extendSleepTimerMinutes(extraMinutes: Int = SleepTimerPreferencePolicy.QUICK_EXTEND_MINUTES) {
+        playerHolder.extendSleepTimerMinutes(extraMinutes)
     }
 
     fun downloadEpisode(episode: EpisodeSummary) {

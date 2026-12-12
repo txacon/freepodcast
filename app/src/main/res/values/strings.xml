@@ -407,4 +407,27 @@
     <string name="explore_loading_more">Loading more results…</string>
     <string name="explore_no_more_results">No more results</string>
     <string name="preview_load_more_episodes">Load more episodes</string>
+    <string name="home_continue_listening">Continue listening</string>
+    <string name="action_search_library">Search library</string>
+    <string name="local_search_hint">Search subscriptions and episodes…</string>
+    <string name="local_search_section_subscriptions">Subscriptions</string>
+    <string name="local_search_section_episodes">Episodes</string>
+    <string name="local_search_empty_prompt">Type at least 2 characters to search offline in your library.</string>
+    <string name="local_search_no_results">No matches in your library.</string>
+    <string name="action_mark_played">Mark as played</string>
+    <string name="action_mark_unplayed">Mark as unplayed</string>
+    <string name="msg_marked_played">Marked as played</string>
+    <string name="msg_marked_unplayed">Marked as unplayed</string>
+    <string name="action_delete_history_item">Remove from history</string>
+    <string name="label_skip_intro_outro">Skip intro/outro</string>
+    <string name="label_skip_intro_outro_active">Skip %1$ds / %2$ds</string>
+    <string name="dialog_skip_intro_outro_title">Skip intro &amp; outro</string>
+    <string name="dialog_skip_intro_outro_subtitle">Applied automatically to episodes of this show. Zero battery impact.</string>
+    <string name="label_skip_intro">Skip intro (start)</string>
+    <string name="label_skip_outro">Skip outro (end)</string>
+    <string name="label_skip_off">Off</string>
+    <string name="label_skip_seconds_short">%1$ds</string>
+    <string name="player_timer_repeat_last">Repeat last (%1$d min)</string>
+    <string name="player_timer_extend_five">+5 min</string>
+    <string name="player_timer_quick_hint">Tip: long-press the timer pill to toggle %1$d min.</string>
 </resources>

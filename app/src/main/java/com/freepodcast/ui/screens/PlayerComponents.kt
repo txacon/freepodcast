@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -92,6 +93,7 @@ import com.freepodcast.domain.model.RadioQualityTier
 import com.freepodcast.playback.LiveStreamMetadata
 import com.freepodcast.playback.PlayerUiState
 import com.freepodcast.playback.SleepTimerMode
+import com.freepodcast.playback.SleepTimerPreferencePolicy
 import com.freepodcast.ui.components.StudioArtworkBox
 import com.freepodcast.ui.components.StudioCircularIconButton
 import com.freepodcast.ui.components.StudioHairlineDivider
@@ -245,6 +247,8 @@ fun FullPlayerScreen(
     onSetSleepTimerMinutes: (Int) -> Unit,
     onSetSleepTimerEndOfEpisode: () -> Unit,
     onCancelSleepTimer: () -> Unit,
+    onExtendSleepTimerMinutes: (Int) -> Unit = {},
+    lastSleepTimerMinutes: Int = SleepTimerPreferencePolicy.DEFAULT_MINUTES,
     onPlayQueueAt: (Int) -> Unit,
     onResumeQueue: () -> Unit,
     onMoveQueueItem: (Int, Int) -> Unit,
@@ -304,6 +308,8 @@ fun FullPlayerScreen(
                 onSetSleepTimerMinutes = onSetSleepTimerMinutes,
                 onSetSleepTimerEndOfEpisode = onSetSleepTimerEndOfEpisode,
                 onCancelSleepTimer = onCancelSleepTimer,
+                onExtendSleepTimerMinutes = onExtendSleepTimerMinutes,
+                lastSleepTimerMinutes = lastSleepTimerMinutes,
                 onResumeQueue = onResumeQueue,
                 onClearError = onClearError,
                 seekBackSeconds = seekBackSeconds,
@@ -351,6 +357,8 @@ private fun PlayerControlsPane(
     onSetSleepTimerMinutes: (Int) -> Unit,
     onSetSleepTimerEndOfEpisode: () -> Unit,
     onCancelSleepTimer: () -> Unit,
+    onExtendSleepTimerMinutes: (Int) -> Unit,
+    lastSleepTimerMinutes: Int,
     onResumeQueue: () -> Unit,
     onClearError: () -> Unit,
     seekBackSeconds: Int,
@@ -485,6 +493,8 @@ private fun PlayerControlsPane(
                     onSetSleepTimerMinutes = onSetSleepTimerMinutes,
                     onSetSleepTimerEndOfEpisode = onSetSleepTimerEndOfEpisode,
                     onCancelSleepTimer = onCancelSleepTimer,
+                    onExtendSleepTimerMinutes = onExtendSleepTimerMinutes,
+                    lastSleepTimerMinutes = lastSleepTimerMinutes,
                 )
             }
         }
@@ -563,6 +573,8 @@ private fun PlayerControlsPane(
                 onSetSleepTimerMinutes = onSetSleepTimerMinutes,
                 onSetSleepTimerEndOfEpisode = onSetSleepTimerEndOfEpisode,
                 onCancelSleepTimer = onCancelSleepTimer,
+                onExtendSleepTimerMinutes = onExtendSleepTimerMinutes,
+                lastSleepTimerMinutes = lastSleepTimerMinutes,
             )
         }
     }
@@ -796,6 +808,8 @@ private fun PlayerUtilityPills(
     onSetSleepTimerMinutes: (Int) -> Unit,
     onSetSleepTimerEndOfEpisode: () -> Unit,
     onCancelSleepTimer: () -> Unit,
+    onExtendSleepTimerMinutes: (Int) -> Unit = {},
+    lastSleepTimerMinutes: Int = SleepTimerPreferencePolicy.DEFAULT_MINUTES,
 ) {
     var showAudioMenu by remember { mutableStateOf(false) }
 
@@ -910,6 +924,8 @@ private fun PlayerUtilityPills(
             onSetSleepTimerMinutes = onSetSleepTimerMinutes,
             onSetSleepTimerEndOfEpisode = onSetSleepTimerEndOfEpisode,
             onCancelSleepTimer = onCancelSleepTimer,
+            onExtendSleepTimerMinutes = onExtendSleepTimerMinutes,
+            lastSleepTimerMinutes = lastSleepTimerMinutes,
         )
     }
 }
@@ -924,8 +940,14 @@ private fun PlayerTimerPill(
     onSetSleepTimerMinutes: (Int) -> Unit,
     onSetSleepTimerEndOfEpisode: () -> Unit,
     onCancelSleepTimer: () -> Unit,
+    onExtendSleepTimerMinutes: (Int) -> Unit = {},
+    lastSleepTimerMinutes: Int = SleepTimerPreferencePolicy.DEFAULT_MINUTES,
 ) {
     val timerTick by timerTickFlow.collectAsStateWithLifecycle()
+    val rememberedMinutes = SleepTimerPreferencePolicy.normalizeMinutes(lastSleepTimerMinutes)
+    val menuPresets = remember(rememberedMinutes) {
+        SleepTimerPreferencePolicy.buildMenuPresets(rememberedMinutes)
+    }
     Box {
         val remainingMins = remember(sleepTimerMode, timerTick) {
             when (sleepTimerMode) {
@@ -946,19 +968,68 @@ private fun PlayerTimerPill(
             leadingIcon = StudioIcons.Bedtime,
             highlighted = sleepTimerMode != SleepTimerMode.Off,
             onClick = { onShowTimerMenuChange(true) },
+            onLongClick = {
+                if (sleepTimerMode == SleepTimerMode.Off) {
+                    onSetSleepTimerMinutes(rememberedMinutes)
+                } else {
+                    onCancelSleepTimer()
+                }
+            },
         )
         DropdownMenu(
             expanded = showTimerMenu,
             onDismissRequest = { onShowTimerMenuChange(false) },
             containerColor = StudioColors.SurfaceElevated,
         ) {
-            listOf(15, 30, 45, 60).forEach { mins ->
+            if (sleepTimerMode == SleepTimerMode.Off) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.player_timer_repeat_last, rememberedMinutes),
+                            color = StudioColors.Amber,
+                        )
+                    },
+                    onClick = {
+                        onSetSleepTimerMinutes(rememberedMinutes)
+                        onShowTimerMenuChange(false)
+                    },
+                )
+                StudioHairlineDivider()
+            } else if (sleepTimerMode is SleepTimerMode.Countdown) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.player_timer_extend_five),
+                            color = StudioColors.Amber,
+                        )
+                    },
+                    onClick = {
+                        onExtendSleepTimerMinutes(SleepTimerPreferencePolicy.QUICK_EXTEND_MINUTES)
+                        onShowTimerMenuChange(false)
+                    },
+                )
+                StudioHairlineDivider()
+            }
+            menuPresets.forEach { mins ->
+                val isLastUsed = mins == rememberedMinutes
                 DropdownMenuItem(
                     text = {
                         Text(
                             text = stringResource(R.string.player_timer_minutes_option, mins),
-                            color = StudioColors.TextPrimary,
+                            color = if (isLastUsed) StudioColors.Amber else StudioColors.TextPrimary,
                         )
+                    },
+                    trailingIcon = if (isLastUsed) {
+                        {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = null,
+                                tint = StudioColors.Amber,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    } else {
+                        null
                     },
                     onClick = {
                         onSetSleepTimerMinutes(mins)
@@ -1001,7 +1072,15 @@ private fun PlayerTimerPill(
                 color = StudioColors.TextSecondary,
                 modifier = Modifier
                     .widthIn(max = 220.dp)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+            Text(
+                text = stringResource(R.string.player_timer_quick_hint, rememberedMinutes),
+                style = MaterialTheme.typography.labelSmall,
+                color = StudioColors.TextSecondary,
+                modifier = Modifier
+                    .widthIn(max = 220.dp)
+                    .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
             )
         }
     }

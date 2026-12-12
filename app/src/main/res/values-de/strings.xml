@@ -407,4 +407,27 @@
     <string name="explore_loading_more">Weitere Ergebnisse werden geladen…</string>
     <string name="explore_no_more_results">Keine weiteren Ergebnisse</string>
     <string name="preview_load_more_episodes">Weitere Folgen laden</string>
+    <string name="home_continue_listening">Weiterhören</string>
+    <string name="action_search_library">Mediathek durchsuchen</string>
+    <string name="local_search_hint">Abos und Folgen durchsuchen…</string>
+    <string name="local_search_section_subscriptions">Abos</string>
+    <string name="local_search_section_episodes">Folgen</string>
+    <string name="local_search_empty_prompt">Gib mindestens 2 Zeichen ein, um offline in deiner Mediathek zu suchen.</string>
+    <string name="local_search_no_results">Keine Treffer in deiner Mediathek.</string>
+    <string name="action_mark_played">Als gehört markieren</string>
+    <string name="action_mark_unplayed">Als ungehört markieren</string>
+    <string name="msg_marked_played">Als gehört markiert</string>
+    <string name="msg_marked_unplayed">Als ungehört markiert</string>
+    <string name="action_delete_history_item">Aus Verlauf entfernen</string>
+    <string name="label_skip_intro_outro">Intro/Outro überspringen</string>
+    <string name="label_skip_intro_outro_active">Überspringen %1$ds / %2$ds</string>
+    <string name="dialog_skip_intro_outro_title">Intro &amp; Outro überspringen</string>
+    <string name="dialog_skip_intro_outro_subtitle">Wird automatisch auf Folgen dieses Podcasts angewendet. Kein Akkuverbrauch.</string>
+    <string name="label_skip_intro">Intro überspringen (Anfang)</string>
+    <string name="label_skip_outro">Outro überspringen (Ende)</string>
+    <string name="label_skip_off">Aus</string>
+    <string name="label_skip_seconds_short">%1$ds</string>
+    <string name="player_timer_repeat_last">Letzten wiederholen (%1$d Min.)</string>
+    <string name="player_timer_extend_five">+5 Min.</string>
+    <string name="player_timer_quick_hint">Tipp: Timer gedrückt halten, um %1$d Min. ein- oder auszuschalten.</string>
 </resources>

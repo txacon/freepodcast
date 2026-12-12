@@ -122,6 +122,21 @@ class SleepTimerController(
         startMinutes(minutes)
     }
 
+    fun addMinutes(extraMinutes: Int) {
+        if (isReleased || extraMinutes <= 0) return
+        val currentMode = _mode.value
+        if (currentMode is SleepTimerMode.Countdown) {
+            val currentRemainingMs = (currentMode.endElapsedRealtimeMs - SystemClock.elapsedRealtime())
+                .coerceAtLeast(0L)
+            val newTotalMinutes = (((currentRemainingMs + extraMinutes * 60_000L) + 59_999L) / 60_000L)
+                .toInt()
+                .coerceIn(1, SleepTimerPreferencePolicy.MAX_MINUTES)
+            extendByMinutes(newTotalMinutes)
+        } else {
+            startMinutes(extraMinutes.coerceIn(1, SleepTimerPreferencePolicy.MAX_MINUTES))
+        }
+    }
+
     fun startEndOfEpisode() {
         if (isReleased) return
         cancel()

@@ -91,6 +91,9 @@ interface SubscriptionDao {
     @Query("UPDATE subscriptions SET is_private = :isPrivate WHERE id = :id")
     suspend fun setPrivate(id: Long, isPrivate: Boolean)
 
+    @Query("UPDATE subscriptions SET skip_intro_sec = :skipIntroSec, skip_outro_sec = :skipOutroSec WHERE id = :id")
+    suspend fun setSkipIntroOutro(id: Long, skipIntroSec: Int, skipOutroSec: Int)
+
     @Query("DELETE FROM subscriptions WHERE id = :id")
     suspend fun deleteById(id: Long)
 }

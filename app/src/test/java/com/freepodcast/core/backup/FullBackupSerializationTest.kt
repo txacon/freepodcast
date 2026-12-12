@@ -4,6 +4,7 @@ import com.freepodcast.core.settings.AppThemeMode
 import com.freepodcast.core.settings.AutoBackupFrequency
 import com.freepodcast.core.settings.BufferProfile
 import com.freepodcast.data.local.db.entity.SourceType
+import com.freepodcast.playback.SleepTimerPreferencePolicy
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -163,5 +164,72 @@ class FullBackupSerializationTest {
         val bookmark = decoded.bookmarks.single()
         assertEquals(30_000L, bookmark.positionMs)
         assertEquals("", bookmark.note)
+    }
+
+    @Test
+    fun payload_decodesLegacyV2JsonWithoutNewPlaybackFieldsUsingDefaults() {
+        val legacyV2Json = """
+            {
+              "version": 2,
+              "exportedAt": 1700000000000,
+              "settings": {
+                "wifiOnlyDownloadsAndSync": false,
+                "seekBackSeconds": 10,
+                "seekForwardSeconds": 45
+              },
+              "subscriptions": [
+                {
+                  "sourceType": "PODCAST",
+                  "title": "Legacy V2 Podcast",
+                  "feedUrl": "https://legacy-v2.example.com/rss.xml",
+                  "customOrder": 2,
+                  "isPrivate": true
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val decoded = backupJson.decodeFromString(FreePodcastBackupPayload.serializer(), legacyV2Json)
+
+        assertEquals(2, decoded.version)
+        assertEquals(
+            SleepTimerPreferencePolicy.DEFAULT_MINUTES,
+            decoded.settings.lastSleepTimerMinutes,
+        )
+        assertEquals(30, decoded.settings.lastSleepTimerMinutes)
+
+        val sub = decoded.subscriptions.single()
+        assertEquals(0, sub.skipIntroSec)
+        assertEquals(0, sub.skipOutroSec)
+    }
+
+    @Test
+    fun payload_roundTripPreservesSkipIntroOutroAndSleepTimerMinutes() {
+        val original = FreePodcastBackupPayload(
+            version = FreePodcastBackupPayload.BACKUP_SCHEMA_VERSION,
+            exportedAt = 1_710_000_000_000L,
+            settings = BackupSettings(
+                lastSleepTimerMinutes = 45,
+            ),
+            subscriptions = listOf(
+                BackupSubscription(
+                    title = "Skip Configured Show",
+                    feedUrl = "https://example.com/skip-show.xml",
+                    skipIntroSec = 25,
+                    skipOutroSec = 40,
+                ),
+            ),
+        )
+
+        val encoded = backupJson.encodeToString(FreePodcastBackupPayload.serializer(), original)
+        assertTrue(encoded.contains("lastSleepTimerMinutes"))
+        assertTrue(encoded.contains("skipIntroSec"))
+        assertTrue(encoded.contains("skipOutroSec"))
+
+        val decoded = backupJson.decodeFromString(FreePodcastBackupPayload.serializer(), encoded)
+        assertEquals(45, decoded.settings.lastSleepTimerMinutes)
+        assertEquals(25, decoded.subscriptions.single().skipIntroSec)
+        assertEquals(40, decoded.subscriptions.single().skipOutroSec)
+        assertEquals(original, decoded)
     }
 }

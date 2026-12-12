@@ -29,7 +29,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -43,6 +45,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material3.AlertDialog
@@ -53,10 +56,13 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,6 +70,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -78,6 +85,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -86,6 +94,7 @@ import com.freepodcast.R
 import com.freepodcast.core.settings.HomeLayoutMode
 import com.freepodcast.core.settings.HomeSortMode
 import com.freepodcast.core.system.BatteryRestrictionStatus
+import com.freepodcast.core.util.LocalSearchQuerySanitizer
 import com.freepodcast.data.local.db.dao.DownloadedEpisodeItem
 import com.freepodcast.data.local.db.dao.EpisodeSortOrder
 import com.freepodcast.data.local.db.dao.EpisodeSummary
@@ -97,12 +106,14 @@ import com.freepodcast.data.repository.ActiveDownloadProgress
 import com.freepodcast.domain.model.DownloadedLibrary
 import com.freepodcast.domain.model.SubscriptionCatalog
 import com.freepodcast.domain.model.SubscriptionFilter
+import com.freepodcast.playback.EpisodePlaybackBoundsPolicy
 import com.freepodcast.ui.components.StudioArtworkBox
 import com.freepodcast.ui.components.StudioCircularIconButton
 import com.freepodcast.ui.components.StudioFeedbackBanner
 import com.freepodcast.ui.components.StudioHairlineDivider
 import com.freepodcast.ui.components.StudioIcons
 import com.freepodcast.ui.components.StudioLiveBadge
+import com.freepodcast.ui.components.StudioSectionLabel
 import com.freepodcast.ui.components.studioHorizontalFadeEdge
 import com.freepodcast.ui.components.StudioPillChip
 import com.freepodcast.ui.components.StudioUtilityPill
@@ -122,6 +133,7 @@ private enum class HomeQuickSheet {
     NEW_EPISODES,
     HISTORY,
     DOWNLOADS,
+    LOCAL_SEARCH,
 }
 
 typealias HomeFilter = SubscriptionFilter
@@ -181,6 +193,15 @@ fun HomeScreen(
     onDismissDownloadsFeedback: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
+    continueListeningEpisodes: List<RecentEpisodeItem> = emptyList(),
+    localSearchQuery: String = "",
+    localSearchEpisodes: List<RecentEpisodeItem> = emptyList(),
+    isSearchingLocal: Boolean = false,
+    onLocalSearchQueryChange: (String) -> Unit = {},
+    onClearLocalSearch: () -> Unit = {},
+    onSetSkipIntroOutro: (skipIntroSec: Int, skipOutroSec: Int) -> Unit = { _, _ -> },
+    onDeleteHistoryItem: (Long) -> Unit = {},
+    onToggleEpisodePlayed: (EpisodeSummary) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var quickSheet by remember { mutableStateOf(HomeQuickSheet.NONE) }
@@ -188,6 +209,7 @@ fun HomeScreen(
     var pendingAlarmExport by remember { mutableStateOf<DownloadedEpisodeItem?>(null) }
     var pendingDownloadForAlarm by remember { mutableStateOf<EpisodeSummary?>(null) }
     var showConfirmClearDownloads by remember { mutableStateOf(false) }
+    var showSkipIntroOutroDialog by remember(selectedSubscription?.id) { mutableStateOf(false) }
     var isReorderMode by remember { mutableStateOf(false) }
     var reorderList by remember { mutableStateOf<List<SubscriptionEntity>>(emptyList()) }
     var draggedId by remember { mutableStateOf<Long?>(null) }
@@ -248,6 +270,7 @@ fun HomeScreen(
     }
 
     val displayedSubscriptions = if (isReorderMode) reorderList else filteredSubscriptions
+    val showContinueListening = !isReorderMode && filter != HomeFilter.RADIOS && continueListeningEpisodes.isNotEmpty()
 
     Column(
         modifier = modifier
@@ -314,6 +337,7 @@ fun HomeScreen(
                         onOpenDownloads()
                         quickSheet = HomeQuickSheet.DOWNLOADS
                     },
+                    onOpenLocalSearch = { quickSheet = HomeQuickSheet.LOCAL_SEARCH },
                     onOpenSettings = onOpenSettings,
                 )
             }
@@ -344,6 +368,7 @@ fun HomeScreen(
                         onOpenDownloads()
                         quickSheet = HomeQuickSheet.DOWNLOADS
                     },
+                    onOpenLocalSearch = { quickSheet = HomeQuickSheet.LOCAL_SEARCH },
                     onOpenSettings = onOpenSettings,
                     trailingOverflow = {
                         HomeViewOptionsButton(
@@ -409,6 +434,14 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(listSpacing),
                 modifier = Modifier.fillMaxSize(),
             ) {
+                if (showContinueListening) {
+                    item(key = "continue_listening_strip") {
+                        ContinueListeningSection(
+                            episodes = continueListeningEpisodes,
+                            onPlayEpisode = onPlayEpisode,
+                        )
+                    }
+                }
                 items(displayedSubscriptions, key = { it.id }) { sub ->
                     val isDragged = isReorderMode && draggedId == sub.id
                     var rowHeightPx by remember(sub.id) { mutableFloatStateOf(0f) }
@@ -505,6 +538,17 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(vSpacing),
                 modifier = Modifier.fillMaxSize(),
             ) {
+                if (showContinueListening) {
+                    item(
+                        key = "continue_listening_strip",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
+                        ContinueListeningSection(
+                            episodes = continueListeningEpisodes,
+                            onPlayEpisode = onPlayEpisode,
+                        )
+                    }
+                }
                 items(displayedSubscriptions, key = { it.id }) { sub ->
                     val isDragged = isReorderMode && draggedId == sub.id
                     var cellWidthPx by remember(sub.id) { mutableFloatStateOf(0f) }
@@ -657,6 +701,22 @@ fun HomeScreen(
                         selected = selectedSubscription.autoDownloadNew,
                         onClick = onToggleAutoDownload,
                     )
+                    if (selectedSubscription.sourceType != SourceType.RADIO) {
+                        val hasSkip = selectedSubscription.skipIntroSec > 0 || selectedSubscription.skipOutroSec > 0
+                        StudioPillChip(
+                            label = if (hasSkip) {
+                                stringResource(
+                                    R.string.label_skip_intro_outro_active,
+                                    selectedSubscription.skipIntroSec,
+                                    selectedSubscription.skipOutroSec,
+                                )
+                            } else {
+                                stringResource(R.string.label_skip_intro_outro)
+                            },
+                            selected = hasSkip,
+                            onClick = { showSkipIntroOutroDialog = true },
+                        )
+                    }
                 }
                 if (isRefreshingFeed) {
                     Spacer(modifier = Modifier.height(8.dp))
@@ -703,6 +763,7 @@ fun HomeScreen(
                             },
                             onPlayNext = { onPlayNextEpisode(episode) },
                             onAddToQueue = { onAddToQueue(episode) },
+                            onTogglePlayed = { onToggleEpisodePlayed(episode) },
                             onUseAsAlarm = {
                                 val downloaded = downloadedLibrary[episode.id]
                                 if (downloaded != null) {
@@ -776,6 +837,7 @@ fun HomeScreen(
                                 },
                                 onPlayNext = { onPlayNextEpisode(item.episode) },
                                 onAddToQueue = { onAddToQueue(item.episode) },
+                                onTogglePlayed = { onToggleEpisodePlayed(item.episode) },
                                 onUseAsAlarm = {
                                     val downloaded = downloadedLibrary[item.episode.id]
                                     if (downloaded != null) {
@@ -851,6 +913,7 @@ fun HomeScreen(
                                     onPlayHistoryItem(item)
                                     quickSheet = HomeQuickSheet.NONE
                                 },
+                                onDelete = { onDeleteHistoryItem(item.id) },
                             )
                         }
                     }
@@ -959,6 +1022,214 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    if (quickSheet == HomeQuickSheet.LOCAL_SEARCH) {
+        ModalBottomSheet(
+            onDismissRequest = {
+                onDismissDownloadsFeedback()
+                onClearLocalSearch()
+                quickSheet = HomeQuickSheet.NONE
+            },
+            containerColor = StudioColors.Surface,
+        ) {
+            val activeDownloads by activeDownloadsFlow.collectAsStateWithLifecycle()
+            val normalizedQuery = remember(localSearchQuery) {
+                LocalSearchQuerySanitizer.normalizeQuery(localSearchQuery)
+            }
+            val matchingSubs = remember(localSearchQuery, subscriptionCatalog) {
+                if (LocalSearchQuerySanitizer.normalizeQuery(localSearchQuery).length < LocalSearchQuerySanitizer.MIN_QUERY_LENGTH) {
+                    emptyList()
+                } else {
+                    subscriptionCatalog.all.filter { sub ->
+                        LocalSearchQuerySanitizer.matchesFields(localSearchQuery, sub.title, sub.author)
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            ) {
+                StudioFeedbackBanner(
+                    message = downloadsFeedbackMessage,
+                    onDismiss = onDismissDownloadsFeedback,
+                )
+                OutlinedTextField(
+                    value = localSearchQuery,
+                    onValueChange = onLocalSearchQueryChange,
+                    singleLine = true,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = null,
+                            tint = StudioColors.TextSecondary,
+                        )
+                    },
+                    trailingIcon = if (localSearchQuery.isNotBlank()) {
+                        {
+                            IconButton(onClick = onClearLocalSearch) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = stringResource(R.string.label_clear),
+                                    tint = StudioColors.TextSecondary,
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.local_search_hint),
+                            color = StudioColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = StudioColors.SurfaceElevated,
+                        unfocusedContainerColor = StudioColors.SurfaceElevated,
+                        focusedBorderColor = StudioColors.Amber,
+                        unfocusedBorderColor = StudioColors.Border,
+                        cursorColor = StudioColors.Amber,
+                        focusedTextColor = StudioColors.TextPrimary,
+                        unfocusedTextColor = StudioColors.TextPrimary,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                when {
+                    normalizedQuery.length < LocalSearchQuerySanitizer.MIN_QUERY_LENGTH -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.local_search_empty_prompt),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = StudioColors.TextSecondary,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                    isSearchingLocal && matchingSubs.isEmpty() && localSearchEpisodes.isEmpty() -> {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 20.dp)
+                                .height(2.dp),
+                            color = StudioColors.Amber,
+                            trackColor = StudioColors.Divider,
+                        )
+                    }
+                    matchingSubs.isEmpty() && localSearchEpisodes.isEmpty() -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.local_search_no_results),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = StudioColors.TextSecondary,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                    else -> {
+                        if (isSearchingLocal) {
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 8.dp)
+                                    .height(2.dp),
+                                color = StudioColors.Amber,
+                                trackColor = StudioColors.Divider,
+                            )
+                        }
+                        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                            if (matchingSubs.isNotEmpty()) {
+                                item(key = "local_search_subs_header") {
+                                    StudioSectionLabel(
+                                        text = stringResource(R.string.local_search_section_subscriptions),
+                                    )
+                                }
+                                itemsIndexed(matchingSubs, key = { _, sub -> "sub_${sub.id}" }) { index, sub ->
+                                    if (index > 0) {
+                                        StudioHairlineDivider()
+                                    }
+                                    LocalSearchSubscriptionRow(
+                                        subscription = sub,
+                                        onClick = {
+                                            onClearLocalSearch()
+                                            quickSheet = HomeQuickSheet.NONE
+                                            onSubscriptionClick(sub)
+                                        },
+                                    )
+                                }
+                            }
+                            if (localSearchEpisodes.isNotEmpty()) {
+                                item(key = "local_search_eps_header") {
+                                    StudioSectionLabel(
+                                        text = stringResource(R.string.local_search_section_episodes),
+                                        modifier = Modifier.padding(top = if (matchingSubs.isNotEmpty()) 12.dp else 0.dp),
+                                    )
+                                }
+                                itemsIndexed(localSearchEpisodes, key = { _, item -> "ep_${item.episode.id}" }) { index, item ->
+                                    if (index > 0) {
+                                        StudioHairlineDivider()
+                                    }
+                                    EpisodeRow(
+                                        episode = item.episode,
+                                        showTitle = item.showTitle,
+                                        isDownloaded = item.episode.id in downloadedLibrary,
+                                        isDownloading = item.episode.id in activeDownloadEpisodeIds || item.episode.id in activeDownloads,
+                                        downloadProgress = activeDownloads[item.episode.id],
+                                        onPlay = {
+                                            onPlayEpisode(item.episode, item.showTitle)
+                                            onClearLocalSearch()
+                                            quickSheet = HomeQuickSheet.NONE
+                                        },
+                                        onPlayNext = { onPlayNextEpisode(item.episode) },
+                                        onAddToQueue = { onAddToQueue(item.episode) },
+                                        onTogglePlayed = { onToggleEpisodePlayed(item.episode) },
+                                        onUseAsAlarm = {
+                                            val downloaded = downloadedLibrary[item.episode.id]
+                                            if (downloaded != null) {
+                                                pendingAlarmExport = downloaded
+                                            } else {
+                                                pendingDownloadForAlarm = item.episode
+                                            }
+                                        },
+                                        onDownload = { onDownloadEpisode(item.episode) },
+                                        onCancelDownload = { onCancelDownload(item.episode.id) },
+                                        onDeleteDownload = { onDeleteDownload(item.episode.id) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showSkipIntroOutroDialog && selectedSubscription != null) {
+        SkipBoundsDialog(
+            initialIntroSec = selectedSubscription.skipIntroSec,
+            initialOutroSec = selectedSubscription.skipOutroSec,
+            subscriptionId = selectedSubscription.id,
+            onConfirm = { introSec, outroSec ->
+                onSetSkipIntroOutro(introSec, outroSec)
+                showSkipIntroOutroDialog = false
+            },
+            onDismiss = { showSkipIntroOutroDialog = false },
+        )
     }
 
     pendingAlarmExport?.let { item ->
@@ -1136,6 +1407,7 @@ private fun HomeUtilityPillsRow(
     onOpenNewEpisodes: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenDownloads: () -> Unit,
+    onOpenLocalSearch: () -> Unit,
     onOpenSettings: () -> Unit,
     trailingOverflow: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -1171,6 +1443,14 @@ private fun HomeUtilityPillsRow(
                 highlighted = quickSheet == HomeQuickSheet.DOWNLOADS,
             )
         }
+        StudioCircularIconButton(
+            icon = Icons.Outlined.Search,
+            contentDescription = stringResource(R.string.action_search_library),
+            onClick = onOpenLocalSearch,
+            active = quickSheet == HomeQuickSheet.LOCAL_SEARCH,
+            size = 34.dp,
+            iconSize = 17.dp,
+        )
         trailingOverflow?.invoke()
         StudioCircularIconButton(
             icon = Icons.Outlined.Settings,
@@ -1183,9 +1463,303 @@ private fun HomeUtilityPillsRow(
 }
 
 @Composable
+private fun ContinueListeningSection(
+    episodes: List<RecentEpisodeItem>,
+    onPlayEpisode: (EpisodeSummary, String?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.home_continue_listening),
+            style = MaterialTheme.typography.labelMedium,
+            color = StudioColors.TextSecondary,
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(episodes, key = { it.episode.id }) { item ->
+                val ep = item.episode
+                val shape = RoundedCornerShape(12.dp)
+                Surface(
+                    color = StudioColors.Surface,
+                    shape = shape,
+                    border = BorderStroke(1.dp, StudioColors.Border),
+                    modifier = Modifier
+                        .width(236.dp)
+                        .clip(shape)
+                        .clickable { onPlayEpisode(ep, item.showTitle) },
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        StudioArtworkBox(
+                            artworkUrl = ep.artworkUrl,
+                            contentDescription = ep.title,
+                            cornerRadius = 8.dp,
+                            fallbackIconSize = 18.dp,
+                            decodeSizePx = 140,
+                            modifier = Modifier.size(44.dp),
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = ep.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = StudioColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val remainingLabel = if (ep.durationMs > ep.playbackPositionMs) {
+                                val mins = ((ep.durationMs - ep.playbackPositionMs) / 60_000L).coerceAtLeast(1L)
+                                stringResource(R.string.meta_minutes_left, mins)
+                            } else {
+                                null
+                            }
+                            Text(
+                                text = if (remainingLabel != null) "${item.showTitle} · $remainingLabel" else item.showTitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = StudioColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (ep.durationMs > 0L) {
+                                val progress = (ep.playbackPositionMs.toFloat() / ep.durationMs.toFloat())
+                                    .coerceIn(0f, 1f)
+                                Spacer(modifier = Modifier.height(2.dp))
+                                LinearProgressIndicator(
+                                    progress = { progress },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(2.dp)
+                                        .clip(RoundedCornerShape(1.dp)),
+                                    color = StudioColors.Amber,
+                                    trackColor = StudioColors.Divider,
+                                )
+                            }
+                        }
+                        StudioCircularIconButton(
+                            icon = Icons.Outlined.PlayArrow,
+                            contentDescription = stringResource(R.string.action_play),
+                            onClick = { onPlayEpisode(ep, item.showTitle) },
+                            active = true,
+                            size = 32.dp,
+                            iconSize = 16.dp,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LocalSearchSubscriptionRow(
+    subscription: SubscriptionEntity,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        StudioArtworkBox(
+            artworkUrl = subscription.artworkUrl,
+            contentDescription = subscription.title,
+            cornerRadius = 8.dp,
+            fallbackIconSize = 18.dp,
+            decodeSizePx = 140,
+            modifier = Modifier.size(40.dp),
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = subscription.title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = StudioColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (subscription.sourceType == SourceType.RADIO) {
+                    StudioLiveBadge(text = stringResource(R.string.badge_live))
+                }
+                Text(
+                    text = subscriptionSubtitle(subscription),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = StudioColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SkipBoundsDialog(
+    initialIntroSec: Int,
+    initialOutroSec: Int,
+    subscriptionId: Long,
+    onConfirm: (introSec: Int, outroSec: Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var introSec by remember(subscriptionId, initialIntroSec) {
+        mutableIntStateOf(EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(initialIntroSec))
+    }
+    var outroSec by remember(subscriptionId, initialOutroSec) {
+        mutableIntStateOf(EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(initialOutroSec))
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = StudioColors.Surface,
+        titleContentColor = StudioColors.TextPrimary,
+        textContentColor = StudioColors.TextPrimary,
+        title = {
+            Text(
+                text = stringResource(R.string.dialog_skip_intro_outro_title),
+                style = MaterialTheme.typography.titleMedium,
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.dialog_skip_intro_outro_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StudioColors.TextSecondary,
+                )
+                SkipBoundsSection(
+                    label = stringResource(R.string.label_skip_intro),
+                    seconds = introSec,
+                    onSecondsChange = { introSec = EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(it) },
+                )
+                StudioHairlineDivider()
+                SkipBoundsSection(
+                    label = stringResource(R.string.label_skip_outro),
+                    seconds = outroSec,
+                    onSecondsChange = { outroSec = EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(it) },
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(introSec, outroSec) },
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = StudioColors.Amber,
+                    contentColor = StudioColors.OnAmber,
+                ),
+            ) {
+                Text(
+                    text = stringResource(R.string.action_done),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                colors = ButtonDefaults.textButtonColors(contentColor = StudioColors.TextSecondary),
+            ) {
+                Text(stringResource(R.string.label_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun SkipBoundsSection(
+    label: String,
+    seconds: Int,
+    onSecondsChange: (Int) -> Unit,
+) {
+    val presets = remember { listOf(0, 15, 30, 45, 60, 90, 120) }
+    val scrollState = rememberScrollState()
+    val valueText = if (seconds == 0) {
+        stringResource(R.string.label_skip_off)
+    } else {
+        stringResource(R.string.label_skip_seconds_short, seconds)
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = StudioColors.TextPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            StudioUtilityPill(
+                label = "-5s",
+                onClick = { onSecondsChange((seconds - 5).coerceAtLeast(0)) },
+            )
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (seconds > 0) StudioColors.Amber else StudioColors.TextSecondary,
+            )
+            StudioUtilityPill(
+                label = "+5s",
+                onClick = {
+                    onSecondsChange((seconds + 5).coerceAtMost(EpisodePlaybackBoundsPolicy.MAX_SKIP_SECONDS))
+                },
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .studioHorizontalFadeEdge(scrollState, StudioColors.Surface)
+                .horizontalScroll(scrollState),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            presets.forEach { preset ->
+                val chipLabel = if (preset == 0) {
+                    stringResource(R.string.label_skip_off)
+                } else {
+                    stringResource(R.string.label_skip_seconds_short, preset)
+                }
+                StudioPillChip(
+                    label = chipLabel,
+                    selected = seconds == preset,
+                    onClick = { onSecondsChange(preset) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun HistoryItemRow(
     item: ListeningHistoryEntity,
     onPlay: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -1219,9 +1793,11 @@ private fun HistoryItemRow(
                 if (item.isLiveRadio) {
                     StudioLiveBadge(text = stringResource(R.string.badge_live))
                 }
-                val metaText = item.subtitle.ifBlank {
+                val baseMeta = item.subtitle.ifBlank {
                     stringResource(if (item.isLiveRadio) R.string.label_live_radio else R.string.label_podcast)
                 }
+                val dateLabel = formatCompactEpisodeDate(item.playedAt)
+                val metaText = if (dateLabel.isNotBlank()) "$baseMeta · $dateLabel" else baseMeta
                 Text(
                     text = metaText,
                     style = MaterialTheme.typography.labelSmall,
@@ -1232,12 +1808,24 @@ private fun HistoryItemRow(
             }
         }
         Spacer(modifier = Modifier.width(8.dp))
-        StudioCircularIconButton(
-            icon = Icons.Outlined.PlayArrow,
-            contentDescription = stringResource(R.string.action_play),
-            onClick = onPlay,
-            active = true,
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StudioCircularIconButton(
+                icon = Icons.Outlined.Close,
+                contentDescription = stringResource(R.string.action_delete_history_item),
+                onClick = onDelete,
+                size = 30.dp,
+                iconSize = 15.dp,
+            )
+            StudioCircularIconButton(
+                icon = Icons.Outlined.PlayArrow,
+                contentDescription = stringResource(R.string.action_play),
+                onClick = onPlay,
+                active = true,
+            )
+        }
     }
 }
 
@@ -1971,6 +2559,7 @@ private fun EpisodeRow(
     onDeleteDownload: () -> Unit,
     downloadProgress: ActiveDownloadProgress? = null,
     onCancelDownload: () -> Unit = {},
+    onTogglePlayed: () -> Unit = {},
     showTitle: String? = null,
 ) {
     var queueMenuExpanded by remember { mutableStateOf(false) }
@@ -1988,7 +2577,7 @@ private fun EpisodeRow(
             Text(
                 text = episode.title,
                 style = MaterialTheme.typography.bodyMedium,
-                color = StudioColors.TextPrimary,
+                color = if (episode.isPlayed) StudioColors.TextSecondary else StudioColors.TextPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -2099,6 +2688,27 @@ private fun EpisodeRow(
                         onClick = {
                             queueMenuExpanded = false
                             onAddToQueue()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(
+                                    if (episode.isPlayed) R.string.action_mark_unplayed else R.string.action_mark_played,
+                                ),
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = null,
+                                tint = if (episode.isPlayed) StudioColors.TextSecondary else StudioColors.Amber,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        onClick = {
+                            queueMenuExpanded = false
+                            onTogglePlayed()
                         },
                     )
                     DropdownMenuItem(

@@ -108,6 +108,10 @@ fun FreePodcastRoot(
     val playerSubTab by viewModel.playerSubTab.collectAsStateWithLifecycle()
     val recentEpisodes by viewModel.recentEpisodes.collectAsStateWithLifecycle()
     val hasMoreRecentEpisodes by viewModel.hasMoreRecentEpisodes.collectAsStateWithLifecycle()
+    val continueListeningEpisodes by viewModel.continueListeningEpisodes.collectAsStateWithLifecycle()
+    val localSearchQuery by viewModel.localSearchQuery.collectAsStateWithLifecycle()
+    val localSearchEpisodes by viewModel.localSearchEpisodes.collectAsStateWithLifecycle()
+    val isSearchingLocal by viewModel.isSearchingLocal.collectAsStateWithLifecycle()
     val downloadedLibrary by viewModel.downloadedLibrary.collectAsStateWithLifecycle()
     val activeDownloadEpisodeIds by viewModel.activeDownloadEpisodeIds.collectAsStateWithLifecycle()
     val selectedSubscription by viewModel.selectedSubscription.collectAsStateWithLifecycle()
@@ -274,6 +278,12 @@ fun FreePodcastRoot(
                     openRecentTrigger = openRecentTrigger,
                     recentEpisodes = recentEpisodes,
                     hasMoreRecentEpisodes = hasMoreRecentEpisodes,
+                    continueListeningEpisodes = continueListeningEpisodes,
+                    localSearchQuery = localSearchQuery,
+                    localSearchEpisodes = localSearchEpisodes,
+                    isSearchingLocal = isSearchingLocal,
+                    onLocalSearchQueryChange = viewModel::setLocalSearchQuery,
+                    onClearLocalSearch = viewModel::clearLocalSearch,
                     historyItems = historyItems,
                     downloadedLibrary = downloadedLibrary,
                     activeDownloadEpisodeIds = activeDownloadEpisodeIds,
@@ -291,16 +301,19 @@ fun FreePodcastRoot(
                     onToggleFavorite = viewModel::toggleSubscriptionFavorite,
                     onToggleAutoCleanup = viewModel::toggleSelectedAutoCleanup,
                     onToggleAutoDownload = viewModel::toggleSelectedAutoDownload,
+                    onSetSkipIntroOutro = viewModel::setSelectedSkipIntroOutro,
                     onRefreshSelectedFeed = viewModel::refreshSelectedFeed,
                     onSelectSortOrder = viewModel::setEpisodeSortOrder,
                     onLoadMoreSelectedEpisodes = viewModel::loadMoreSelectedEpisodes,
                     onOpenRecentEpisodes = { viewModel.loadRecentEpisodes(reset = true) },
                     onLoadMoreRecentEpisodes = { viewModel.loadRecentEpisodes(reset = false) },
                     onPlayHistoryItem = viewModel::playHistoryItem,
+                    onDeleteHistoryItem = viewModel::deleteHistoryItem,
                     onClearHistory = viewModel::clearHistory,
                     onDismissSubscription = { viewModel.selectSubscription(null) },
                     onUnsubscribe = viewModel::unsubscribe,
                     onPlayEpisode = viewModel::playEpisode,
+                    onToggleEpisodePlayed = viewModel::toggleEpisodePlayed,
                     onPlayNextEpisode = viewModel::playNext,
                     onAddToQueue = viewModel::addToQueue,
                     onDownloadEpisode = viewModel::downloadEpisode,
@@ -409,7 +422,9 @@ fun FreePodcastRoot(
                     onSetPlaybackSpeed = viewModel::setPlaybackSpeedForCurrentShow,
                     onSetSkipSilenceEnabled = viewModel::setSkipSilenceEnabled,
                     onSetVoiceBoostEnabled = viewModel::setVoiceBoostEnabled,
-                    onSetSleepTimerMinutes = viewModel.playerHolder::setSleepTimerMinutes,
+                    onSetSleepTimerMinutes = viewModel::setSleepTimerMinutes,
+                    lastSleepTimerMinutes = settings.lastSleepTimerMinutes,
+                    onExtendSleepTimerMinutes = viewModel::extendSleepTimerMinutes,
                     onSetSleepTimerEndOfEpisode = viewModel.playerHolder::setSleepTimerEndOfEpisode,
                     onCancelSleepTimer = viewModel.playerHolder::cancelSleepTimer,
                     onPlayQueueAt = viewModel::playQueueAt,

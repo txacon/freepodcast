@@ -407,4 +407,27 @@
     <string name="explore_loading_more">और परिणाम लोड हो रहे हैं…</string>
     <string name="explore_no_more_results">और परिणाम नहीं हैं</string>
     <string name="preview_load_more_episodes">और एपिसोड लोड करें</string>
+    <string name="home_continue_listening">सुनना जारी रखें</string>
+    <string name="action_search_library">लाइब्रेरी में खोजें</string>
+    <string name="local_search_hint">सदस्यताएं और एपिसोड खोजें…</string>
+    <string name="local_search_section_subscriptions">सदस्यताएं</string>
+    <string name="local_search_section_episodes">एपिसोड</string>
+    <string name="local_search_empty_prompt">अपनी लाइब्रेरी में ऑफ़लाइन खोजने के लिए कम से कम 2 अक्षर लिखें।</string>
+    <string name="local_search_no_results">आपकी लाइब्रेरी में कोई मिलान नहीं मिला।</string>
+    <string name="action_mark_played">सुना गया के रूप में चिह्नित करें</string>
+    <string name="action_mark_unplayed">अनसुना के रूप में चिह्नित करें</string>
+    <string name="msg_marked_played">सुना गया चिह्नित किया गया</string>
+    <string name="msg_marked_unplayed">अनसुना चिह्नित किया गया</string>
+    <string name="action_delete_history_item">इतिहास से हटाएं</string>
+    <string name="label_skip_intro_outro">इंट्रो/आउट्रो छोड़ें</string>
+    <string name="label_skip_intro_outro_active">छोड़ें %1$ds / %2$ds</string>
+    <string name="dialog_skip_intro_outro_title">इंट्रो और आउट्रो छोड़ें</string>
+    <string name="dialog_skip_intro_outro_subtitle">इस शो के एपिसोड पर अपने आप लागू होता है। बैटरी पर कोई असर नहीं।</string>
+    <string name="label_skip_intro">इंट्रो छोड़ें (शुरुआत)</string>
+    <string name="label_skip_outro">आउट्रो छोड़ें (अंत)</string>
+    <string name="label_skip_off">बंद</string>
+    <string name="label_skip_seconds_short">%1$ds</string>
+    <string name="player_timer_repeat_last">पिछला दोहराएं (%1$d मि)</string>
+    <string name="player_timer_extend_five">+5 मि</string>
+    <string name="player_timer_quick_hint">सुझाव: %1$d मि चालू/बंद करने के लिए टाइमर को दबाए रखें।</string>
 </resources>

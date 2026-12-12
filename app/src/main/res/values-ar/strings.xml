@@ -407,4 +407,27 @@
     <string name="explore_loading_more">جارٍ تحميل المزيد من النتائج…</string>
     <string name="explore_no_more_results">لا توجد نتائج أخرى</string>
     <string name="preview_load_more_episodes">تحميل المزيد من الحلقات</string>
+    <string name="home_continue_listening">متابعة الاستماع</string>
+    <string name="action_search_library">البحث في المكتبة</string>
+    <string name="local_search_hint">ابحث في الاشتراكات والحلقات…</string>
+    <string name="local_search_section_subscriptions">الاشتراكات</string>
+    <string name="local_search_section_episodes">الحلقات</string>
+    <string name="local_search_empty_prompt">اكتب حرفين على الأقل للبحث دون إنترنت في مكتبتك.</string>
+    <string name="local_search_no_results">لا توجد نتائج مطابقة في مكتبتك.</string>
+    <string name="action_mark_played">تحديد كمسموع</string>
+    <string name="action_mark_unplayed">تحديد كغير مسموع</string>
+    <string name="msg_marked_played">تم التحديد كمسموع</string>
+    <string name="msg_marked_unplayed">تم التحديد كغير مسموع</string>
+    <string name="action_delete_history_item">إزالة من السجل</string>
+    <string name="label_skip_intro_outro">تخطّي المقدمة/الخاتمة</string>
+    <string name="label_skip_intro_outro_active">تخطٍّ %1$ds / %2$ds</string>
+    <string name="dialog_skip_intro_outro_title">تخطّي المقدمة والخاتمة</string>
+    <string name="dialog_skip_intro_outro_subtitle">يُطبَّق تلقائياً على حلقات هذا البرنامج. دون أي استهلاك إضافي للبطارية.</string>
+    <string name="label_skip_intro">تخطّي المقدمة (البداية)</string>
+    <string name="label_skip_outro">تخطّي الخاتمة (النهاية)</string>
+    <string name="label_skip_off">إيقاف</string>
+    <string name="label_skip_seconds_short">%1$ds</string>
+    <string name="player_timer_repeat_last">تكرار الأخير (%1$d د)</string>
+    <string name="player_timer_extend_five">+5 د</string>
+    <string name="player_timer_quick_hint">تلميح: اضغط مطوّلاً على المؤقت لتبديل %1$d د.</string>
 </resources>

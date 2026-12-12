@@ -22,6 +22,8 @@ import com.freepodcast.data.local.db.entity.BookmarkEntity
 import com.freepodcast.data.local.db.entity.EpisodeEntity
 import com.freepodcast.data.local.db.entity.SourceType
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
+import com.freepodcast.playback.EpisodePlaybackBoundsPolicy
+import com.freepodcast.playback.SleepTimerPreferencePolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -82,6 +84,7 @@ data class BackupSettings(
     val homeSortMode: String = HomeSortMode.CUSTOM.name,
     val contentLanguages: List<String> = emptyList(),
     val useAllContentLanguages: Boolean = false,
+    val lastSleepTimerMinutes: Int = SleepTimerPreferencePolicy.DEFAULT_MINUTES,
 )
 
 @Serializable
@@ -100,6 +103,8 @@ data class BackupSubscription(
     val preferredSpeed: Float? = null,
     val customOrder: Int = 0,
     val isPrivate: Boolean = false,
+    val skipIntroSec: Int = 0,
+    val skipOutroSec: Int = 0,
 )
 
 @Serializable
@@ -360,6 +365,8 @@ class FullBackupManager(context: Context) {
                 preferredSpeed = sub.preferredSpeed,
                 customOrder = sub.customOrder,
                 isPrivate = sub.isPrivate,
+                skipIntroSec = sub.skipIntroSec,
+                skipOutroSec = sub.skipOutroSec,
             )
         }
 
@@ -438,6 +445,8 @@ class FullBackupManager(context: Context) {
                         preferredSpeed = sub.preferredSpeed,
                         customOrder = sub.customOrder,
                         isPrivate = sub.isPrivate,
+                        skipIntroSec = EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(sub.skipIntroSec),
+                        skipOutroSec = EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(sub.skipOutroSec),
                     ),
                 )
             } else {
@@ -458,6 +467,17 @@ class FullBackupManager(context: Context) {
                 }
                 if (existing.isPrivate != sub.isPrivate) {
                     subscriptionDao.setPrivate(existing.id, sub.isPrivate)
+                }
+                val normalizedSkipIntro = EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(sub.skipIntroSec)
+                val normalizedSkipOutro = EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(sub.skipOutroSec)
+                if (existing.skipIntroSec != normalizedSkipIntro ||
+                    existing.skipOutroSec != normalizedSkipOutro
+                ) {
+                    subscriptionDao.setSkipIntroOutro(
+                        existing.id,
+                        normalizedSkipIntro,
+                        normalizedSkipOutro,
+                    )
                 }
             }
         }
@@ -593,6 +613,7 @@ class FullBackupManager(context: Context) {
         settingsRepo.setHomeSortMode(parseEnum(settings.homeSortMode, defaults.homeSortMode))
         settingsRepo.setContentLanguages(settings.contentLanguages.toSet())
         settingsRepo.setUseAllContentLanguages(settings.useAllContentLanguages)
+        settingsRepo.setLastSleepTimerMinutes(settings.lastSleepTimerMinutes)
     }
 
     private fun AppSettings.toBackupSettings(): BackupSettings = BackupSettings(
@@ -613,6 +634,7 @@ class FullBackupManager(context: Context) {
         homeSortMode = homeSortMode.name,
         contentLanguages = contentLanguages.sorted(),
         useAllContentLanguages = useAllContentLanguages,
+        lastSleepTimerMinutes = lastSleepTimerMinutes,
     )
 
     private fun getAutoBackupFile(): File =

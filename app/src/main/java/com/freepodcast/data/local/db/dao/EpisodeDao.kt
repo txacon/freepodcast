@@ -158,6 +158,59 @@ interface EpisodeDao {
         offset: Int,
     ): List<RecentEpisodeItem>
 
+    @Query(
+        """
+        SELECT e.id, e.subscription_id, e.title, e.audio_url, e.duration_ms, e.published_at,
+               e.artwork_url, e.playback_position_ms, e.is_played,
+               s.title AS show_title
+        FROM episodes e
+        INNER JOIN subscriptions s ON e.subscription_id = s.id
+        WHERE e.is_played = 0
+          AND e.playback_position_ms >= :minPositionMs
+          AND e.last_played_at IS NOT NULL
+        ORDER BY e.last_played_at DESC, e.id DESC
+        LIMIT :limit
+        """,
+    )
+    fun observeInProgressEpisodes(
+        minPositionMs: Long,
+        limit: Int = 8,
+    ): Flow<List<RecentEpisodeItem>>
+
+    @Query(
+        """
+        SELECT e.id, e.subscription_id, e.title, e.audio_url, e.duration_ms, e.published_at,
+               e.artwork_url, e.playback_position_ms, e.is_played,
+               s.title AS show_title
+        FROM episodes e
+        INNER JOIN subscriptions s ON e.subscription_id = s.id
+        WHERE e.title LIKE :likePattern ESCAPE '\'
+           OR s.title LIKE :likePattern ESCAPE '\'
+        ORDER BY e.published_at DESC, e.id DESC
+        LIMIT :limit
+        """,
+    )
+    suspend fun searchLocalEpisodes(
+        likePattern: String,
+        limit: Int = 40,
+    ): List<RecentEpisodeItem>
+
+    @Query(
+        """
+        UPDATE episodes
+        SET is_played = :isPlayed,
+            playback_position_ms = :positionMs,
+            last_played_at = :playedAt
+        WHERE id = :episodeId
+        """,
+    )
+    suspend fun setPlayedState(
+        episodeId: Long,
+        isPlayed: Boolean,
+        positionMs: Long,
+        playedAt: Long?,
+    )
+
     @Query("SELECT * FROM episodes WHERE id = :episodeId")
     suspend fun getById(episodeId: Long): EpisodeEntity?
 

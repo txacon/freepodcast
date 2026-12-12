@@ -407,4 +407,27 @@
     <string name="explore_loading_more">Ładowanie kolejnych wyników…</string>
     <string name="explore_no_more_results">Brak kolejnych wyników</string>
     <string name="preview_load_more_episodes">Załaduj więcej odcinków</string>
+    <string name="home_continue_listening">Słuchaj dalej</string>
+    <string name="action_search_library">Szukaj w bibliotece</string>
+    <string name="local_search_hint">Szukaj subskrypcji i odcinków…</string>
+    <string name="local_search_section_subscriptions">Subskrypcje</string>
+    <string name="local_search_section_episodes">Odcinki</string>
+    <string name="local_search_empty_prompt">Wpisz co najmniej 2 znaki, aby szukać offline w swojej bibliotece.</string>
+    <string name="local_search_no_results">Brak wyników w Twojej bibliotece.</string>
+    <string name="action_mark_played">Oznacz jako odsłuchany</string>
+    <string name="action_mark_unplayed">Oznacz jako nieodsłuchany</string>
+    <string name="msg_marked_played">Oznaczono jako odsłuchany</string>
+    <string name="msg_marked_unplayed">Oznaczono jako nieodsłuchany</string>
+    <string name="action_delete_history_item">Usuń z historii</string>
+    <string name="label_skip_intro_outro">Pomiń intro/zakończenie</string>
+    <string name="label_skip_intro_outro_active">Pomiń %1$ds / %2$ds</string>
+    <string name="dialog_skip_intro_outro_title">Pomiń intro i zakończenie</string>
+    <string name="dialog_skip_intro_outro_subtitle">Stosowane automatycznie do odcinków tego podcastu. Zerowy wpływ na baterię.</string>
+    <string name="label_skip_intro">Pomiń intro (początek)</string>
+    <string name="label_skip_outro">Pomiń zakończenie (koniec)</string>
+    <string name="label_skip_off">Wył.</string>
+    <string name="label_skip_seconds_short">%1$ds</string>
+    <string name="player_timer_repeat_last">Powtórz ostatni (%1$d min)</string>
+    <string name="player_timer_extend_five">+5 min</string>
+    <string name="player_timer_quick_hint">Wskazówka: przytrzymaj timer, aby przełączyć %1$d min.</string>
 </resources>
