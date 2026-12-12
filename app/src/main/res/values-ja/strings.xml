@@ -415,4 +415,18 @@
     <string name="player_timer_repeat_last">前回を繰り返す（%1$d分）</string>
     <string name="player_timer_extend_five">+5分</string>
     <string name="player_timer_quick_hint">ヒント：タイマーを長押しすると%1$d分を切り替えられます。</string>
+
+    <!-- Android Auto & About/Legal -->
+    <string name="auto_folder_recent">最近</string>
+    <string name="auto_folder_podcasts">ポッドキャスト</string>
+    <string name="auto_folder_radios">ラジオ</string>
+    <string name="auto_folder_queue">キュー</string>
+    <string name="auto_folder_discover">おすすめラジオ</string>
+    <string name="auto_featured_station_subtitle">オープン公共ラジオ</string>
+    <string name="settings_about_title">アプリ情報と法的情報</string>
+    <string name="settings_about_version">バージョン %1$s</string>
+    <string name="settings_about_privacy_zero">トラッカーなし、テレメトリーなし、広告なし。</string>
+    <string name="settings_privacy_policy">プライバシーポリシー</string>
+    <string name="settings_open_credits_title">オープンディレクトリとクレジット</string>
+    <string name="settings_open_credits_body">オープンカタログを使用：Radio-Browser、SomaFM、LibriVox、Internet Archive、fyyd、gPodder、Apple / iTunes。</string>
 </resources>

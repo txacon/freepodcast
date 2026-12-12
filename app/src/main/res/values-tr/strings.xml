@@ -415,4 +415,18 @@
     <string name="player_timer_repeat_last">Sonuncuyu tekrarla (%1$d dk)</string>
     <string name="player_timer_extend_five">+5 dk</string>
     <string name="player_timer_quick_hint">İpucu: %1$d dk açıp kapatmak için zamanlayıcıya basılı tutun.</string>
+
+    <!-- Android Auto & About/Legal -->
+    <string name="auto_folder_recent">Son Dinlenenler</string>
+    <string name="auto_folder_podcasts">Podcastler</string>
+    <string name="auto_folder_radios">Radyo</string>
+    <string name="auto_folder_queue">Sıra</string>
+    <string name="auto_folder_discover">Öne Çıkan Radyo</string>
+    <string name="auto_featured_station_subtitle">Açık kamu radyosu</string>
+    <string name="settings_about_title">Hakkında ve Yasal</string>
+    <string name="settings_about_version">Sürüm %1$s</string>
+    <string name="settings_about_privacy_zero">İzleyici yok, telemetri yok, reklam yok.</string>
+    <string name="settings_privacy_policy">Gizlilik politikası</string>
+    <string name="settings_open_credits_title">Açık dizinler ve katkılar</string>
+    <string name="settings_open_credits_body">Açık kataloglarla desteklenir: Radio-Browser, SomaFM, LibriVox, Internet Archive, fyyd, gPodder ve Apple / iTunes.</string>
 </resources>

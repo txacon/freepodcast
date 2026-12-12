@@ -56,6 +56,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 
 data class PlayableEpisodePayload(
@@ -866,8 +867,11 @@ class LibraryRepository(context: Context) {
             return
         }
 
-        val targetDir = appContext.getExternalFilesDir(Environment.DIRECTORY_PODCASTS)
-            ?: File(appContext.filesDir, "podcasts").apply { mkdirs() }
+        val targetDir = (appContext.getExternalFilesDir(Environment.DIRECTORY_PODCASTS)
+            ?: File(appContext.filesDir, "podcasts")).apply { mkdirs() }
+        if (targetDir.usableSpace in 1 until MIN_FREE_STORAGE_BYTES) {
+            throw IOException("Insufficient storage space")
+        }
         val fileName = "ep_${episodeId}_${CryptoHash.sha256Hex(audioUrl, maxHexChars = 16)}.mp3"
         val destFile = File(targetDir, fileName)
 
@@ -884,7 +888,12 @@ class LibraryRepository(context: Context) {
                 request.addRequestHeader("Authorization", authHeader)
             }
 
-        val downloadId = downloadManager.enqueue(request)
+        val downloadId = try {
+            downloadManager.enqueue(request)
+        } catch (err: Throwable) {
+            runCatching { destFile.delete() }
+            throw err
+        }
         downloadDao.upsert(
             DownloadEntity(
                 episodeId = episodeId,
@@ -1004,6 +1013,7 @@ class LibraryRepository(context: Context) {
      * [DownloadManager] only for those specific IDs in chunks instead of scanning full history.
      */
     suspend fun syncDownloadStatuses() = withContext(Dispatchers.IO) {
+        downloadDao.deleteOrphanedNullSystemDownloads()
         val activeIds = downloadDao.getActiveSystemDownloadIds()
         if (activeIds.isEmpty()) return@withContext
 
@@ -1019,8 +1029,13 @@ class LibraryRepository(context: Context) {
             .flatMap { batch -> downloadDao.getBySystemDownloadIds(batch) }
 
         val now = System.currentTimeMillis()
+        val failedEntities = ArrayList<DownloadEntity>()
         val updates = existingEntities.mapNotNull { existing ->
             val sysRow = existing.systemDownloadId?.let(rowBySysId::get) ?: return@mapNotNull null
+            if (sysRow.status == DownloadStatus.FAILED) {
+                failedEntities.add(existing)
+                return@mapNotNull null
+            }
             val resolvedTotalBytes = resolveTotalBytes(sysRow, existing.localFileUri)
             if (existing.status == sysRow.status &&
                 existing.bytesDownloaded == sysRow.downloadedBytes &&
@@ -1038,6 +1053,10 @@ class LibraryRepository(context: Context) {
                     existing.downloadedAt
                 },
             )
+        }
+
+        if (failedEntities.isNotEmpty()) {
+            deleteDownloadsBatch(failedEntities)
         }
 
         if (updates.isNotEmpty()) {
@@ -1077,36 +1096,40 @@ class LibraryRepository(context: Context) {
         val now = System.currentTimeMillis()
         val progressList = ArrayList<ActiveDownloadProgress>(activeEntities.size)
         val terminalUpdates = ArrayList<DownloadEntity>()
+        val failedEntities = ArrayList<DownloadEntity>()
 
         for (existing in activeEntities) {
             val sysRow = existing.systemDownloadId?.let(rowBySysId::get) ?: continue
             val resolvedTotalBytes = resolveTotalBytes(sysRow, existing.localFileUri)
-            val isTerminal = sysRow.status == DownloadStatus.COMPLETED || sysRow.status == DownloadStatus.FAILED
 
-            if (isTerminal) {
-                terminalUpdates.add(
-                    existing.copy(
-                        status = sysRow.status,
-                        bytesTotal = resolvedTotalBytes,
-                        bytesDownloaded = sysRow.downloadedBytes,
-                        downloadedAt = if (sysRow.status == DownloadStatus.COMPLETED) {
-                            existing.downloadedAt ?: now
-                        } else {
-                            existing.downloadedAt
-                        },
-                    ),
-                )
-            } else {
-                progressList.add(
-                    ActiveDownloadProgress(
-                        episodeId = existing.episodeId,
-                        bytesDownloaded = sysRow.downloadedBytes,
-                        bytesTotal = resolvedTotalBytes,
-                        bytesPerSecond = 0L,
-                        status = sysRow.status,
-                    ),
-                )
+            when (sysRow.status) {
+                DownloadStatus.FAILED -> failedEntities.add(existing)
+                DownloadStatus.COMPLETED -> {
+                    terminalUpdates.add(
+                        existing.copy(
+                            status = DownloadStatus.COMPLETED,
+                            bytesTotal = resolvedTotalBytes,
+                            bytesDownloaded = sysRow.downloadedBytes,
+                            downloadedAt = existing.downloadedAt ?: now,
+                        ),
+                    )
+                }
+                else -> {
+                    progressList.add(
+                        ActiveDownloadProgress(
+                            episodeId = existing.episodeId,
+                            bytesDownloaded = sysRow.downloadedBytes,
+                            bytesTotal = resolvedTotalBytes,
+                            bytesPerSecond = 0L,
+                            status = sysRow.status,
+                        ),
+                    )
+                }
             }
+        }
+
+        if (failedEntities.isNotEmpty()) {
+            deleteDownloadsBatch(failedEntities)
         }
 
         if (terminalUpdates.isNotEmpty()) {
@@ -1459,6 +1482,7 @@ class LibraryRepository(context: Context) {
     companion object {
         private const val SQL_BATCH_LIMIT = 500
         private const val DOWNLOAD_MANAGER_QUERY_CHUNK = 200
+        private const val MIN_FREE_STORAGE_BYTES = 25L * 1024L * 1024L
         private const val EPISODE_INSERT_BATCH_SIZE = 250
         private const val MAX_EPISODES_PER_PODCAST = 250
         private const val EPISODE_STREAM_BATCH_SIZE = 64

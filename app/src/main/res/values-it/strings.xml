@@ -415,4 +415,18 @@
     <string name="player_timer_repeat_last">Ripeti ultimo (%1$d min)</string>
     <string name="player_timer_extend_five">+5 min</string>
     <string name="player_timer_quick_hint">Suggerimento: tieni premuto il timer per attivare %1$d min.</string>
+
+    <!-- Android Auto & About/Legal -->
+    <string name="auto_folder_recent">Recenti</string>
+    <string name="auto_folder_podcasts">Podcast</string>
+    <string name="auto_folder_radios">Radio</string>
+    <string name="auto_folder_queue">Coda</string>
+    <string name="auto_folder_discover">Radio in evidenza</string>
+    <string name="auto_featured_station_subtitle">Radio pubblica aperta</string>
+    <string name="settings_about_title">Informazioni e note legali</string>
+    <string name="settings_about_version">Versione %1$s</string>
+    <string name="settings_about_privacy_zero">Zero tracciamento, zero telemetria, zero pubblicità.</string>
+    <string name="settings_privacy_policy">Informativa sulla privacy</string>
+    <string name="settings_open_credits_title">Directory aperte e crediti</string>
+    <string name="settings_open_credits_body">Basato su cataloghi aperti: Radio-Browser, SomaFM, LibriVox, Internet Archive, fyyd, gPodder e Apple / iTunes.</string>
 </resources>

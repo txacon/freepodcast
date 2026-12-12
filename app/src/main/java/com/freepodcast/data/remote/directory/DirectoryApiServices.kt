@@ -238,6 +238,13 @@ data class SomaFmChannelsResponse(
 )
 
 @Serializable
+data class SomaFmPlaylistDto(
+    val url: String = "",
+    val format: String = "",
+    val quality: String = "",
+)
+
+@Serializable
 data class SomaFmChannelDto(
     val id: String = "",
     val title: String = "",
@@ -245,6 +252,7 @@ data class SomaFmChannelDto(
     val description: String = "",
     val image: String? = null,
     val xlimage: String? = null,
+    val playlists: List<SomaFmPlaylistDto> = emptyList(),
 )
 
 interface SomaFmApiService {
@@ -252,41 +260,7 @@ interface SomaFmApiService {
     suspend fun getChannels(): SomaFmChannelsResponse
 }
 
-// --- 6. Radio Garden Public Search API (Live Internet Radio, no auth) ---
-
-@Serializable
-data class RadioGardenSearchResponse(
-    val hits: RadioGardenHits = RadioGardenHits(),
-)
-
-@Serializable
-data class RadioGardenHits(
-    val hits: List<RadioGardenHit> = emptyList(),
-)
-
-@Serializable
-data class RadioGardenHit(
-    @SerialName("_source")
-    val source: RadioGardenSource = RadioGardenSource(),
-)
-
-@Serializable
-data class RadioGardenSource(
-    val type: String = "",
-    val title: String = "",
-    val subtitle: String = "",
-    val url: String = "",
-    val code: String = "",
-)
-
-interface RadioGardenApiService {
-    @GET("api/search")
-    suspend fun search(
-        @Query("q") query: String,
-    ): RadioGardenSearchResponse
-}
-
-// --- 7. LibriVox Open Audiobook API (Public-domain Audiobooks, no auth) ---
+// --- 6. LibriVox Open Audiobook API (Public-domain Audiobooks, no auth) ---
 
 @Serializable
 data class LibriVoxResponse(

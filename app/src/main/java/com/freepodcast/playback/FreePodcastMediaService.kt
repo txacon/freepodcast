@@ -14,6 +14,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Metadata
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
@@ -53,6 +54,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArraySet
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 
 /**
@@ -94,6 +96,8 @@ class FreePodcastMediaService : MediaLibraryService() {
     private var playingStartedElapsedMs: Long = 0L
     private var liveRadioPausedAtElapsedMs: Long = 0L
     private var liveRadioReleaseJob: Job? = null
+    private var liveRadioRetryAttempts: Int = 0
+    private var liveRadioRetryJob: Job? = null
     private var activeSkipIntroSec: Int = 0
     private var activeSkipOutroSec: Int = 0
     private var lastSkipOutroSec: Int = 0
@@ -158,6 +162,7 @@ class FreePodcastMediaService : MediaLibraryService() {
             transientFocusSuppressedAtElapsedMs = 0L
             transientFocusSuppressedMediaId = null
             cancelPendingLiveRelease()
+            resetLiveRadioRetry()
             liveRadioPausedAtElapsedMs = 0L
             flushListeningStatsSegment()
             persistLastTrackedProgress()
@@ -408,6 +413,9 @@ class FreePodcastMediaService : MediaLibraryService() {
                     }
                 }
             } else {
+                if (sleepTimerController.mode.value == SleepTimerMode.Off && player.volume < 1.0f) {
+                    player.volume = 1.0f
+                }
                 playingStartedElapsedMs = SystemClock.elapsedRealtime()
                 cancelPendingLiveRelease()
                 liveRadioPausedAtElapsedMs = 0L
@@ -435,6 +443,7 @@ class FreePodcastMediaService : MediaLibraryService() {
         override fun onPlaybackStateChanged(playbackState: Int) {
             snapshotCurrentTrack()
             if (playbackState == Player.STATE_READY) {
+                resetLiveRadioRetry()
                 scheduleOutroMessageIfEligible()
             } else if (playbackState == Player.STATE_ENDED) {
                 flushListeningStatsSegment()
@@ -461,6 +470,37 @@ class FreePodcastMediaService : MediaLibraryService() {
                 player.setWakeMode(C.WAKE_MODE_NONE)
             } else {
                 updateWakeMode(isPlaying = player.isPlaying, playbackState = player.playbackState)
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            player.setWakeMode(C.WAKE_MODE_NONE)
+            val isTransientNetworkError = when (error.errorCode) {
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED,
+                PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+                PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+                PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
+                -> true
+                else -> false
+            }
+            if (isCurrentLiveRadio() &&
+                player.currentMediaItem != null &&
+                liveRadioRetryAttempts < 1 &&
+                isTransientNetworkError
+            ) {
+                liveRadioRetryAttempts++
+                liveRadioRetryJob?.cancel()
+                liveRadioRetryJob = serviceScope.launch {
+                    delay(1_500L)
+                    if (isCurrentLiveRadio() &&
+                        player.currentMediaItem != null &&
+                        player.playbackState == Player.STATE_IDLE
+                    ) {
+                        player.seekToDefaultPosition()
+                        player.prepare()
+                        player.play()
+                    }
+                }
             }
         }
     }
@@ -569,9 +609,15 @@ class FreePodcastMediaService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<MediaItem>> {
-            return Futures.immediateFuture(
-                LibraryResult.ofItem(libraryTreeProvider.rootMediaItem(), params),
-            )
+            val result = runCatching {
+                LibraryResult.ofItem(
+                    libraryTreeProvider.rootMediaItem(),
+                    libraryTreeProvider.buildRootLibraryParams(params),
+                )
+            }.getOrElse {
+                LibraryResult.ofError(SessionError(SessionError.ERROR_UNKNOWN, "Unable to load library root"))
+            }
+            return Futures.immediateFuture(result)
         }
 
         override fun onGetChildren(
@@ -589,13 +635,19 @@ class FreePodcastMediaService : MediaLibraryService() {
                         SessionError(SessionError.ERROR_BAD_VALUE, "Invalid pagination parameters"),
                     )
                 }
-                val children = libraryTreeProvider.getChildren(
-                    parentId = parentId,
-                    page = page,
-                    pageSize = pageSize,
-                    includePrivate = isInternal,
-                )
-                LibraryResult.ofItemList(children, params)
+                runCatching {
+                    val children = libraryTreeProvider.getChildren(
+                        parentId = parentId,
+                        page = page,
+                        pageSize = pageSize,
+                        includePrivate = isInternal,
+                    )
+                    LibraryResult.ofItemList(children, params)
+                }.onFailure {
+                    if (it is CancellationException) throw it
+                }.getOrElse {
+                    LibraryResult.ofItemList(emptyList(), params)
+                }
             }
         }
 
@@ -606,11 +658,17 @@ class FreePodcastMediaService : MediaLibraryService() {
         ): ListenableFuture<LibraryResult<MediaItem>> {
             val isInternal = classifyController(session, browser) == ControllerAccessLevel.INTERNAL_APP
             return serviceIoScope.future {
-                val item = libraryTreeProvider.getItem(mediaId, includePrivate = isInternal)
-                    ?: return@future LibraryResult.ofError(
-                        SessionError(SessionError.ERROR_BAD_VALUE, "Unknown mediaId: $mediaId"),
-                    )
-                LibraryResult.ofItem(item, /* params= */ null)
+                runCatching {
+                    val item = libraryTreeProvider.getItem(mediaId, includePrivate = isInternal)
+                        ?: return@runCatching LibraryResult.ofError(
+                            SessionError(SessionError.ERROR_BAD_VALUE, "Unknown mediaId: $mediaId"),
+                        )
+                    LibraryResult.ofItem(item, /* params= */ null)
+                }.onFailure {
+                    if (it is CancellationException) throw it
+                }.getOrElse {
+                    LibraryResult.ofError(SessionError(SessionError.ERROR_UNKNOWN, "Unable to load item: $mediaId"))
+                }
             }
         }
 
@@ -622,9 +680,20 @@ class FreePodcastMediaService : MediaLibraryService() {
         ): ListenableFuture<LibraryResult<Void>> {
             val isInternal = classifyController(session, browser) == ControllerAccessLevel.INTERNAL_APP
             return serviceIoScope.future {
-                val results = libraryTreeProvider.search(query, includePrivate = isInternal)
-                session.notifySearchResultChanged(browser, query, results.size, params)
-                LibraryResult.ofVoid(params)
+                runCatching {
+                    if (query.isBlank()) {
+                        session.notifySearchResultChanged(browser, query, 0, params)
+                        return@runCatching LibraryResult.ofVoid(params)
+                    }
+                    val results = libraryTreeProvider.search(query, includePrivate = isInternal)
+                    session.notifySearchResultChanged(browser, query, results.size, params)
+                    LibraryResult.ofVoid(params)
+                }.onFailure {
+                    if (it is CancellationException) throw it
+                }.getOrElse {
+                    runCatching { session.notifySearchResultChanged(browser, query, 0, params) }
+                    LibraryResult.ofError(SessionError(SessionError.ERROR_UNKNOWN, "Unable to search library"))
+                }
             }
         }
 
@@ -643,19 +712,28 @@ class FreePodcastMediaService : MediaLibraryService() {
                         SessionError(SessionError.ERROR_BAD_VALUE, "Invalid search pagination"),
                     )
                 }
-                val allResults = libraryTreeProvider.search(
-                    query = query,
-                    limit = 50,
-                    includePrivate = isInternal,
-                )
-                val safePageSize = pageSize.coerceIn(1, 50)
-                val offset = page * safePageSize
-                val pageItems = if (offset >= allResults.size) {
-                    emptyList()
-                } else {
-                    allResults.subList(offset, minOf(offset + safePageSize, allResults.size))
+                if (query.isBlank()) {
+                    return@future LibraryResult.ofItemList(emptyList(), params)
                 }
-                LibraryResult.ofItemList(pageItems, params)
+                runCatching {
+                    val allResults = libraryTreeProvider.search(
+                        query = query,
+                        limit = 50,
+                        includePrivate = isInternal,
+                    )
+                    val safePageSize = pageSize.coerceIn(1, 50)
+                    val offset = page * safePageSize
+                    val pageItems = if (offset >= allResults.size) {
+                        emptyList()
+                    } else {
+                        allResults.subList(offset, minOf(offset + safePageSize, allResults.size))
+                    }
+                    LibraryResult.ofItemList(pageItems, params)
+                }.onFailure {
+                    if (it is CancellationException) throw it
+                }.getOrElse {
+                    LibraryResult.ofItemList(emptyList(), params)
+                }
             }
         }
 
@@ -666,11 +744,17 @@ class FreePodcastMediaService : MediaLibraryService() {
         ): ListenableFuture<List<MediaItem>> {
             val isInternal = classifyController(mediaSession, controller) == ControllerAccessLevel.INTERNAL_APP
             return serviceIoScope.future {
-                libraryTreeProvider.resolveMediaItems(
-                    requestedItems = mediaItems,
-                    allowFallbackUri = isInternal,
-                    includePrivate = isInternal,
-                )
+                runCatching {
+                    libraryTreeProvider.resolveMediaItems(
+                        requestedItems = mediaItems,
+                        allowFallbackUri = isInternal,
+                        includePrivate = isInternal,
+                    )
+                }.onFailure {
+                    if (it is CancellationException) throw it
+                }.getOrElse {
+                    emptyList()
+                }
             }
         }
 
@@ -683,32 +767,42 @@ class FreePodcastMediaService : MediaLibraryService() {
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
             val isInternal = classifyController(mediaSession, controller) == ControllerAccessLevel.INTERNAL_APP
             return serviceIoScope.future {
-                val resolved = libraryTreeProvider.resolveMediaItems(
-                    requestedItems = mediaItems,
-                    allowFallbackUri = isInternal,
-                    includePrivate = isInternal,
-                )
-                if (resolved.isEmpty()) {
-                    return@future MediaSession.MediaItemsWithStartPosition(
+                runCatching {
+                    val resolved = libraryTreeProvider.resolveMediaItems(
+                        requestedItems = mediaItems,
+                        allowFallbackUri = isInternal,
+                        includePrivate = isInternal,
+                    )
+                    if (resolved.isEmpty()) {
+                        return@runCatching MediaSession.MediaItemsWithStartPosition(
+                            emptyList(),
+                            C.INDEX_UNSET,
+                            C.TIME_UNSET,
+                        )
+                    }
+                    val safeIndex = if (startIndex == C.INDEX_UNSET) {
+                        0
+                    } else {
+                        startIndex.coerceIn(0, resolved.lastIndex)
+                    }
+                    val resolvedStartPositionMs = if (startPositionMs != C.TIME_UNSET) {
+                        startPositionMs
+                    } else {
+                        resolved[safeIndex].mediaMetadata.extras
+                            ?.getLong(EXTRA_RESUME_POSITION_MS, 0L)
+                            ?.takeIf { it > 0L }
+                            ?: C.TIME_UNSET
+                    }
+                    MediaSession.MediaItemsWithStartPosition(resolved, safeIndex, resolvedStartPositionMs)
+                }.onFailure {
+                    if (it is CancellationException) throw it
+                }.getOrElse {
+                    MediaSession.MediaItemsWithStartPosition(
                         emptyList(),
                         C.INDEX_UNSET,
                         C.TIME_UNSET,
                     )
                 }
-                val safeIndex = if (startIndex == C.INDEX_UNSET) {
-                    0
-                } else {
-                    startIndex.coerceIn(0, resolved.lastIndex)
-                }
-                val resolvedStartPositionMs = if (startPositionMs != C.TIME_UNSET) {
-                    startPositionMs
-                } else {
-                    resolved[safeIndex].mediaMetadata.extras
-                        ?.getLong(EXTRA_RESUME_POSITION_MS, 0L)
-                        ?.takeIf { it > 0L }
-                        ?: C.TIME_UNSET
-                }
-                MediaSession.MediaItemsWithStartPosition(resolved, safeIndex, resolvedStartPositionMs)
             }
         }
 
@@ -718,19 +812,29 @@ class FreePodcastMediaService : MediaLibraryService() {
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
             val isInternal = classifyController(mediaSession, controller) == ControllerAccessLevel.INTERNAL_APP
             return serviceIoScope.future {
-                val items = libraryTreeProvider.getResumptionItems(includePrivate = isInternal)
-                if (items.isEmpty()) {
-                    return@future MediaSession.MediaItemsWithStartPosition(
+                runCatching {
+                    val items = libraryTreeProvider.getResumptionItems(includePrivate = isInternal)
+                    if (items.isEmpty()) {
+                        return@runCatching MediaSession.MediaItemsWithStartPosition(
+                            emptyList(),
+                            C.INDEX_UNSET,
+                            C.TIME_UNSET,
+                        )
+                    }
+                    val resumePositionMs = items.first().mediaMetadata.extras
+                        ?.getLong(EXTRA_RESUME_POSITION_MS, 0L)
+                        ?.takeIf { it > 0L }
+                        ?: C.TIME_UNSET
+                    MediaSession.MediaItemsWithStartPosition(items, 0, resumePositionMs)
+                }.onFailure {
+                    if (it is CancellationException) throw it
+                }.getOrElse {
+                    MediaSession.MediaItemsWithStartPosition(
                         emptyList(),
                         C.INDEX_UNSET,
                         C.TIME_UNSET,
                     )
                 }
-                val resumePositionMs = items.first().mediaMetadata.extras
-                    ?.getLong(EXTRA_RESUME_POSITION_MS, 0L)
-                    ?.takeIf { it > 0L }
-                    ?: C.TIME_UNSET
-                MediaSession.MediaItemsWithStartPosition(items, 0, resumePositionMs)
             }
         }
     }
@@ -852,6 +956,7 @@ class FreePodcastMediaService : MediaLibraryService() {
         releaseVoiceBoostEffects()
         cancelOutroMessage()
         cancelPendingLiveRelease()
+        resetLiveRadioRetry()
         liveRadioPausedAtElapsedMs = 0L
         timerNotificationTickerJob?.cancel()
         timerNotificationTickerJob = null
@@ -1165,6 +1270,12 @@ class FreePodcastMediaService : MediaLibraryService() {
     private fun cancelPendingLiveRelease() {
         liveRadioReleaseJob?.cancel()
         liveRadioReleaseJob = null
+    }
+
+    private fun resetLiveRadioRetry() {
+        liveRadioRetryJob?.cancel()
+        liveRadioRetryJob = null
+        liveRadioRetryAttempts = 0
     }
 
     private fun markLiveRadioPaused() {

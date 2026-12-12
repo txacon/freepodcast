@@ -104,4 +104,7 @@ interface DownloadDao {
 
     @Query("DELETE FROM downloads WHERE episode_id IN (:episodeIds)")
     suspend fun deleteByEpisodeIds(episodeIds: List<Long>)
+
+    @Query("DELETE FROM downloads WHERE status IN ('QUEUED', 'DOWNLOADING') AND system_download_id IS NULL")
+    suspend fun deleteOrphanedNullSystemDownloads(): Int
 }

@@ -10,7 +10,6 @@ enum class DirectoryProvider {
     PODCAST_INDEX,
     RADIO_BROWSER,
     SOMAFM,
-    RADIO_GARDEN,
     LIBRIVOX,
     INTERNET_ARCHIVE,
 }

@@ -806,7 +806,6 @@ private fun SourceLoadStage.readableName(): String = when (this) {
     SourceLoadStage.GPODDER -> "gPodder"
     SourceLoadStage.RADIO_BROWSER -> "Radio-Browser"
     SourceLoadStage.SOMAFM -> "SomaFM"
-    SourceLoadStage.RADIO_GARDEN -> "Radio Garden"
     SourceLoadStage.LIBRIVOX -> "LibriVox"
     SourceLoadStage.INTERNET_ARCHIVE -> "Internet Archive"
 }

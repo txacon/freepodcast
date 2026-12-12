@@ -415,4 +415,18 @@
     <string name="player_timer_repeat_last">تكرار الأخير (%1$d د)</string>
     <string name="player_timer_extend_five">+5 د</string>
     <string name="player_timer_quick_hint">تلميح: اضغط مطوّلاً على المؤقت لتبديل %1$d د.</string>
+
+    <!-- Android Auto & About/Legal -->
+    <string name="auto_folder_recent">الأحدث</string>
+    <string name="auto_folder_podcasts">بودكاست</string>
+    <string name="auto_folder_radios">راديو</string>
+    <string name="auto_folder_queue">قائمة التشغيل</string>
+    <string name="auto_folder_discover">إذاعات مميزة</string>
+    <string name="auto_featured_station_subtitle">راديو عام مفتوح</string>
+    <string name="settings_about_title">حول التطبيق والبيانات القانونية</string>
+    <string name="settings_about_version">الإصدار %1$s</string>
+    <string name="settings_about_privacy_zero">بلا أدوات تتبع، بلا قياس عن بُعد، وبلا إعلانات.</string>
+    <string name="settings_privacy_policy">سياسة الخصوصية</string>
+    <string name="settings_open_credits_title">الأدلة المفتوحة والاعتمادات</string>
+    <string name="settings_open_credits_body">مدعوم بفهارس مفتوحة: Radio-Browser وSomaFM وLibriVox وInternet Archive وfyyd وgPodder وApple / iTunes.</string>
 </resources>

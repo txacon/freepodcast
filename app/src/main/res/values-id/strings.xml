@@ -415,4 +415,18 @@
     <string name="player_timer_repeat_last">Ulangi terakhir (%1$d mnt)</string>
     <string name="player_timer_extend_five">+5 mnt</string>
     <string name="player_timer_quick_hint">Tips: tekan lama timer untuk beralih %1$d mnt.</string>
+
+    <!-- Android Auto & About/Legal -->
+    <string name="auto_folder_recent">Terbaru</string>
+    <string name="auto_folder_podcasts">Podcast</string>
+    <string name="auto_folder_radios">Radio</string>
+    <string name="auto_folder_queue">Antrean</string>
+    <string name="auto_folder_discover">Radio Pilihan</string>
+    <string name="auto_featured_station_subtitle">Radio publik terbuka</string>
+    <string name="settings_about_title">Tentang &amp; Legal</string>
+    <string name="settings_about_version">Versi %1$s</string>
+    <string name="settings_about_privacy_zero">Tanpa pelacak, tanpa telemetri, tanpa iklan.</string>
+    <string name="settings_privacy_policy">Kebijakan privasi</string>
+    <string name="settings_open_credits_title">Direktori terbuka &amp; kredit</string>
+    <string name="settings_open_credits_body">Didukung oleh katalog terbuka: Radio-Browser, SomaFM, LibriVox, Internet Archive, fyyd, gPodder, dan Apple / iTunes.</string>
 </resources>
