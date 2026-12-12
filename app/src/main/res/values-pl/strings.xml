@@ -341,8 +341,8 @@
     <string name="explore_cached_refreshing">Lista z pamięci podręcznej · odświeżanie %1$s…</string>
     <string name="section_audiobooks">Audiobooki</string>
     <string name="radio_quality_all">Dowolna jakość</string>
-    <string name="radio_quality_hq">HQ ≥128k</string>
-    <string name="radio_quality_hifi">Hi-Fi ≥192k</string>
+    <string name="radio_quality_hq">Wysoka jakość (HQ)</string>
+    <string name="radio_quality_hifi">Hi-Fi / Bezstratna</string>
     <string name="radio_quality_modern">AAC / HLS</string>
     <string name="audiobook_chapters_count">Rozdziały: %1$d</string>
     <string name="msg_audiobook_subscribed">Dodano audiobook: %1$s</string>
@@ -402,4 +402,9 @@
     <string name="explore_search_all_languages">Szukaj we wszystkich językach</string>
     <string name="explore_showing_all_languages_temp">Wyświetlanie wyników we wszystkich językach dla tego wyszukiwania</string>
     <string name="settings_content_languages_title">Preferowane języki treści</string>
+    <string name="explore_pull_to_load_more">Przeciągnij w górę, aby załadować więcej</string>
+    <string name="explore_release_to_load_more">Puść, aby załadować więcej</string>
+    <string name="explore_loading_more">Ładowanie kolejnych wyników…</string>
+    <string name="explore_no_more_results">Brak kolejnych wyników</string>
+    <string name="preview_load_more_episodes">Załaduj więcej odcinków</string>
 </resources>

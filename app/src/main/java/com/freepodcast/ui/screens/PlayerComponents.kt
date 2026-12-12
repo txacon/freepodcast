@@ -87,6 +87,8 @@ import com.freepodcast.core.diagnostics.UserErrorMapper
 import com.freepodcast.data.local.db.dao.QueueEpisodeItem
 import com.freepodcast.data.local.db.entity.BookmarkEntity
 import com.freepodcast.domain.model.ChapterTimeline
+import com.freepodcast.domain.model.RadioAudioQuality
+import com.freepodcast.domain.model.RadioQualityTier
 import com.freepodcast.playback.LiveStreamMetadata
 import com.freepodcast.playback.PlayerUiState
 import com.freepodcast.playback.SleepTimerMode
@@ -1263,8 +1265,8 @@ private fun UnifiedInfoPane(
     var bookmarkTargetMs by remember { mutableLongStateOf(0L) }
     var bookmarkNoteInput by remember { mutableStateOf("") }
 
-    val qualityText = remember(state.liveMetadata) {
-        formatAudioQuality(state.liveMetadata)
+    val qualityText = remember(state.liveMetadata, state.isLiveRadio) {
+        formatAudioQuality(state.liveMetadata, isLiveRadio = state.isLiveRadio)
     }
 
     Column(
@@ -1649,7 +1651,7 @@ private fun InfoDetailRow(
     }
 }
 
-private fun formatAudioQuality(meta: LiveStreamMetadata): String {
+private fun formatAudioQuality(meta: LiveStreamMetadata, isLiveRadio: Boolean = false): String {
     val parts = buildList {
         if (meta.codec.isNotBlank()) add(meta.codec)
         if (meta.bitrateKbps > 0) add("${meta.bitrateKbps} kbps")
@@ -1660,6 +1662,22 @@ private fun formatAudioQuality(meta: LiveStreamMetadata): String {
                 String.format(Locale.US, "%.1f kHz", meta.sampleRateHz / 1000.0)
             }
             add(formattedKhz)
+        }
+        if (isLiveRadio && isNotEmpty()) {
+            val tier = RadioAudioQuality.tierFor(
+                codec = meta.codec,
+                bitrateKbps = meta.bitrateKbps,
+                isHls = meta.streamUrl.contains(".m3u8", ignoreCase = true),
+            )
+            val tierLabel = when (tier) {
+                RadioQualityTier.LOSSLESS -> "Lossless"
+                RadioQualityTier.HIFI -> "Hi-Fi"
+                RadioQualityTier.HQ -> "HQ"
+                RadioQualityTier.STANDARD -> null
+            }
+            if (tierLabel != null) {
+                add(tierLabel)
+            }
         }
     }
     return parts.joinToString(" · ")

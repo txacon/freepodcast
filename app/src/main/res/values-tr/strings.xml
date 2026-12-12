@@ -341,8 +341,8 @@
     <string name="explore_cached_refreshing">Önbellek gösteriliyor · %1$s yenileniyor…</string>
     <string name="section_audiobooks">Sesli kitaplar</string>
     <string name="radio_quality_all">Her kalite</string>
-    <string name="radio_quality_hq">HQ ≥128k</string>
-    <string name="radio_quality_hifi">Hi-Fi ≥192k</string>
+    <string name="radio_quality_hq">Yüksek kalite (HQ)</string>
+    <string name="radio_quality_hifi">Hi-Fi / Kayıpsız</string>
     <string name="radio_quality_modern">AAC / HLS</string>
     <string name="audiobook_chapters_count">%1$d bölüm</string>
     <string name="msg_audiobook_subscribed">Sesli kitap eklendi: %1$s</string>
@@ -402,4 +402,9 @@
     <string name="explore_search_all_languages">Tüm dillerde ara</string>
     <string name="explore_showing_all_languages_temp">Bu arama için tüm dillerdeki sonuçlar gösteriliyor</string>
     <string name="settings_content_languages_title">Tercih edilen içerik dilleri</string>
+    <string name="explore_pull_to_load_more">Daha fazla yüklemek için yukarı çekin</string>
+    <string name="explore_release_to_load_more">Daha fazla yüklemek için bırakın</string>
+    <string name="explore_loading_more">Daha fazla sonuç yükleniyor…</string>
+    <string name="explore_no_more_results">Başka sonuç yok</string>
+    <string name="preview_load_more_episodes">Daha fazla bölüm yükle</string>
 </resources>

@@ -341,8 +341,8 @@
     <string name="explore_cached_refreshing">キャッシュを表示中 · %1$s を更新中…</string>
     <string name="section_audiobooks">オーディオブック</string>
     <string name="radio_quality_all">すべての音質</string>
-    <string name="radio_quality_hq">HQ ≥128k</string>
-    <string name="radio_quality_hifi">Hi-Fi ≥192k</string>
+    <string name="radio_quality_hq">高音質 (HQ)</string>
+    <string name="radio_quality_hifi">Hi-Fi / ロスレス</string>
     <string name="radio_quality_modern">AAC / HLS</string>
     <string name="audiobook_chapters_count">%1$d チャプター</string>
     <string name="msg_audiobook_subscribed">オーディオブックを追加: %1$s</string>
@@ -402,4 +402,9 @@
     <string name="explore_search_all_languages">すべての言語で検索</string>
     <string name="explore_showing_all_languages_temp">この検索ではすべての言語の結果を表示しています</string>
     <string name="settings_content_languages_title">優先するコンテンツの言語</string>
+    <string name="explore_pull_to_load_more">上に引いてさらに読み込む</string>
+    <string name="explore_release_to_load_more">離してさらに読み込む</string>
+    <string name="explore_loading_more">さらに結果を読み込み中…</string>
+    <string name="explore_no_more_results">これ以上の結果はありません</string>
+    <string name="preview_load_more_episodes">さらにエピソードを読み込む</string>
 </resources>

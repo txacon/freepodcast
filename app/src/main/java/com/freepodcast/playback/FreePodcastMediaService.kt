@@ -32,6 +32,7 @@ import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.freepodcast.MainActivity
 import com.freepodcast.core.settings.AppSettingsRepository
+import com.freepodcast.core.settings.BufferProfile
 import com.freepodcast.core.stats.ListeningStatsRepository
 import com.freepodcast.data.local.db.FreePodcastDatabase
 import com.freepodcast.widget.FreePodcastWidgetProvider
@@ -89,6 +90,8 @@ class FreePodcastMediaService : MediaLibraryService() {
     private var lastPausedElapsedMs: Long = 0L
     private var lastPausedMediaId: String? = null
     private var playingStartedElapsedMs: Long = 0L
+    private var liveRadioPausedAtElapsedMs: Long = 0L
+    private var liveRadioReleaseJob: Job? = null
 
     // Dynamic Island / Live Capsule & live ICY / track / ID3 chapter metadata
     private var icyNowPlaying: String = ""
@@ -129,6 +132,8 @@ class FreePodcastMediaService : MediaLibraryService() {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            cancelPendingLiveRelease()
+            liveRadioPausedAtElapsedMs = 0L
             flushListeningStatsSegment()
             persistLastTrackedProgress()
             resetLiveStreamMetadata()
@@ -319,9 +324,17 @@ class FreePodcastMediaService : MediaLibraryService() {
                 } else {
                     lastPausedElapsedMs = 0L
                     lastPausedMediaId = null
+                    if (!player.playWhenReady) {
+                        if (liveRadioPausedAtElapsedMs == 0L) {
+                            liveRadioPausedAtElapsedMs = SystemClock.elapsedRealtime()
+                        }
+                        scheduleLiveReleaseIfPaused()
+                    }
                 }
             } else {
                 playingStartedElapsedMs = SystemClock.elapsedRealtime()
+                cancelPendingLiveRelease()
+                liveRadioPausedAtElapsedMs = 0L
                 if (!isCurrentLiveRadio() &&
                     player.currentMediaItem?.mediaId == lastPausedMediaId &&
                     lastPausedElapsedMs > 0L
@@ -662,6 +675,8 @@ class FreePodcastMediaService : MediaLibraryService() {
         persistLastTrackedProgress()
         pushWidgetSnapshot(isPlayingOverride = false)
         releaseVoiceBoostEffects()
+        cancelPendingLiveRelease()
+        liveRadioPausedAtElapsedMs = 0L
         timerNotificationTickerJob?.cancel()
         timerNotificationTickerJob = null
         sleepTimerController.release()
@@ -939,6 +954,52 @@ class FreePodcastMediaService : MediaLibraryService() {
             ?.getBoolean(EXTRA_IS_LIVE_RADIO, false) == true
     }
 
+    private fun currentBufferProfile(): BufferProfile =
+        settingsRepository.settings.value.bufferProfile
+
+    private fun cancelPendingLiveRelease() {
+        liveRadioReleaseJob?.cancel()
+        liveRadioReleaseJob = null
+    }
+
+    private fun scheduleLiveReleaseIfPaused() {
+        cancelPendingLiveRelease()
+        if (!isCurrentLiveRadio()) return
+        val delayMs = LiveStreamPausePolicy.releaseDelayMs(currentBufferProfile())
+        liveRadioReleaseJob = serviceScope.launch {
+            delay(delayMs)
+            if (isCurrentLiveRadio() &&
+                !player.playWhenReady &&
+                player.playbackState != Player.STATE_IDLE
+            ) {
+                // Free socket, codec, and stale audio buffer while keeping the MediaItem
+                // in the timeline so UI, Dynamic Island, notification, and Bluetooth stay ready.
+                player.stop()
+            }
+        }
+    }
+
+    private fun resumeLiveRadioFreshIfStale(): Boolean {
+        if (!isCurrentLiveRadio() || player.currentMediaItem == null) return false
+        cancelPendingLiveRelease()
+        val pausedDurationMs = if (liveRadioPausedAtElapsedMs > 0L) {
+            (SystemClock.elapsedRealtime() - liveRadioPausedAtElapsedMs).coerceAtLeast(0L)
+        } else {
+            0L
+        }
+        liveRadioPausedAtElapsedMs = 0L
+        if (player.playbackState == Player.STATE_IDLE ||
+            player.playbackState == Player.STATE_ENDED ||
+            LiveStreamPausePolicy.shouldReconnectToLive(pausedDurationMs, currentBufferProfile())
+        ) {
+            player.seekToDefaultPosition()
+            player.prepare()
+            player.play()
+            return true
+        }
+        return false
+    }
+
     private fun applySkipSilence() {
         if (!::player.isInitialized) return
         player.skipSilenceEnabled = skipSilenceEnabled && !isCurrentLiveRadio()
@@ -1030,6 +1091,36 @@ class FreePodcastMediaService : MediaLibraryService() {
         override fun seekBack() = seekByDeltaMs(-seekBackMs)
 
         override fun seekForward() = seekByDeltaMs(seekForwardMs)
+
+        override fun play() {
+            if (resumeLiveRadioFreshIfStale()) return
+            super.play()
+        }
+
+        override fun pause() {
+            super.pause()
+            if (isCurrentLiveRadio()) {
+                if (liveRadioPausedAtElapsedMs == 0L) {
+                    liveRadioPausedAtElapsedMs = SystemClock.elapsedRealtime()
+                }
+                scheduleLiveReleaseIfPaused()
+            }
+        }
+
+        override fun setPlayWhenReady(playWhenReady: Boolean) {
+            if (playWhenReady) {
+                if (resumeLiveRadioFreshIfStale()) return
+                super.setPlayWhenReady(true)
+            } else {
+                super.setPlayWhenReady(false)
+                if (isCurrentLiveRadio()) {
+                    if (liveRadioPausedAtElapsedMs == 0L) {
+                        liveRadioPausedAtElapsedMs = SystemClock.elapsedRealtime()
+                    }
+                    scheduleLiveReleaseIfPaused()
+                }
+            }
+        }
 
         override fun addListener(listener: Player.Listener) {
             sessionListeners.add(listener)

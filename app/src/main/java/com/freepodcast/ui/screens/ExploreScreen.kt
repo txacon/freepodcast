@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +51,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -66,15 +68,23 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -82,6 +92,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.core.text.HtmlCompat
 import com.freepodcast.R
@@ -93,6 +104,7 @@ import com.freepodcast.data.remote.rss.ParsedEpisode
 import com.freepodcast.data.remote.rss.ParsedFeed
 import com.freepodcast.domain.model.AudiobookSearchResult
 import com.freepodcast.domain.model.PodcastSearchResult
+import com.freepodcast.domain.model.RadioAudioQuality
 import com.freepodcast.domain.model.RadioQualityFilter
 import com.freepodcast.domain.model.RadioStationResult
 import com.freepodcast.domain.model.matchesQuality
@@ -156,6 +168,8 @@ fun ExploreScreen(
     results: UnifiedSearchResult,
     subscribedUrls: Set<String>,
     isSearching: Boolean,
+    isLoadingMore: Boolean,
+    canLoadMore: Boolean,
     pendingSources: List<SourceLoadStage>,
     isShowingCachedCatalog: Boolean,
     isSubscribing: Boolean,
@@ -165,6 +179,7 @@ fun ExploreScreen(
     previewAudiobook: AudiobookSearchResult?,
     previewFeed: ParsedFeed?,
     isLoadingPreview: Boolean,
+    canLoadMorePreviewEpisodes: Boolean,
     previewError: Boolean,
     onQueryChange: (String) -> Unit,
     onFilterChange: (ExploreFilter) -> Unit,
@@ -176,10 +191,12 @@ fun ExploreScreen(
     onSearch: (String) -> Unit,
     onClearSearch: () -> Unit,
     onRetry: () -> Unit,
+    onLoadMore: () -> Unit,
     onOpenPodcastPreview: (PodcastSearchResult) -> Unit,
     onOpenAudiobookPreview: (AudiobookSearchResult) -> Unit,
     onDismissPodcastPreview: () -> Unit,
     onRetryPodcastPreview: () -> Unit,
+    onLoadMorePreviewEpisodes: () -> Unit,
     onPlayPreviewEpisode: (ParsedEpisode, showTitle: String, fallbackArtworkUrl: String?) -> Unit,
     onSubscribePodcast: (PodcastSearchResult) -> Unit,
     onSubscribeAudiobook: (AudiobookSearchResult) -> Unit,
@@ -318,7 +335,7 @@ fun ExploreScreen(
 
         StudioHairlineDivider()
 
-        if (isSearching || isSubscribing || pendingSources.isNotEmpty()) {
+        if (isSearching || isSubscribing || isLoadingMore || pendingSources.isNotEmpty()) {
             LinearProgressIndicator(
                 color = StudioColors.Amber,
                 trackColor = StudioColors.Divider,
@@ -420,11 +437,85 @@ fun ExploreScreen(
                 }
             }
         } else {
+            val listState = rememberLazyListState()
+            var pullUpOffsetPx by remember { mutableFloatStateOf(0f) }
+            val pullThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
+            val currentIsLoadingMore by rememberUpdatedState(isLoadingMore)
+            val currentCanLoadMore by rememberUpdatedState(canLoadMore)
+            val currentOnLoadMore by rememberUpdatedState(onLoadMore)
+
+            LaunchedEffect(isLoadingMore, canLoadMore) {
+                if (isLoadingMore || !canLoadMore) {
+                    pullUpOffsetPx = 0f
+                }
+            }
+
+            val nestedScrollConnection = remember(listState, pullThresholdPx) {
+                object : NestedScrollConnection {
+                    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                        if (source == NestedScrollSource.UserInput && available.y > 0f && pullUpOffsetPx > 0f) {
+                            val next = (pullUpOffsetPx - available.y * 0.5f).coerceAtLeast(0f)
+                            val consumedY = (pullUpOffsetPx - next) * 2f
+                            pullUpOffsetPx = next
+                            return Offset(0f, consumedY)
+                        }
+                        return Offset.Zero
+                    }
+
+                    override fun onPostScroll(
+                        consumed: Offset,
+                        available: Offset,
+                        source: NestedScrollSource,
+                    ): Offset {
+                        if (source == NestedScrollSource.UserInput &&
+                            !currentIsLoadingMore &&
+                            currentCanLoadMore &&
+                            !listState.canScrollForward
+                        ) {
+                            if (available.y < 0f) {
+                                pullUpOffsetPx = (pullUpOffsetPx + (-available.y) * 0.5f)
+                                    .coerceIn(0f, pullThresholdPx * 1.4f)
+                                return Offset(0f, available.y)
+                            } else if (available.y > 0f && pullUpOffsetPx > 0f) {
+                                pullUpOffsetPx = (pullUpOffsetPx - available.y * 0.5f).coerceAtLeast(0f)
+                                return Offset(0f, available.y)
+                            }
+                        }
+                        return Offset.Zero
+                    }
+
+                    override suspend fun onPreFling(available: Velocity): Velocity {
+                        if (pullUpOffsetPx >= pullThresholdPx &&
+                            currentCanLoadMore &&
+                            !currentIsLoadingMore
+                        ) {
+                            currentOnLoadMore()
+                        }
+                        pullUpOffsetPx = 0f
+                        return Velocity.Zero
+                    }
+
+                    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                        if (pullUpOffsetPx >= pullThresholdPx &&
+                            currentCanLoadMore &&
+                            !currentIsLoadingMore
+                        ) {
+                            currentOnLoadMore()
+                        }
+                        pullUpOffsetPx = 0f
+                        return Velocity.Zero
+                    }
+                }
+            }
+
             Box(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .nestedScroll(nestedScrollConnection),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 LazyColumn(
+                    state = listState,
                     modifier = if (isLandscape) {
                         Modifier
                             .widthIn(max = 760.dp)
@@ -506,6 +597,21 @@ fun ExploreScreen(
                             }
                         }
                     }
+
+                    val hasVisibleItems = visiblePodcasts.isNotEmpty() ||
+                        visibleStations.isNotEmpty() ||
+                        visibleAudiobooks.isNotEmpty()
+                    if (hasVisibleItems) {
+                        item(key = "explore_load_more_footer") {
+                            ExploreLoadMoreFooter(
+                                isLoadingMore = isLoadingMore,
+                                canLoadMore = canLoadMore,
+                                pullProgress = (pullUpOffsetPx / pullThresholdPx).coerceIn(0f, 1f),
+                                isReadyToRelease = pullUpOffsetPx >= pullThresholdPx,
+                                onLoadMore = onLoadMore,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -568,6 +674,8 @@ fun ExploreScreen(
             hasError = previewError,
             isSubscribed = previewFeedUrl in subscribedUrls,
             isSubscribing = isSubscribing,
+            canLoadMoreEpisodes = !isAudiobook && canLoadMorePreviewEpisodes,
+            onLoadMoreEpisodes = onLoadMorePreviewEpisodes,
             onDismiss = onDismissPodcastPreview,
             onRetry = onRetryPodcastPreview,
             onSubscribe = {
@@ -583,6 +691,99 @@ fun ExploreScreen(
                 onPlayPreviewEpisode(episode, showTitle, fallbackArt)
             },
         )
+    }
+}
+
+@Composable
+private fun ExploreLoadMoreFooter(
+    isLoadingMore: Boolean,
+    canLoadMore: Boolean,
+    pullProgress: Float,
+    isReadyToRelease: Boolean,
+    onLoadMore: () -> Unit,
+) {
+    when {
+        isLoadingMore -> {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = StudioColors.Amber,
+                )
+                Text(
+                    text = stringResource(R.string.explore_loading_more),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = StudioColors.TextSecondary,
+                )
+            }
+        }
+        canLoadMore -> {
+            Surface(
+                onClick = onLoadMore,
+                color = StudioColors.Surface,
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (isReadyToRelease) StudioColors.Amber else StudioColors.Border,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 14.dp),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (pullProgress > 0f) {
+                        LinearProgressIndicator(
+                            progress = { pullProgress },
+                            color = StudioColors.Amber,
+                            trackColor = StudioColors.Divider,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .clip(CircleShape),
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    Text(
+                        text = stringResource(
+                            if (isReadyToRelease) {
+                                R.string.explore_release_to_load_more
+                            } else {
+                                R.string.explore_pull_to_load_more
+                            },
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isReadyToRelease) StudioColors.Amber else StudioColors.TextSecondary,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
+        else -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.explore_no_more_results),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = StudioColors.TextSecondary,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
     }
 }
 
@@ -907,6 +1108,8 @@ private fun PodcastPreviewSheet(
     hasError: Boolean,
     isSubscribed: Boolean,
     isSubscribing: Boolean,
+    canLoadMoreEpisodes: Boolean,
+    onLoadMoreEpisodes: () -> Unit,
     onDismiss: () -> Unit,
     onRetry: () -> Unit,
     onSubscribe: () -> Unit,
@@ -1018,8 +1221,18 @@ private fun PodcastPreviewSheet(
                 Spacer(modifier = Modifier.height(12.dp))
                 StudioHairlineDivider()
 
+                if (isLoading && feed != null) {
+                    LinearProgressIndicator(
+                        color = StudioColors.Amber,
+                        trackColor = StudioColors.Divider,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp),
+                    )
+                }
+
                 when {
-                    isLoading -> {
+                    isLoading && feed == null -> {
                         LinearProgressIndicator(
                             color = StudioColors.Amber,
                             trackColor = StudioColors.Divider,
@@ -1098,6 +1311,23 @@ private fun PodcastPreviewSheet(
                                 )
                                 if (index < feed.episodes.lastIndex) {
                                     StudioHairlineDivider()
+                                }
+                            }
+                            if (canLoadMoreEpisodes && !isLoading) {
+                                item(key = "preview_load_more_episodes") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 8.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        TextButton(onClick = onLoadMoreEpisodes) {
+                                            Text(
+                                                text = stringResource(R.string.preview_load_more_episodes),
+                                                color = StudioColors.Amber,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1841,7 +2071,7 @@ private fun RadioDirectoryRow(
     onToggleSubscription: () -> Unit,
 ) {
     val qualityTag = remember(station.codec, station.bitrateKbps, station.isHls) {
-        formatRadioQualityTag(station)
+        RadioAudioQuality.formatBadge(station.codec, station.bitrateKbps, station.isHls)
     }
 
     Row(
@@ -1919,17 +2149,6 @@ private fun RadioDirectoryRow(
             )
         }
     }
-}
-
-private fun formatRadioQualityTag(station: RadioStationResult): String? {
-    val codec = station.codec.trim().uppercase(Locale.ROOT).takeIf { it.isNotBlank() }
-    val bitrate = station.bitrateKbps.takeIf { it > 0 }?.let { "${it}k" }
-    val parts = buildList {
-        if (codec != null) add(codec)
-        if (bitrate != null) add(bitrate)
-        if (station.isHls && codec != "HLS" && bitrate == null) add("HLS")
-    }
-    return parts.takeIf { it.isNotEmpty() }?.joinToString(" · ")
 }
 
 @Composable

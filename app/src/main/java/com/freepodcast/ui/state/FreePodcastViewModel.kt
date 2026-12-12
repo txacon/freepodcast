@@ -65,10 +65,12 @@ import com.freepodcast.ui.screens.ExploreFilter
 import com.freepodcast.ui.screens.HomeFilter
 import com.freepodcast.ui.screens.PodcastQuickFilter
 import com.freepodcast.ui.screens.RadioQuickFilter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -85,6 +87,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -268,6 +271,11 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     private var podcastBrowseJob: Job? = null
     private var audiobookBrowseJob: Job? = null
     private var searchDirectoryJob: Job? = null
+    private var loadMoreExploreJob: Job? = null
+    private var podcastsPage = 0
+    private var radiosPage = 0
+    private var audiobooksPage = 0
+    private var currentPreviewEpisodeLimit = UnifiedDirectoryRepository.PREVIEW_EPISODE_LIMIT
     private var lastSearchQuery: String = ""
     private var hasLoadedInitialDirectory = false
 
@@ -279,6 +287,12 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
 
     private val _isSearching = MutableStateFlow(false)
     val isSearching: StateFlow<Boolean> = _isSearching.asStateFlow()
+
+    private val _isLoadingMoreExplore = MutableStateFlow(false)
+    val isLoadingMoreExplore: StateFlow<Boolean> = _isLoadingMoreExplore.asStateFlow()
+
+    private val _canLoadMoreExplore = MutableStateFlow(true)
+    val canLoadMoreExplore: StateFlow<Boolean> = _canLoadMoreExplore.asStateFlow()
 
     private val _pendingDirectorySources = MutableStateFlow<List<SourceLoadStage>>(emptyList())
     val pendingDirectorySources: StateFlow<List<SourceLoadStage>> = _pendingDirectorySources.asStateFlow()
@@ -297,6 +311,9 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
 
     private val _isLoadingPreview = MutableStateFlow(false)
     val isLoadingPreview: StateFlow<Boolean> = _isLoadingPreview.asStateFlow()
+
+    private val _canLoadMorePreviewEpisodes = MutableStateFlow(false)
+    val canLoadMorePreviewEpisodes: StateFlow<Boolean> = _canLoadMorePreviewEpisodes.asStateFlow()
 
     private val _previewError = MutableStateFlow(false)
     val previewError: StateFlow<Boolean> = _previewError.asStateFlow()
@@ -372,8 +389,14 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun setExploreFilter(filter: ExploreFilter) {
-        val wasAudiobooks = _exploreFilter.value == ExploreFilter.AUDIOBOOKS
+        val previous = _exploreFilter.value
+        val wasAudiobooks = previous == ExploreFilter.AUDIOBOOKS
         _exploreFilter.value = filter
+        if (filter != previous) {
+            loadMoreExploreJob?.cancel()
+            _isLoadingMoreExplore.value = false
+            _canLoadMoreExplore.value = true
+        }
         if (filter == ExploreFilter.AUDIOBOOKS) {
             val hadTempOverride = _tempAllLanguagesOverride.value
             _tempAllLanguagesOverride.value = false
@@ -387,6 +410,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
 
     fun setRadioQualityFilter(quality: RadioQualityFilter) {
         _selectedRadioQuality.value = quality
+        resetExplorePagination()
     }
 
     fun consumeShortcutNavigation() {
@@ -882,12 +906,238 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     private fun activeContentLanguages(): Set<String> =
         if (_tempAllLanguagesOverride.value) emptySet() else settings.value.effectiveContentLanguages()
 
+    private fun resetExplorePagination() {
+        loadMoreExploreJob?.cancel()
+        podcastsPage = 0
+        radiosPage = 0
+        audiobooksPage = 0
+        _isLoadingMoreExplore.value = false
+        _canLoadMoreExplore.value = true
+    }
+
+    private fun selectedPodcastTag(): String? = when (_selectedPodcastFilter.value) {
+        PodcastQuickFilter.TOP -> null
+        PodcastQuickFilter.LOCAL -> "local"
+        PodcastQuickFilter.TECH -> "technology"
+        PodcastQuickFilter.NEWS -> "news"
+        PodcastQuickFilter.COMEDY -> "comedy"
+        PodcastQuickFilter.HISTORY -> "history"
+        PodcastQuickFilter.SCIENCE -> "science"
+        PodcastQuickFilter.SOCIETY -> "society"
+    }
+
+    private fun radioCountryAndTag(filter: RadioQuickFilter): Pair<String?, String?> = when (filter) {
+        RadioQuickFilter.TOP -> null to null
+        RadioQuickFilter.LOCAL -> {
+            val code = Locale.getDefault().country
+                .takeIf { it.length == 2 }
+                ?.uppercase(Locale.US)
+                ?: "ES"
+            code to null
+        }
+        RadioQuickFilter.NEWS -> null to "news"
+        RadioQuickFilter.MUSIC -> null to "music"
+        RadioQuickFilter.JAZZ -> null to "jazz"
+        RadioQuickFilter.ELECTRONIC -> null to "electronic"
+        RadioQuickFilter.CLASSICAL -> null to "classical"
+        RadioQuickFilter.ROCK -> null to "rock"
+    }
+
+    private fun selectedRadioCountry(): String? = radioCountryAndTag(_selectedRadioFilter.value).first
+
+    private fun selectedRadioTag(): String? = radioCountryAndTag(_selectedRadioFilter.value).second
+
+    fun loadMoreExploreResults() {
+        if (_isLoadingMoreExplore.value || _isSearching.value || !_canLoadMoreExplore.value) return
+        loadMoreExploreJob = viewModelScope.launch {
+            _isLoadingMoreExplore.value = true
+            try {
+                val filter = _exploreFilter.value
+                val query = _exploreQuery.value.trim()
+                val preferredLanguages = activeContentLanguages()
+                val locale = Locale.getDefault()
+                val countryCode = locale.country
+                val languageCode = locale.language
+                val currentResults = _searchResults.value
+
+                when (filter) {
+                    ExploreFilter.PODCASTS -> {
+                        val existingUrls = currentResults.podcasts.mapTo(HashSet()) { it.feedUrl }
+                        val more = directoryRepo.loadMorePodcasts(
+                            query = query,
+                            categoryTag = selectedPodcastTag(),
+                            countryCode = countryCode,
+                            languageCode = languageCode,
+                            preferredLanguages = preferredLanguages,
+                            page = podcastsPage + 1,
+                            existingFeedUrls = existingUrls,
+                        )
+                        podcastsPage++
+                        if (more.isNotEmpty()) {
+                            val latest = _searchResults.value
+                            val latestKeys = latest.podcasts.mapTo(HashSet()) {
+                                DirectoryRanker.canonicalUrlKey(it.feedUrl)
+                            }
+                            val unique = more.filter {
+                                DirectoryRanker.canonicalUrlKey(it.feedUrl) !in latestKeys
+                            }
+                            if (unique.isNotEmpty()) {
+                                _searchResults.value = latest.copy(podcasts = latest.podcasts + unique)
+                            }
+                        }
+                        _canLoadMoreExplore.value = more.isNotEmpty()
+                    }
+
+                    ExploreFilter.RADIO -> {
+                        val existingUrls = currentResults.stations.mapTo(HashSet()) { it.streamUrl }
+                        val more = directoryRepo.loadMoreRadioStations(
+                            query = query,
+                            countryCode = selectedRadioCountry(),
+                            tag = selectedRadioTag(),
+                            preferredLanguages = preferredLanguages,
+                            qualityFilter = _selectedRadioQuality.value,
+                            page = radiosPage + 1,
+                            existingStreamUrls = existingUrls,
+                        )
+                        radiosPage++
+                        if (more.isNotEmpty()) {
+                            val latest = _searchResults.value
+                            val latestKeys = latest.stations.mapTo(HashSet()) {
+                                DirectoryRanker.canonicalUrlKey(it.streamUrl)
+                            }
+                            val unique = more.filter {
+                                DirectoryRanker.canonicalUrlKey(it.streamUrl) !in latestKeys
+                            }
+                            if (unique.isNotEmpty()) {
+                                _searchResults.value = latest.copy(stations = latest.stations + unique)
+                            }
+                        }
+                        _canLoadMoreExplore.value = more.isNotEmpty()
+                    }
+
+                    ExploreFilter.AUDIOBOOKS -> {
+                        val existingUrls = currentResults.audiobooks.mapTo(HashSet()) { it.feedUrl }
+                        val more = directoryRepo.loadMoreAudiobooks(
+                            query = query,
+                            languageCode = languageCode,
+                            preferredLanguages = preferredLanguages,
+                            page = audiobooksPage + 1,
+                            existingFeedUrls = existingUrls,
+                        )
+                        audiobooksPage++
+                        if (more.isNotEmpty()) {
+                            val latest = _searchResults.value
+                            val latestKeys = latest.audiobooks.mapTo(HashSet()) {
+                                DirectoryRanker.canonicalUrlKey(it.feedUrl)
+                            }
+                            val unique = more.filter {
+                                DirectoryRanker.canonicalUrlKey(it.feedUrl) !in latestKeys
+                            }
+                            if (unique.isNotEmpty()) {
+                                _searchResults.value = latest.copy(audiobooks = latest.audiobooks + unique)
+                            }
+                        }
+                        _canLoadMoreExplore.value = more.isNotEmpty()
+                    }
+
+                    ExploreFilter.ALL -> supervisorScope {
+                        val podcastUrls = currentResults.podcasts.mapTo(HashSet()) { it.feedUrl }
+                        val radioUrls = currentResults.stations.mapTo(HashSet()) { it.streamUrl }
+                        val audiobookUrls = currentResults.audiobooks.mapTo(HashSet()) { it.feedUrl }
+
+                        val podcastsDeferred = async {
+                            directoryRepo.loadMorePodcasts(
+                                query = query,
+                                categoryTag = selectedPodcastTag(),
+                                countryCode = countryCode,
+                                languageCode = languageCode,
+                                preferredLanguages = preferredLanguages,
+                                page = podcastsPage + 1,
+                                existingFeedUrls = podcastUrls,
+                            )
+                        }
+                        val radiosDeferred = async {
+                            directoryRepo.loadMoreRadioStations(
+                                query = query,
+                                countryCode = selectedRadioCountry(),
+                                tag = selectedRadioTag(),
+                                preferredLanguages = preferredLanguages,
+                                qualityFilter = _selectedRadioQuality.value,
+                                page = radiosPage + 1,
+                                existingStreamUrls = radioUrls,
+                            )
+                        }
+                        val audiobooksDeferred = async {
+                            directoryRepo.loadMoreAudiobooks(
+                                query = query,
+                                languageCode = languageCode,
+                                preferredLanguages = preferredLanguages,
+                                page = audiobooksPage + 1,
+                                existingFeedUrls = audiobookUrls,
+                            )
+                        }
+
+                        val morePodcasts = runCatching { podcastsDeferred.await() }
+                            .onFailure { if (it is CancellationException) throw it }
+                            .getOrDefault(emptyList())
+                        val moreRadios = runCatching { radiosDeferred.await() }
+                            .onFailure { if (it is CancellationException) throw it }
+                            .getOrDefault(emptyList())
+                        val moreAudiobooks = runCatching { audiobooksDeferred.await() }
+                            .onFailure { if (it is CancellationException) throw it }
+                            .getOrDefault(emptyList())
+
+                        val latest = _searchResults.value
+                        val latestPodcastKeys = latest.podcasts.mapTo(HashSet()) {
+                            DirectoryRanker.canonicalUrlKey(it.feedUrl)
+                        }
+                        val latestRadioKeys = latest.stations.mapTo(HashSet()) {
+                            DirectoryRanker.canonicalUrlKey(it.streamUrl)
+                        }
+                        val latestAudiobookKeys = latest.audiobooks.mapTo(HashSet()) {
+                            DirectoryRanker.canonicalUrlKey(it.feedUrl)
+                        }
+
+                        val uniquePodcasts = morePodcasts.filter {
+                            DirectoryRanker.canonicalUrlKey(it.feedUrl) !in latestPodcastKeys
+                        }
+                        val uniqueRadios = moreRadios.filter {
+                            DirectoryRanker.canonicalUrlKey(it.streamUrl) !in latestRadioKeys
+                        }
+                        val uniqueAudiobooks = moreAudiobooks.filter {
+                            DirectoryRanker.canonicalUrlKey(it.feedUrl) !in latestAudiobookKeys
+                        }
+
+                        if (uniquePodcasts.isNotEmpty()) podcastsPage++
+                        if (uniqueRadios.isNotEmpty()) radiosPage++
+                        if (uniqueAudiobooks.isNotEmpty()) audiobooksPage++
+
+                        val anyNew = uniquePodcasts.isNotEmpty() ||
+                            uniqueRadios.isNotEmpty() ||
+                            uniqueAudiobooks.isNotEmpty()
+                        if (anyNew) {
+                            _searchResults.value = latest.copy(
+                                podcasts = latest.podcasts + uniquePodcasts,
+                                stations = latest.stations + uniqueRadios,
+                                audiobooks = latest.audiobooks + uniqueAudiobooks,
+                            )
+                        }
+                        _canLoadMoreExplore.value = anyNew
+                    }
+                }
+            } finally {
+                _isLoadingMoreExplore.value = false
+            }
+        }
+    }
+
     fun loadDefaultDirectory() {
         _tempAllLanguagesOverride.value = false
         loadDefaultDirectoryInternal()
     }
 
     private fun loadDefaultDirectoryInternal() {
+        resetExplorePagination()
         hasLoadedInitialDirectory = true
         lastSearchQuery = ""
         _exploreQuery.value = ""
@@ -960,6 +1210,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     private fun searchDirectoryInternal(query: String) {
+        resetExplorePagination()
         hasLoadedInitialDirectory = true
         val trimmed = query.trim()
         lastSearchQuery = trimmed
@@ -1000,6 +1251,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     private fun browseAudiobooks() {
+        resetExplorePagination()
         hasLoadedInitialDirectory = true
         audiobookBrowseJob?.cancel()
         audiobookBrowseJob = viewModelScope.launch {
@@ -1036,6 +1288,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     private fun selectPodcastFilterInternal(filter: PodcastQuickFilter) {
+        resetExplorePagination()
         hasLoadedInitialDirectory = true
         _selectedPodcastFilter.value = filter
         podcastBrowseJob?.cancel()
@@ -1047,39 +1300,17 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
             val countryCode = locale.country.takeIf { it.length == 2 }?.uppercase(Locale.US) ?: "ES"
             val languageCode = locale.language.takeIf { it.length == 2 }?.lowercase(Locale.US) ?: "es"
             val preferredLanguages = activeContentLanguages()
-            val podcasts = when (filter) {
-                PodcastQuickFilter.TOP -> directoryRepo.browsePodcasts(
-                    categoryTag = null,
-                    preferredLanguages = preferredLanguages,
-                )
-                PodcastQuickFilter.LOCAL -> directoryRepo.browsePodcasts(
-                    categoryTag = "local",
+            val tag = selectedPodcastTag()
+            val podcasts = if (tag == "local") {
+                directoryRepo.browsePodcasts(
+                    categoryTag = tag,
                     countryCode = countryCode,
                     languageCode = languageCode,
                     preferredLanguages = preferredLanguages,
                 )
-                PodcastQuickFilter.TECH -> directoryRepo.browsePodcasts(
-                    categoryTag = "technology",
-                    preferredLanguages = preferredLanguages,
-                )
-                PodcastQuickFilter.NEWS -> directoryRepo.browsePodcasts(
-                    categoryTag = "news",
-                    preferredLanguages = preferredLanguages,
-                )
-                PodcastQuickFilter.COMEDY -> directoryRepo.browsePodcasts(
-                    categoryTag = "comedy",
-                    preferredLanguages = preferredLanguages,
-                )
-                PodcastQuickFilter.HISTORY -> directoryRepo.browsePodcasts(
-                    categoryTag = "history",
-                    preferredLanguages = preferredLanguages,
-                )
-                PodcastQuickFilter.SCIENCE -> directoryRepo.browsePodcasts(
-                    categoryTag = "science",
-                    preferredLanguages = preferredLanguages,
-                )
-                PodcastQuickFilter.SOCIETY -> directoryRepo.browsePodcasts(
-                    categoryTag = "society",
+            } else {
+                directoryRepo.browsePodcasts(
+                    categoryTag = tag,
                     preferredLanguages = preferredLanguages,
                 )
             }
@@ -1094,24 +1325,10 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     private fun selectRadioFilterInternal(filter: RadioQuickFilter) {
+        resetExplorePagination()
         hasLoadedInitialDirectory = true
         _selectedRadioFilter.value = filter
-        val (countryCode, tag) = when (filter) {
-            RadioQuickFilter.TOP -> null to null
-            RadioQuickFilter.LOCAL -> {
-                val code = Locale.getDefault().country
-                    .takeIf { it.length == 2 }
-                    ?.uppercase(Locale.US)
-                    ?: "ES"
-                code to null
-            }
-            RadioQuickFilter.NEWS -> null to "news"
-            RadioQuickFilter.MUSIC -> null to "music"
-            RadioQuickFilter.JAZZ -> null to "jazz"
-            RadioQuickFilter.ELECTRONIC -> null to "electronic"
-            RadioQuickFilter.CLASSICAL -> null to "classical"
-            RadioQuickFilter.ROCK -> null to "rock"
-        }
+        val (countryCode, tag) = radioCountryAndTag(filter)
         browseRadioByFilter(countryCode = countryCode, tag = tag)
     }
 
@@ -1132,6 +1349,8 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun openPodcastPreview(podcast: PodcastSearchResult) {
+        currentPreviewEpisodeLimit = UnifiedDirectoryRepository.PREVIEW_EPISODE_LIMIT
+        _canLoadMorePreviewEpisodes.value = false
         _previewAudiobook.value = null
         _previewPodcast.value = podcast
         _previewFeed.value = null
@@ -1139,10 +1358,13 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         _isLoadingPreview.value = true
         previewJob?.cancel()
         previewJob = viewModelScope.launch {
-            directoryRepo.fetchPodcastPreview(podcast.feedUrl)
+            directoryRepo.fetchPodcastPreview(podcast.feedUrl, maxEpisodes = currentPreviewEpisodeLimit)
                 .onSuccess { feed ->
                     if (_previewPodcast.value?.feedUrl == podcast.feedUrl) {
                         _previewFeed.value = feed
+                        _canLoadMorePreviewEpisodes.value =
+                            feed.episodes.size >= currentPreviewEpisodeLimit &&
+                                currentPreviewEpisodeLimit < MAX_PREVIEW_EPISODES
                         _isLoadingPreview.value = false
                     }
                 }
@@ -1152,19 +1374,48 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
                             _previewPodcast.value = null
                             _previewFeed.value = null
                             _previewError.value = false
+                            _canLoadMorePreviewEpisodes.value = false
                             _isLoadingPreview.value = false
                         }
                         markAndRemoveEmptyFeed(podcast.feedUrl)
                         _statusMessage.value = UserErrorMapper.resolveMessage(getApplication(), err)
                     } else if (_previewPodcast.value?.feedUrl == podcast.feedUrl) {
                         _previewError.value = true
+                        _canLoadMorePreviewEpisodes.value = false
                         _isLoadingPreview.value = false
                     }
                 }
         }
     }
 
+    fun loadMorePreviewEpisodes() {
+        val podcast = _previewPodcast.value ?: return
+        if (_isLoadingPreview.value || !_canLoadMorePreviewEpisodes.value) return
+        currentPreviewEpisodeLimit = (currentPreviewEpisodeLimit + 30).coerceAtMost(MAX_PREVIEW_EPISODES)
+        _isLoadingPreview.value = true
+        previewJob?.cancel()
+        previewJob = viewModelScope.launch {
+            directoryRepo.fetchPodcastPreview(podcast.feedUrl, maxEpisodes = currentPreviewEpisodeLimit)
+                .onSuccess { feed ->
+                    if (_previewPodcast.value?.feedUrl == podcast.feedUrl) {
+                        _previewFeed.value = feed
+                        _canLoadMorePreviewEpisodes.value =
+                            feed.episodes.size >= currentPreviewEpisodeLimit &&
+                                currentPreviewEpisodeLimit < MAX_PREVIEW_EPISODES
+                        _isLoadingPreview.value = false
+                    }
+                }
+                .onFailure { err ->
+                    if (_previewPodcast.value?.feedUrl == podcast.feedUrl) {
+                        _isLoadingPreview.value = false
+                        _statusMessage.value = UserErrorMapper.resolveMessage(getApplication(), err)
+                    }
+                }
+        }
+    }
+
     fun openAudiobookPreview(book: AudiobookSearchResult) {
+        _canLoadMorePreviewEpisodes.value = false
         _previewPodcast.value = null
         _previewAudiobook.value = book
         _previewFeed.value = null
@@ -1203,6 +1454,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         _previewPodcast.value = null
         _previewAudiobook.value = null
         _previewFeed.value = null
+        _canLoadMorePreviewEpisodes.value = false
         _isLoadingPreview.value = false
         _previewError.value = false
     }
@@ -1802,6 +2054,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
 
     companion object {
         private const val EPISODES_PAGE_SIZE = 30
+        private const val MAX_PREVIEW_EPISODES = 90
         private const val PLAYER_CONNECT_WAIT_MS = 5_000L
         private const val DOWNLOAD_POLL_INTERVAL_MS = 1_500L
         private const val OPML_BUFFER_BYTES = 32 * 1024

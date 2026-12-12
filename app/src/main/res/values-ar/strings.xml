@@ -341,8 +341,8 @@
     <string name="explore_cached_refreshing">عرض القائمة المخزنة · جارٍ تحديث %1$s…</string>
     <string name="section_audiobooks">الكتب الصوتية</string>
     <string name="radio_quality_all">أي جودة</string>
-    <string name="radio_quality_hq">عالية ≥128k</string>
-    <string name="radio_quality_hifi">Hi-Fi ≥192k</string>
+    <string name="radio_quality_hq">جودة عالية (HQ)</string>
+    <string name="radio_quality_hifi">Hi-Fi / بدون فقدان</string>
     <string name="radio_quality_modern">AAC / HLS</string>
     <string name="audiobook_chapters_count">%1$d فصول</string>
     <string name="msg_audiobook_subscribed">تمت إضافة الكتاب الصوتي: %1$s</string>
@@ -402,4 +402,9 @@
     <string name="explore_search_all_languages">البحث في جميع اللغات</string>
     <string name="explore_showing_all_languages_temp">يتم عرض النتائج بجميع اللغات لهذا البحث</string>
     <string name="settings_content_languages_title">لغات المحتوى المفضلة</string>
+    <string name="explore_pull_to_load_more">اسحب للأعلى لتحميل المزيد</string>
+    <string name="explore_release_to_load_more">أفلت لتحميل المزيد</string>
+    <string name="explore_loading_more">جارٍ تحميل المزيد من النتائج…</string>
+    <string name="explore_no_more_results">لا توجد نتائج أخرى</string>
+    <string name="preview_load_more_episodes">تحميل المزيد من الحلقات</string>
 </resources>

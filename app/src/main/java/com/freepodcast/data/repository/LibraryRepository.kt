@@ -14,6 +14,7 @@ import com.freepodcast.core.diagnostics.DiagnosticLogBuffer
 import com.freepodcast.core.diagnostics.EmptyFeedException
 import com.freepodcast.core.diagnostics.UserErrorMapper
 import com.freepodcast.core.network.OkHttpFactory
+import com.freepodcast.core.security.CryptoHash
 import com.freepodcast.core.security.FeedAuthCredential
 import com.freepodcast.core.security.FeedAuthType
 import com.freepodcast.core.security.PrivateFeedAuthStore
@@ -784,7 +785,7 @@ class LibraryRepository(context: Context) {
 
         val targetDir = appContext.getExternalFilesDir(Environment.DIRECTORY_PODCASTS)
             ?: File(appContext.filesDir, "podcasts").apply { mkdirs() }
-        val fileName = "ep_${episodeId}_${audioUrl.hashCode().toUInt()}.mp3"
+        val fileName = "ep_${episodeId}_${CryptoHash.sha256Hex(audioUrl, maxHexChars = 16)}.mp3"
         val destFile = File(targetDir, fileName)
 
         val wifiOnly = AppSettingsRepository.getInstance(appContext).settings.value.wifiOnlyDownloadsAndSync

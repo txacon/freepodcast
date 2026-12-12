@@ -341,8 +341,8 @@
     <string name="explore_cached_refreshing">Menampilkan cache · menyegarkan %1$s…</string>
     <string name="section_audiobooks">Buku audio</string>
     <string name="radio_quality_all">Semua kualitas</string>
-    <string name="radio_quality_hq">HQ ≥128k</string>
-    <string name="radio_quality_hifi">Hi-Fi ≥192k</string>
+    <string name="radio_quality_hq">Kualitas tinggi (HQ)</string>
+    <string name="radio_quality_hifi">Hi-Fi / Lossless</string>
     <string name="radio_quality_modern">AAC / HLS</string>
     <string name="audiobook_chapters_count">%1$d bab</string>
     <string name="msg_audiobook_subscribed">Buku audio ditambahkan: %1$s</string>
@@ -402,4 +402,9 @@
     <string name="explore_search_all_languages">Cari di semua bahasa</string>
     <string name="explore_showing_all_languages_temp">Menampilkan hasil dalam semua bahasa untuk pencarian ini</string>
     <string name="settings_content_languages_title">Bahasa konten pilihan</string>
+    <string name="explore_pull_to_load_more">Tarik ke atas untuk memuat lebih banyak</string>
+    <string name="explore_release_to_load_more">Lepas untuk memuat lebih banyak</string>
+    <string name="explore_loading_more">Memuat hasil lainnya…</string>
+    <string name="explore_no_more_results">Tidak ada hasil lagi</string>
+    <string name="preview_load_more_episodes">Muat lebih banyak episode</string>
 </resources>
