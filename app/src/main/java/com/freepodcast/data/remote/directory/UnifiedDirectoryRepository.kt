@@ -56,7 +56,6 @@ enum class SourceLoadStage {
     GPODDER,
     RADIO_BROWSER,
     SOMAFM,
-    RADIO_GARDEN,
     LIBRIVOX,
     INTERNET_ARCHIVE,
 }
@@ -70,9 +69,9 @@ data class DirectoryLoadUpdate(
 
 /**
  * Aggregates open zero-auth Podcast & Radio directories (Apple Podcasts Top Charts, iTunes,
- * fyyd, gPodder.net, optional Podcast Index, Radio-Browser with 4-mirror failover, SomaFM,
- * and Radio Garden) with selective fan-out, TTL LRU caching, per-provider circuit breakers,
- * and deterministic ranking via [DirectoryRanker].
+ * fyyd, gPodder.net, optional Podcast Index, Radio-Browser with dynamic DNS mirror discovery
+ * & failover, and SomaFM) with selective fan-out, TTL LRU caching, per-provider circuit
+ * breakers, and deterministic ranking via [DirectoryRanker].
  */
 class UnifiedDirectoryRepository(
     context: Context,
@@ -104,6 +103,17 @@ class UnifiedDirectoryRepository(
     @Volatile
     private var preferredMirrorIndex = 0
 
+    private val mirrorDiscoveryMutex = Mutex()
+
+    @Volatile
+    private var cachedRadioBrowserApis: TimedValue<List<RadioBrowserApiService>>? = null
+
+    private val fallbackRadioBrowserApis: List<RadioBrowserApiService> by lazy {
+        RadioBrowserServerDiscovery.FALLBACK_MIRRORS.map { baseUrl ->
+            createService(baseUrl, RadioBrowserApiService::class.java)
+        }
+    }
+
     private fun diskCacheFileFor(langKey: String): File {
         val suffix = if (langKey.isEmpty()) "all" else langKey.replace(',', '_')
         return File(appContext.cacheDir, "explore_catalog_cache_v2_$suffix.json")
@@ -127,16 +137,8 @@ class UnifiedDirectoryRepository(
     private val podcastIndexApi: PodcastIndexApiService by lazy {
         createService("https://api.podcastindex.org/", PodcastIndexApiService::class.java)
     }
-    private val radioBrowserApis: List<RadioBrowserApiService> by lazy {
-        RADIO_BROWSER_MIRRORS.map { baseUrl ->
-            createService(baseUrl, RadioBrowserApiService::class.java)
-        }
-    }
     private val somaFmApi: SomaFmApiService by lazy {
         createService("https://somafm.com/", SomaFmApiService::class.java)
-    }
-    private val radioGardenApi: RadioGardenApiService by lazy {
-        createService("https://radio.garden/", RadioGardenApiService::class.java)
     }
     private val libriVoxApi: LibriVoxApiService by lazy {
         createService("https://librivox.org/", LibriVoxApiService::class.java)
@@ -395,7 +397,6 @@ class UnifiedDirectoryRepository(
             if (cachedRadios == null) {
                 add(SourceLoadStage.RADIO_BROWSER)
                 if (shouldQuerySoma) add(SourceLoadStage.SOMAFM)
-                add(SourceLoadStage.RADIO_GARDEN)
             }
             if (cachedAudiobooks == null) {
                 add(SourceLoadStage.LIBRIVOX)
@@ -601,33 +602,6 @@ class UnifiedDirectoryRepository(
                             },
                         )
                     }
-                    add(
-                        launch {
-                            val gardenResults = searchRadioGarden(trimmed)
-
-                            val update = mutex.withLock {
-                                radioCandidates.addRadioCandidates(gardenResults)
-                                pending.remove(SourceLoadStage.RADIO_GARDEN)
-                                currentResult = currentResult.copy(
-                                    stations = DirectoryRanker.mergeAndRankRadios(
-                                        candidates = radioCandidates,
-                                        query = trimmed,
-                                        deviceCountryCode = normalizedCountry,
-                                        limit = 50,
-                                        preferredLanguages = normalizedPreferred,
-                                        strictLanguageFilter = isSpokenRadio,
-                                    ),
-                                )
-                                DirectoryLoadUpdate(
-                                    result = currentResult,
-                                    pendingSources = pending.toList(),
-                                    fromCache = false,
-                                    isComplete = pending.isEmpty(),
-                                )
-                            }
-                            send(update)
-                        },
-                    )
                 }
                 if (cachedAudiobooks == null) {
                     add(
@@ -1093,14 +1067,10 @@ class UnifiedDirectoryRepository(
             if (!shouldQuerySoma) return@async emptyList()
             getSomaFmStations().filter { matchesStationQuery(it, trimmed) }
         }
-        val radioGardenTask = async {
-            searchRadioGarden(trimmed)
-        }
 
         val candidates = buildList {
             addRadioCandidates(radioBrowserTask.await())
             addRadioCandidates(somaFmTask.await())
-            addRadioCandidates(radioGardenTask.await())
         }
 
         val ranked = DirectoryRanker.mergeAndRankRadios(
@@ -1119,7 +1089,7 @@ class UnifiedDirectoryRepository(
 
     /**
      * Browses live radio stations filtered by optional ISO [countryCode] and/or genre [tag],
-     * aggregating Radio-Browser (4-mirror failover), SomaFM, and Radio Garden.
+     * aggregating Radio-Browser (dynamic DNS mirror discovery & failover) and SomaFM.
      */
     suspend fun browseRadioStations(
         countryCode: String? = null,
@@ -1173,22 +1143,10 @@ class UnifiedDirectoryRepository(
                 stations
             }
         }
-        val radioGardenTask = async {
-            val gardenQuery = normalizedTag ?: normalizedCountry ?: return@async emptyList()
-            val results = searchRadioGarden(gardenQuery)
-            if (normalizedCountry != null) {
-                results.filter {
-                    it.countryCode.isBlank() || it.countryCode.equals(normalizedCountry, ignoreCase = true)
-                }
-            } else {
-                results
-            }
-        }
 
         val candidates = buildList {
             addRadioCandidates(radioBrowserTask.await())
             addRadioCandidates(somaFmTask.await())
-            addRadioCandidates(radioGardenTask.await())
         }
 
         val ranked = DirectoryRanker.mergeAndRankRadios(
@@ -1724,10 +1682,39 @@ class UnifiedDirectoryRepository(
         }
     }
 
+    private suspend fun getRadioBrowserApis(): List<RadioBrowserApiService> {
+        val now = System.currentTimeMillis()
+        cachedRadioBrowserApis
+            ?.takeIf { now - it.storedAtMs < MIRROR_DISCOVERY_TTL_MS }
+            ?.let { return it.value }
+
+        return mirrorDiscoveryMutex.withLock {
+            val recheckedNow = System.currentTimeMillis()
+            cachedRadioBrowserApis
+                ?.takeIf { recheckedNow - it.storedAtMs < MIRROR_DISCOVERY_TTL_MS }
+                ?.let { return@withLock it.value }
+
+            val discoveredMirrors = withTimeoutOrNull(DNS_DISCOVERY_TIMEOUT_MS) {
+                withContext(Dispatchers.IO) {
+                    RadioBrowserServerDiscovery.discoverMirrorsFromDns()
+                }
+            } ?: RadioBrowserServerDiscovery.FALLBACK_MIRRORS
+
+            val apis = discoveredMirrors
+                .ifEmpty { RadioBrowserServerDiscovery.FALLBACK_MIRRORS }
+                .map { baseUrl -> createService(baseUrl, RadioBrowserApiService::class.java) }
+                .ifEmpty { fallbackRadioBrowserApis }
+
+            cachedRadioBrowserApis = TimedValue(apis, System.currentTimeMillis())
+            apis
+        }
+    }
+
     private suspend fun fetchRadioBrowserWithFailover(
         block: suspend (RadioBrowserApiService) -> List<RadioBrowserStationDto>,
     ): List<RadioStationResult> {
-        radioBrowserApis.forEachIndexed { index, api ->
+        val apis = getRadioBrowserApis()
+        apis.forEachIndexed { index, api ->
             val stations = callProvider("radio_browser:$index", TIER1_TIMEOUT_MS) {
                 block(api).mapNotNull(::mapRadioDto)
             }
@@ -1742,7 +1729,8 @@ class UnifiedDirectoryRepository(
         timeoutMs: Long = FAST_TIER_TIMEOUT_MS,
         block: suspend (RadioBrowserApiService) -> List<RadioBrowserStationDto>,
     ): List<RadioStationResult> {
-        val totalMirrors = radioBrowserApis.size
+        val apis = getRadioBrowserApis()
+        val totalMirrors = apis.size
         if (totalMirrors == 0) return emptyList()
 
         val startIndex = preferredMirrorIndex.coerceIn(0, totalMirrors - 1)
@@ -1754,7 +1742,7 @@ class UnifiedDirectoryRepository(
         val firstIndex = healthyMirrors.first()
         val firstTimeout = minOf(FAST_MIRROR_TIMEOUT_MS, timeoutMs)
         val firstResult = callProvider("radio_browser:$firstIndex", firstTimeout) {
-            block(radioBrowserApis[firstIndex]).mapNotNull(::mapRadioDto)
+            block(apis[firstIndex]).mapNotNull(::mapRadioDto)
         }
         if (firstResult != null) {
             preferredMirrorIndex = firstIndex
@@ -1763,7 +1751,7 @@ class UnifiedDirectoryRepository(
 
         val fallbackIndex = healthyMirrors.getOrNull(1) ?: return emptyList()
         val fallbackResult = callProvider("radio_browser:$fallbackIndex", timeoutMs) {
-            block(radioBrowserApis[fallbackIndex]).mapNotNull(::mapRadioDto)
+            block(apis[fallbackIndex]).mapNotNull(::mapRadioDto)
         }
         if (fallbackResult != null) {
             preferredMirrorIndex = fallbackIndex
@@ -1841,15 +1829,6 @@ class UnifiedDirectoryRepository(
             cachedSomaFm = TimedValue(stations, now)
         }
         return stations
-    }
-
-    private suspend fun searchRadioGarden(query: String): List<RadioStationResult> {
-        return callProvider(PROVIDER_RADIO_GARDEN, TIER2_TIMEOUT_MS) {
-            radioGardenApi.search(query = query)
-                .hits
-                .hits
-                .mapNotNull(::mapRadioGardenHit)
-        }.orEmpty()
     }
 
     private suspend fun <T> callProvider(
@@ -2003,35 +1982,23 @@ class UnifiedDirectoryRepository(
 
     private fun mapSomaFmDto(dto: SomaFmChannelDto): RadioStationResult? {
         if (dto.id.isBlank() || dto.title.isBlank()) return null
+        val resolved = SomaFmStreamResolver.resolveFromChannel(dto.id, dto.playlists) ?: return null
+        val genreText = dto.genre.replace('|', ' ').trim()
+        val subtitle = listOfNotNull(
+            resolved.codec.takeIf { it.isNotBlank() },
+            resolved.bitrateKbps.takeIf { it > 0 }?.let { "${it}kbps" },
+            genreText.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
         return RadioStationResult(
             provider = DirectoryProvider.SOMAFM,
             title = "SomaFM: ${dto.title.trim()}",
-            subtitle = "AAC · 128kbps · ${dto.genre.replace('|', ' ')}",
+            subtitle = subtitle,
             artworkUrl = dto.xlimage?.ifBlank { null } ?: dto.image?.ifBlank { null },
-            streamUrl = "https://ice2.somafm.com/${dto.id}-128-aac",
-            codec = "AAC",
-            bitrateKbps = 128,
+            streamUrl = resolved.streamUrl,
+            codec = resolved.codec,
+            bitrateKbps = resolved.bitrateKbps,
             isHls = false,
             countryCode = "US",
-        )
-    }
-
-    private fun mapRadioGardenHit(hit: RadioGardenHit): RadioStationResult? {
-        val src = hit.source
-        if (!src.type.equals("channel", ignoreCase = true)) return null
-        val channelId = src.url.trimEnd('/').substringAfterLast('/').trim()
-        val title = src.title.trim()
-        if (channelId.isEmpty() || title.isEmpty()) return null
-        return RadioStationResult(
-            provider = DirectoryProvider.RADIO_GARDEN,
-            title = title,
-            subtitle = src.subtitle.trim(),
-            artworkUrl = null,
-            streamUrl = "https://radio.garden/api/ara/content/listen/$channelId/channel.mp3",
-            codec = "MP3",
-            bitrateKbps = 0,
-            isHls = false,
-            countryCode = src.code.trim().uppercase(Locale.ROOT),
         )
     }
 
@@ -2434,16 +2401,10 @@ class UnifiedDirectoryRepository(
         private const val PROVIDER_GPODDER = "gpodder"
         private const val PROVIDER_PODCAST_INDEX = "podcast_index"
         private const val PROVIDER_SOMAFM = "somafm"
-        private const val PROVIDER_RADIO_GARDEN = "radio_garden"
         private const val PROVIDER_LIBRIVOX = "librivox"
         private const val PROVIDER_INTERNET_ARCHIVE = "internet_archive"
-
-        private val RADIO_BROWSER_MIRRORS = listOf(
-            "https://de1.api.radio-browser.info/",
-            "https://fi1.api.radio-browser.info/",
-            "https://at1.api.radio-browser.info/",
-            "https://nl1.api.radio-browser.info/",
-        )
+        private const val MIRROR_DISCOVERY_TTL_MS = 6L * 60L * 60L * 1_000L
+        private const val DNS_DISCOVERY_TIMEOUT_MS = 1_000L
 
         private val PODCAST_CATEGORIES = mapOf(
             "technology" to PodcastCategorySpec(1318, "technology", "technology"),

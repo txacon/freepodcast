@@ -26,6 +26,7 @@ import com.freepodcast.ui.theme.FreePodcastTheme
 class MainActivity : ComponentActivity() {
 
     private val pendingExternalIntent = mutableStateOf<Intent?>(null)
+    private var hasRequestedNotificationPermission = false
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -36,7 +37,6 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             pendingExternalIntent.value = intent
         }
-        requestNotificationPermissionIfNeeded()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
@@ -70,7 +70,10 @@ class MainActivity : ComponentActivity() {
                         pendingExternalIntent.value = null
                     }
                 }
-                FreePodcastRoot(viewModel = podcastViewModel)
+                FreePodcastRoot(
+                    viewModel = podcastViewModel,
+                    onRequestNotificationPermission = ::requestNotificationPermissionIfNeeded,
+                )
             }
         }
     }
@@ -82,10 +85,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestNotificationPermissionIfNeeded() {
+        if (hasRequestedNotificationPermission) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
+            hasRequestedNotificationPermission = true
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }

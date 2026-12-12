@@ -86,6 +86,7 @@ private enum class RootTab {
 @Composable
 fun FreePodcastRoot(
     viewModel: FreePodcastViewModel,
+    onRequestNotificationPermission: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var activeTab by rememberSaveable { mutableStateOf(RootTab.HOME) }
@@ -153,6 +154,13 @@ fun FreePodcastRoot(
     val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
     val diagnosticReportPreview by viewModel.diagnosticReportPreview.collectAsStateWithLifecycle()
     val shortcutNavigation by viewModel.shortcutNavigation.collectAsStateWithLifecycle()
+    val notificationPermissionTrigger by viewModel.notificationPermissionTrigger.collectAsStateWithLifecycle()
+
+    LaunchedEffect(notificationPermissionTrigger) {
+        if (notificationPermissionTrigger > 0) {
+            onRequestNotificationPermission()
+        }
+    }
 
     LaunchedEffect(activeTab) {
         if (activeTab == RootTab.EXPLORE) {
@@ -217,7 +225,10 @@ fun FreePodcastRoot(
                         state = playerState,
                         positionMsFlow = viewModel.playerPositionMs,
                         onExpand = { activeTab = RootTab.PLAYER },
-                        onTogglePlayPause = viewModel.playerHolder::togglePlayPause,
+                        onTogglePlayPause = {
+                            if (!playerState.isPlaying) onRequestNotificationPermission()
+                            viewModel.playerHolder.togglePlayPause()
+                        },
                     )
                 }
                 Surface(
@@ -415,7 +426,10 @@ fun FreePodcastRoot(
                     chapterTimeline = currentChapterTimeline,
                     skipSilenceEnabled = settings.skipSilenceEnabled,
                     voiceBoostEnabled = settings.voiceBoostEnabled,
-                    onTogglePlayPause = viewModel.playerHolder::togglePlayPause,
+                    onTogglePlayPause = {
+                        if (!playerState.isPlaying) onRequestNotificationPermission()
+                        viewModel.playerHolder.togglePlayPause()
+                    },
                     onSeekBack = viewModel.playerHolder::seekBack,
                     onSeekForward = viewModel.playerHolder::seekForward,
                     onSeekTo = viewModel.playerHolder::seekTo,

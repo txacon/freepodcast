@@ -172,7 +172,7 @@ class PrivateFeedAuthStore private constructor(context: Context) {
         ensureLoaded()
         val entries = cachedScopedEntries
         if (entries.isEmpty()) return null
-        val canonicalKey = AuthHeaderScopePolicy.canonicalHttpsUrlKey(feedUrl) ?: return null
+        val canonicalKey = AuthHeaderScopePolicy.canonicalUrlKey(feedUrl) ?: return null
         return entries.firstOrNull { it.canonicalUrl == canonicalKey }?.header
     }
 
@@ -236,14 +236,15 @@ class PrivateFeedAuthStore private constructor(context: Context) {
         map.forEach { (feedUrl, cred) ->
             val header = buildAuthorizationHeader(cred) ?: return@forEach
             nextByUrl[feedUrl] = header
-            val (origin, path) = AuthHeaderScopePolicy.normalizeHttpsOriginAndPath(feedUrl)
+            val (isHttps, origin, path) = AuthHeaderScopePolicy.normalizeOriginAndPath(feedUrl)
                 ?: return@forEach
             nextScoped.add(
                 AuthHeaderScopePolicy.ScopedAuthEntry(
                     canonicalUrl = "$origin$path",
                     origin = origin,
-                    pathPrefix = AuthHeaderScopePolicy.directoryPathPrefix(path),
+                    pathPrefix = if (isHttps) AuthHeaderScopePolicy.directoryPathPrefix(path) else "",
                     header = header,
+                    isHttps = isHttps,
                 ),
             )
         }

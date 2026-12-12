@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.freepodcast.R
 import com.freepodcast.core.backup.AutoBackupStatus
+import com.freepodcast.core.network.OkHttpFactory
 import com.freepodcast.core.settings.AppSettings
 import com.freepodcast.core.settings.AppThemeMode
 import com.freepodcast.core.settings.AutoBackupFrequency
@@ -273,6 +275,10 @@ fun SettingsModalSheet(
                         onPreviewReport = onRequestDiagnosticReport,
                         onClearDiagnosticLog = onClearDiagnosticLog,
                     )
+                }
+
+                item(key = "about_legal", contentType = "settings_section_about") {
+                    AboutLegalSectionCard()
                 }
             }
         }
@@ -980,6 +986,68 @@ private fun DiagnosticsSectionCard(
                     onClick = onClearDiagnosticLog,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun AboutLegalSectionCard() {
+    val uriHandler = LocalUriHandler.current
+    SettingsSectionBlock(
+        title = stringResource(R.string.settings_about_title),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "${stringResource(R.string.app_name)} · ${
+                    stringResource(R.string.settings_about_version, OkHttpFactory.APP_VERSION)
+                }",
+                style = MaterialTheme.typography.bodyLarge,
+                color = StudioColors.TextPrimary,
+            )
+            Text(
+                text = stringResource(R.string.settings_about_privacy_zero),
+                style = MaterialTheme.typography.bodySmall,
+                color = StudioColors.Amber,
+            )
+            OutlinedButton(
+                onClick = {
+                    runCatching { uriHandler.openUri(OkHttpFactory.PRIVACY_POLICY_URL) }
+                },
+                shape = CircleShape,
+                border = BorderStroke(1.dp, StudioColors.Border),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = StudioColors.SurfaceElevated,
+                    contentColor = StudioColors.TextPrimary,
+                ),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_privacy_policy),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+        StudioHairlineDivider()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_open_credits_title),
+                style = MaterialTheme.typography.bodyLarge,
+                color = StudioColors.TextPrimary,
+            )
+            Text(
+                text = stringResource(R.string.settings_open_credits_body),
+                style = MaterialTheme.typography.bodySmall,
+                color = StudioColors.TextSecondary,
+            )
         }
     }
 }

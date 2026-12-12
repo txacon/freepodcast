@@ -14,18 +14,27 @@ object DeepLinkParser {
     fun normalizeFeedDeepLink(rawUri: String?): String? {
         val trimmed = rawUri?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val match = SCHEME_PREFIX_REGEX.find(trimmed) ?: return null
-        val remainder = trimmed.substring(match.value.length).trim().trimStart('/')
+        val rawRemainder = trimmed.substring(match.value.length).trim()
+        if (rawRemainder.isEmpty()) return null
+        if (match.value.endsWith("//") && rawRemainder.startsWith("/")) return null
+        val remainder = if (rawRemainder.startsWith("/")) {
+            val stripped = rawRemainder.removePrefix("/")
+            if (stripped.startsWith("/")) return null
+            stripped
+        } else {
+            rawRemainder
+        }
         if (remainder.isEmpty()) return null
 
         val normalized = when {
             remainder.startsWith("https:", ignoreCase = true) -> {
-                val rest = remainder.substring(6).trimStart('/')
-                if (rest.isEmpty()) return null
+                val afterColon = remainder.substring(6)
+                val rest = stripAtMostTwoSlashes(afterColon) ?: return null
                 "https://$rest"
             }
             remainder.startsWith("http:", ignoreCase = true) -> {
-                val rest = remainder.substring(5).trimStart('/')
-                if (rest.isEmpty()) return null
+                val afterColon = remainder.substring(5)
+                val rest = stripAtMostTwoSlashes(afterColon) ?: return null
                 "http://$rest"
             }
             else -> "https://$remainder"
@@ -35,6 +44,7 @@ object DeepLinkParser {
         val scheme = parsed.scheme?.lowercase(Locale.US)
         if (scheme != "http" && scheme != "https") return null
         if (parsed.userInfo != null) return null
+        if (parsed.port != -1 && parsed.port !in 1..65535) return null
 
         val host = parsed.host?.trim() ?: return null
         if (host.isEmpty() || !host.contains('.') || host.startsWith('.') || host.endsWith('.') || host.contains("..")) {
@@ -43,6 +53,16 @@ object DeepLinkParser {
         if (isPrivateOrLocalHost(host)) return null
 
         return normalized
+    }
+
+    private fun stripAtMostTwoSlashes(afterColon: String): String? {
+        val rest = when {
+            afterColon.startsWith("///") -> return null
+            afterColon.startsWith("//") -> afterColon.substring(2)
+            afterColon.startsWith("/") -> afterColon.substring(1)
+            else -> afterColon
+        }
+        return rest.takeIf { it.isNotEmpty() && !it.startsWith("/") }
     }
 
     internal fun isPrivateOrLocalHost(host: String): Boolean {

@@ -2,7 +2,7 @@
 
 Aplicación Android nativa (Kotlin + Jetpack Compose + Media3) de **Podcasts, Radio en directo y Audiolibros de dominio público**, diseñada bajo tres pilares: **máxima ligereza y ahorro de batería en segundo plano**, **privacidad real (cero telemetría)** y **experiencia simple y sofisticada**.
 
-> **Estado actual de referencia:** APK Release **3.1 MB** (R8 Full Mode + resource shrinking) · **Room v8** (`8.json` exportado) · **173 tests JVM en 18 suites** · **12 idiomas** (`373` claves validadas por idioma).
+> **Estado actual de referencia:** Android 16 (**API 36**) · APK Release **3.05 MiB** (R8 Full Mode + resource shrinking + 16 KB ELF) · **Room v8** (`8.json` exportado) · **217 tests JVM en 21 suites** · **12 idiomas** (`385` claves validadas por idioma).
 
 ---
 
@@ -46,7 +46,7 @@ Aplicación Android nativa (Kotlin + Jetpack Compose + Media3) de **Podcasts, Ra
 ### Explorar y Fuentes Abiertas (`ExploreScreen` + `UnifiedDirectoryRepository`)
 - **Fuentes integradas sin registro:**
   - **Podcasts:** iTunes Search API, Podcast Index (si configurado), Fyyd, Apple RSS Charts y feeds RSS manuales/privados (HTTP Basic, Bearer, token URL).
-  - **Radios:** Radio Browser (múltiples espejos) con filtros por país/género y calidad perceptual.
+  - **Radios:** Radio-Browser (descubrimiento dinámico DNS `all.api.radio-browser.info` + mirrors de respaldo) y SomaFM (`channels.json` multi-host), con filtros por país/género y calidad perceptual.
   - **Audiolibros de dominio público:** LibriVox + Internet Archive (parseo en streaming).
 - **Carga progresiva + caché en disco de 6 h:** Muestra catálogo cacheado al instante y actualiza fuentes en paralelo indicando progreso real.
 - **Paginación *pull-up overscroll*:** Al llegar al final y arrastrar hacia arriba (umbral `72 dp`), carga más páginas con feedback visual y deduplicación canónica; los episodios en vista previa también son ampliables (`30 → 90`).
@@ -133,10 +133,10 @@ app/src/main/java/com/freepodcast/
 
 ## 5. Comandos de Desarrollo y Verificación
 
-El entorno gestiona Java 21, Android SDK 35 y Gradle mediante [mise.toml](mise.toml):
+El entorno gestiona Java 21, Android SDK 36 y Gradle mediante [mise.toml](mise.toml):
 
 ```bash
-# Ejecutar toda la suite JVM (173 tests)
+# Ejecutar toda la suite JVM (217 tests)
 ./gradlew testDebugUnitTest
 
 # Compilar APK Debug y exportar esquema Room (SIEMPRE antes de assembleRelease tras subir versión de DB)

@@ -22,7 +22,11 @@ import java.util.concurrent.TimeUnit
 object OkHttpFactory {
 
     private const val HTTP_CACHE_SIZE_BYTES = 16L * 1024L * 1024L // 16 MiB
-    const val APP_USER_AGENT = "FreePodcast/1.0 (Android; +https://freepodcast.local)"
+    const val APP_NAME = "FreePodcast"
+    const val APP_VERSION = "1.0"
+    const val APP_WEBSITE_URL = "https://github.com/txacon/freepodcast"
+    const val PRIVACY_POLICY_URL = "$APP_WEBSITE_URL/blob/main/PRIVACY.md"
+    const val APP_USER_AGENT = "$APP_NAME/$APP_VERSION (Android; +$APP_WEBSITE_URL)"
 
     val json: Json by lazy(LazyThreadSafetyMode.PUBLICATION) {
         Json {
@@ -65,21 +69,26 @@ object OkHttpFactory {
                 }
                 chain.proceed(request)
             }
-            .addInterceptor { chain ->
-                val original = chain.request()
-                val request = if (original.isHttps && original.header("Authorization") == null) {
-                    val authHeader = authStore.getAuthorizationHeader(original.url.toString())
-                    if (authHeader != null) {
-                        original.newBuilder()
-                            .header("Authorization", authHeader)
-                            .build()
-                    } else {
-                        original
+            .addNetworkInterceptor { chain ->
+                val req = chain.request()
+                val isExternalSignedApi = req.header("X-Auth-Key") != null
+                val updatedRequest = if (!isExternalSignedApi) {
+                    val scopedAuth = authStore.getAuthorizationHeader(req.url.toString())
+                    when {
+                        scopedAuth != null && req.header("Authorization") != scopedAuth ->
+                            req.newBuilder()
+                                .header("Authorization", scopedAuth)
+                                .build()
+                        scopedAuth == null && req.header("Authorization") != null ->
+                            req.newBuilder()
+                                .removeHeader("Authorization")
+                                .build()
+                        else -> req
                     }
                 } else {
-                    original
+                    req
                 }
-                chain.proceed(request)
+                chain.proceed(updatedRequest)
             }
             .build()
     }

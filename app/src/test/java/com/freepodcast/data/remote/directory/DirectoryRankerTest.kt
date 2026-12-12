@@ -229,16 +229,16 @@ class DirectoryRankerTest {
             ),
             RankedRadioCandidate(
                 item = radio(
-                    provider = DirectoryProvider.RADIO_GARDEN,
+                    provider = DirectoryProvider.SOMAFM,
                     title = "Jazz FM London",
-                    streamUrl = "https://stream.fm/live?utm_source=garden",
+                    streamUrl = "https://stream.fm/live?utm_source=somafm",
                     countryCode = "GB",
                 ),
                 providerRank = 1,
             ),
             RankedRadioCandidate(
                 item = radio(
-                    provider = DirectoryProvider.RADIO_GARDEN,
+                    provider = DirectoryProvider.SOMAFM,
                     title = "Jazz FM!",
                     streamUrl = "https://alt.stream.fm/aac",
                     countryCode = "gb",
@@ -262,14 +262,14 @@ class DirectoryRankerTest {
     }
 
     @Test
-    fun mergeAndRankRadios_inheritsCodecAndBitrateFromRadioBrowserWhenMergedWithRadioGarden() {
-        val radioGardenEntry = RankedRadioCandidate(
+    fun mergeAndRankRadios_inheritsCodecAndBitrateFromRadioBrowserWhenMergedWithSomaFm() {
+        val somaFmEntry = RankedRadioCandidate(
             item = radio(
-                provider = DirectoryProvider.RADIO_GARDEN,
+                provider = DirectoryProvider.SOMAFM,
                 title = "KEXP 90.3",
                 subtitle = "Seattle",
                 artworkUrl = null,
-                streamUrl = "https://rg.example.com/kexp",
+                streamUrl = "https://soma.example.com/kexp",
                 codec = "",
                 bitrateKbps = 0,
                 countryCode = "US",
@@ -291,7 +291,7 @@ class DirectoryRankerTest {
         )
 
         val merged = DirectoryRanker.mergeAndRankRadios(
-            listOf(radioGardenEntry, radioBrowserEntry),
+            listOf(somaFmEntry, radioBrowserEntry),
         ).single()
         assertEquals("AAC", merged.codec)
         assertEquals(128, merged.bitrateKbps)

@@ -346,7 +346,7 @@ class ContentLanguageFilterTest {
             ),
             RankedRadioCandidate(
                 item = RadioStationResult(
-                    provider = DirectoryProvider.RADIO_GARDEN,
+                    provider = DirectoryProvider.SOMAFM,
                     title = "Cadena Ser",
                     subtitle = "Madrid",
                     artworkUrl = null,

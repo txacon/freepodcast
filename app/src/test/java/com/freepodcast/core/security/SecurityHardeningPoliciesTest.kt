@@ -350,13 +350,133 @@ class SecurityHardeningPoliciesTest {
         assertNull(AuthHeaderScopePolicy.resolveHeaderForUrl("https://shared.example.com/shows/c.mp3", entries))
     }
 
+    @Test
+    fun normalizeOriginAndPath_handlesHttpAndHttpsDefaultPortsAndRejectsOtherSchemes() {
+        assertEquals(
+            Triple(false, "http://legacy.example.com", "/private.xml"),
+            AuthHeaderScopePolicy.normalizeOriginAndPath("  HTTP://Legacy.Example.COM:80/private.xml?v=1#top "),
+        )
+        assertEquals(
+            Triple(false, "http://legacy.example.com:8080", "/"),
+            AuthHeaderScopePolicy.normalizeOriginAndPath("http://legacy.example.com:8080"),
+        )
+        assertEquals(
+            Triple(true, "https://secure.example.com", "/rss.xml"),
+            AuthHeaderScopePolicy.normalizeOriginAndPath("https://secure.example.com:443/rss.xml"),
+        )
+        assertNull(AuthHeaderScopePolicy.normalizeOriginAndPath("ftp://files.example.com/rss.xml"))
+        assertNull(AuthHeaderScopePolicy.normalizeOriginAndPath("https:///missing-host.xml"))
+    }
+
+    @Test
+    fun canonicalUrlKey_preservesSchemeSoHttpAndHttpsNeverCollide() {
+        assertEquals(
+            "http://example.com/feed.xml",
+            AuthHeaderScopePolicy.canonicalUrlKey("HTTP://Example.COM:80/feed.xml?a=1"),
+        )
+        assertEquals(
+            "https://example.com/feed.xml",
+            AuthHeaderScopePolicy.canonicalUrlKey("https://Example.COM:443/feed.xml#frag"),
+        )
+    }
+
+    @Test
+    fun resolveHeaderForUrl_httpCredentialMatchesOnlyExactUrlWithZeroHostFallback() {
+        val entries = listOf(
+            entry("http://legacy.example.com/private.xml", "Basic legacy-secret"),
+        )
+        assertEquals(
+            "Basic legacy-secret",
+            AuthHeaderScopePolicy.resolveHeaderForUrl("http://legacy.example.com/private.xml", entries),
+        )
+        assertEquals(
+            "Basic legacy-secret",
+            AuthHeaderScopePolicy.resolveHeaderForUrl("http://legacy.example.com:80/private.xml?cache=bust", entries),
+        )
+        assertNull(AuthHeaderScopePolicy.resolveHeaderForUrl("http://legacy.example.com/episode1.mp3", entries))
+        assertNull(AuthHeaderScopePolicy.resolveHeaderForUrl("http://legacy.example.com/other.xml", entries))
+        assertNull(AuthHeaderScopePolicy.resolveHeaderForUrl("https://legacy.example.com/private.xml", entries))
+    }
+
+    @Test
+    fun resolveHeaderForUrl_httpsCredentialNeverMatchesHttpEvenForExactSameHostAndPath() {
+        val entries = listOf(
+            entry("https://legacy.example.com/private.xml", "Basic https-only-secret"),
+        )
+        assertNull(AuthHeaderScopePolicy.resolveHeaderForUrl("http://legacy.example.com/private.xml", entries))
+        assertNull(AuthHeaderScopePolicy.resolveHeaderForUrl("http://legacy.example.com/episode1.mp3", entries))
+    }
+
+    @Test
+    fun resolveNetworkHopAuthorization_stripsCredentialOnCrossDomainRedirect() {
+        val entries = listOf(
+            entry("https://private.example.com/rss.xml", "Basic private-secret"),
+        )
+        assertNull(
+            AuthHeaderScopePolicy.resolveNetworkHopAuthorization(
+                hopUrl = "https://cdn.other.com/episode1.mp3",
+                existingAuthHeader = "Basic private-secret",
+                hasExternalApiAuthMarker = false,
+                entries = entries,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveNetworkHopAuthorization_stripsCredentialOnHttpsToHttpDowngradeRedirect() {
+        val entries = listOf(
+            entry("https://private.example.com/rss.xml", "Basic private-secret"),
+        )
+        assertNull(
+            AuthHeaderScopePolicy.resolveNetworkHopAuthorization(
+                hopUrl = "http://private.example.com/rss.xml",
+                existingAuthHeader = "Basic private-secret",
+                hasExternalApiAuthMarker = false,
+                entries = entries,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveNetworkHopAuthorization_stripsCredentialOnSameHostCrossTenantRedirect() {
+        val entries = listOf(
+            entry("https://multi.com/showA/rss", "Basic showA-secret"),
+            entry("https://multi.com/other/rss", "Basic other-secret"),
+        )
+        assertNull(
+            AuthHeaderScopePolicy.resolveNetworkHopAuthorization(
+                hopUrl = "https://multi.com/showB/ep.mp3",
+                existingAuthHeader = "Basic showA-secret",
+                hasExternalApiAuthMarker = false,
+                entries = entries,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveNetworkHopAuthorization_preservesExternalApiAuthHeaderWhenMarkerPresent() {
+        val entries = listOf(
+            entry("https://private.example.com/rss.xml", "Basic private-secret"),
+        )
+        assertEquals(
+            "sha1-podcast-index-signature",
+            AuthHeaderScopePolicy.resolveNetworkHopAuthorization(
+                hopUrl = "https://api.podcastindex.org/api/1.0/search/byterm",
+                existingAuthHeader = "sha1-podcast-index-signature",
+                hasExternalApiAuthMarker = true,
+                entries = entries,
+            ),
+        )
+    }
+
     private fun entry(rawUrl: String, header: String): ScopedAuthEntry {
-        val (origin, path) = AuthHeaderScopePolicy.normalizeHttpsOriginAndPath(rawUrl)!!
+        val (isHttps, origin, path) = AuthHeaderScopePolicy.normalizeOriginAndPath(rawUrl)!!
         return ScopedAuthEntry(
             canonicalUrl = "$origin$path",
             origin = origin,
-            pathPrefix = AuthHeaderScopePolicy.directoryPathPrefix(path),
+            pathPrefix = if (isHttps) AuthHeaderScopePolicy.directoryPathPrefix(path) else "",
             header = header,
+            isHttps = isHttps,
         )
     }
 }

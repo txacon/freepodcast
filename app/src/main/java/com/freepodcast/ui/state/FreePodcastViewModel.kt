@@ -140,6 +140,13 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     private val _shortcutNavigation = MutableStateFlow<ShortcutNavigationAction?>(null)
     val shortcutNavigation: StateFlow<ShortcutNavigationAction?> = _shortcutNavigation.asStateFlow()
 
+    private val _notificationPermissionTrigger = MutableStateFlow(0)
+    val notificationPermissionTrigger: StateFlow<Int> = _notificationPermissionTrigger.asStateFlow()
+
+    private fun requestNotificationPermissionContextually() {
+        _notificationPermissionTrigger.value = _notificationPermissionTrigger.value + 1
+    }
+
     // Hoisted navigation/filter UI state so tab switches never reset user selections
     private val _homeFilter = MutableStateFlow(HomeFilter.ALL)
     val homeFilter: StateFlow<HomeFilter> = _homeFilter.asStateFlow()
@@ -341,6 +348,9 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            runCatching { libraryRepo.syncDownloadStatuses() }
+        }
         viewModelScope.launch {
             val restoredCount = backupManager.restoreAutoBackupIfFreshInstall()
             if (restoredCount > 0) {
@@ -573,6 +583,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     fun onSubscriptionTap(subscription: SubscriptionEntity) {
         if (subscription.sourceType == SourceType.RADIO) {
             if (isMobileStreamingBlocked(isLocalUri = false)) return
+            requestNotificationPermissionContextually()
             playerHolder.playSubscriptionRadio(subscription)
             val streamUrl = subscription.streamUrl ?: subscription.feedUrl
             recordHistoryAsync(
@@ -692,6 +703,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     private fun playEpisodeById(episodeId: Long, showTitle: String? = null) {
+        requestNotificationPermissionContextually()
         playEpisodeJob?.cancel()
         playEpisodeJob = viewModelScope.launch {
             val singlePayload = libraryRepo.getPlayableEpisodePayload(episodeId, showTitle) ?: return@launch
@@ -724,6 +736,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun playHistoryItem(item: ListeningHistoryEntity) {
+        requestNotificationPermissionContextually()
         if (item.isLiveRadio) {
             if (isMobileStreamingBlocked(isLocalUri = false)) return
             playerHolder.playRadioResult(
@@ -880,6 +893,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun playQueueAt(index: Int) {
+        requestNotificationPermissionContextually()
         viewModelScope.launch {
             val state = playerState.value
             if (state.isLiveRadio || !state.hasMedia) {
@@ -927,10 +941,25 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun downloadEpisode(episode: EpisodeSummary) {
+        requestNotificationPermissionContextually()
         cancelledDownloadIds.remove(episode.id)
         viewModelScope.launch {
-            libraryRepo.enqueueDownload(episode)
-            _statusMessage.value = getApplication<Application>().getString(R.string.msg_download_started)
+            runCatching {
+                libraryRepo.enqueueDownload(episode)
+            }.onSuccess {
+                _statusMessage.value = getApplication<Application>().getString(R.string.msg_download_started)
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                val kind = UserErrorMapper.classifyThrowable(err)
+                val message = getApplication<Application>().getString(UserErrorMapper.messageRes(kind))
+                _statusMessage.value = message
+                _downloadsFeedbackMessage.value = message
+                DiagnosticLogBuffer.getInstance(getApplication()).record(
+                    "DOWNLOAD",
+                    UserErrorMapper.shortDiagnosticCode(err),
+                    err.message.orEmpty(),
+                )
+            }
         }
     }
 
@@ -1579,6 +1608,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         showTitle: String,
         fallbackArtworkUrl: String?,
     ) {
+        requestNotificationPermissionContextually()
         if (isMobileStreamingBlocked(isLocalUri = false)) return
         val artwork = episode.artworkUrl ?: fallbackArtworkUrl
         playerHolder.playPreviewEpisode(
@@ -1701,6 +1731,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     fun playRadioStation(station: RadioStationResult) {
+        requestNotificationPermissionContextually()
         if (isMobileStreamingBlocked(isLocalUri = false)) return
         playerHolder.playRadioResult(station)
         recordHistoryAsync(

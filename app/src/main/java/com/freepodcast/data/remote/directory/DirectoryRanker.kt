@@ -644,7 +644,6 @@ object DirectoryRanker {
     private fun radioProviderWeight(provider: DirectoryProvider): Double = when (provider) {
         DirectoryProvider.RADIO_BROWSER -> 18.0
         DirectoryProvider.SOMAFM -> 17.0
-        DirectoryProvider.RADIO_GARDEN -> 12.0
         else -> 8.0
     }
 
