@@ -112,7 +112,6 @@
     <string name="error_invalid_http_url">URL harus diawali http:// atau https://</string>
     <string name="dialog_export_title">Ekspor OPML</string>
     <string name="export_empty_message">Anda tidak memiliki langganan podcast untuk diekspor.</string>
-    <string name="export_choose_method">Pilih cara mengekspor langganan:</string>
     <string name="export_save_downloads">Simpan ke Unduhan</string>
     <string name="export_share_file">Bagikan file OPML</string>
     <string name="export_choose_folder">Pilih folder manual</string>
@@ -174,32 +173,23 @@
     <string name="msg_no_downloads_to_clear">Tidak ada unduhan untuk dihapus</string>
     <string name="msg_subscription_added">Langganan ditambahkan</string>
     <string name="msg_already_subscribed">Sudah berlangganan</string>
-    <string name="msg_rss_error">Gagal menambahkan feed RSS</string>
     <string name="msg_radio_added">Stasiun ditambahkan</string>
     <string name="msg_radio_already_subscribed">Sudah berlangganan stasiun ini</string>
     <string name="msg_radio_subscribed">Stasiun ditambahkan ke langganan</string>
     <string name="msg_radio_unsubscribed">Stasiun dihapus dari langganan</string>
     <string name="msg_feed_updated">Feed diperbarui</string>
     <string name="msg_new_episodes_count">%1$d episode baru</string>
-    <string name="msg_feed_refresh_error">Gagal memperbarui feed</string>
-    <string name="msg_opml_open_error">Tidak dapat membuka file OPML</string>
     <string name="msg_opml_imported">%1$d langganan diimpor</string>
     <string name="msg_opml_saved">OPML disimpan ke %1$s</string>
-    <string name="msg_opml_save_error">Tidak dapat menyimpan file OPML</string>
     <string name="msg_opml_exported">Daftar OPML diekspor</string>
     <string name="msg_alarm_exported">Disimpan ke Alarm (%1$s)</string>
     <string name="msg_alarm_export_error">Gagal menyimpan ke Alarm</string>
-    <string name="msg_playback_error">Kesalahan pemutaran (%1$s)</string>
     <string name="msg_voice_no_match">Podcast atau radio tidak ditemukan untuk \"%1$s\"</string>
     <string name="msg_bookmark_saved">Penanda disimpan</string>
     <string name="msg_bookmark_deleted">Penanda dihapus</string>
 
     <!-- MediaLibrary browser node titles -->
-    <string name="library_root_title">FreePodcast</string>
     <string name="library_recent_title">Episode Baru</string>
-    <string name="library_podcasts_title">Podcast</string>
-    <string name="library_radios_title">Radio Langsung</string>
-    <string name="library_queue_title">Antrean</string>
 
     <!-- Settings & plain-language optimization help -->
     <string name="action_settings">Pengaturan</string>
@@ -256,7 +246,6 @@
     <string name="settings_auto_backup_off">Nonaktif</string>
     <string name="settings_auto_backup_weekly">Mingguan</string>
     <string name="settings_auto_backup_daily">Harian</string>
-    <string name="settings_auto_backup_last">Cadangan otomatis terakhir: %1$s</string>
     <string name="settings_auto_backup_pending">Siap · Tersimpan otomatis saat ponsel beristirahat</string>
 
     <string name="settings_theme_title">Tema</string>
@@ -273,7 +262,6 @@
     <string name="msg_language_settings_hint">Ubah bahasa sistem di Pengaturan Android untuk mengganti bahasa aplikasi.</string>
     <string name="msg_backup_saved">Cadangan disimpan ke %1$s</string>
     <string name="msg_backup_restored">Cadangan dipulihkan (%1$d acara)</string>
-    <string name="msg_backup_error">Tidak dapat memproses file cadangan</string>
 
     <!-- Home screen widget -->
     <string name="widget_empty_title">FreePodcast</string>
@@ -314,8 +302,6 @@
     <string name="settings_auto_backup_none">Belum ada cadangan cloud yang dibuat</string>
     <string name="settings_auto_backup_now">Perbarui sekarang</string>
     <string name="msg_auto_backup_updated">Cadangan cloud diperbarui</string>
-    <string name="notif_timer_minutes">⏱ %1$d mnt</string>
-    <string name="notif_timer_end_of_episode">⏱ Akhir ep.</string>
 
     <!-- Wave 2A: Layouts, audiobooks, private feeds, downloads, battery guard &amp; diagnostics -->
     <string name="date_today">Hari ini</string>
@@ -341,8 +327,8 @@
     <string name="explore_cached_refreshing">Menampilkan cache · menyegarkan %1$s…</string>
     <string name="section_audiobooks">Buku audio</string>
     <string name="radio_quality_all">Semua kualitas</string>
-    <string name="radio_quality_hq">HQ ≥128k</string>
-    <string name="radio_quality_hifi">Hi-Fi ≥192k</string>
+    <string name="radio_quality_hq">Kualitas tinggi (HQ)</string>
+    <string name="radio_quality_hifi">Hi-Fi / Lossless</string>
     <string name="radio_quality_modern">AAC / HLS</string>
     <string name="audiobook_chapters_count">%1$d bab</string>
     <string name="msg_audiobook_subscribed">Buku audio ditambahkan: %1$s</string>
@@ -397,9 +383,36 @@
     <string name="content_languages_help">Saring podcast, buku audio, dan radio berita sesuai bahasa Anda. Radio musik tetap tersedia dari seluruh dunia.</string>
     <string name="content_languages_all">Semua bahasa</string>
     <string name="content_languages_all_short">Semua</string>
-    <string name="content_languages_action">Filter menurut bahasa</string>
     <string name="explore_empty_for_languages">Tidak ada hasil untuk bahasa yang Anda pilih (%1$s).</string>
     <string name="explore_search_all_languages">Cari di semua bahasa</string>
     <string name="explore_showing_all_languages_temp">Menampilkan hasil dalam semua bahasa untuk pencarian ini</string>
     <string name="settings_content_languages_title">Bahasa konten pilihan</string>
+    <string name="explore_pull_to_load_more">Tarik ke atas untuk memuat lebih banyak</string>
+    <string name="explore_release_to_load_more">Lepas untuk memuat lebih banyak</string>
+    <string name="explore_loading_more">Memuat hasil lainnya…</string>
+    <string name="explore_no_more_results">Tidak ada hasil lagi</string>
+    <string name="preview_load_more_episodes">Muat lebih banyak episode</string>
+    <string name="home_continue_listening">Lanjut dengarkan</string>
+    <string name="action_search_library">Cari di pustaka</string>
+    <string name="local_search_hint">Cari langganan dan episode…</string>
+    <string name="local_search_section_subscriptions">Langganan</string>
+    <string name="local_search_section_episodes">Episode</string>
+    <string name="local_search_empty_prompt">Ketik minimal 2 karakter untuk mencari secara offline di pustaka Anda.</string>
+    <string name="local_search_no_results">Tidak ada yang cocok di pustaka Anda.</string>
+    <string name="action_mark_played">Tandai sudah diputar</string>
+    <string name="action_mark_unplayed">Tandai belum diputar</string>
+    <string name="msg_marked_played">Ditandai sudah diputar</string>
+    <string name="msg_marked_unplayed">Ditandai belum diputar</string>
+    <string name="action_delete_history_item">Hapus dari riwayat</string>
+    <string name="label_skip_intro_outro">Lewati intro/outro</string>
+    <string name="label_skip_intro_outro_active">Lewati %1$ds / %2$ds</string>
+    <string name="dialog_skip_intro_outro_title">Lewati intro &amp; outro</string>
+    <string name="dialog_skip_intro_outro_subtitle">Diterapkan otomatis ke episode acara ini. Tanpa boros baterai.</string>
+    <string name="label_skip_intro">Lewati intro (awal)</string>
+    <string name="label_skip_outro">Lewati outro (akhir)</string>
+    <string name="label_skip_off">Nonaktif</string>
+    <string name="label_skip_seconds_short">%1$ds</string>
+    <string name="player_timer_repeat_last">Ulangi terakhir (%1$d mnt)</string>
+    <string name="player_timer_extend_five">+5 mnt</string>
+    <string name="player_timer_quick_hint">Tips: tekan lama timer untuk beralih %1$d mnt.</string>
 </resources>

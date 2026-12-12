@@ -98,12 +98,14 @@ interface FyydApiService {
     suspend fun searchPodcasts(
         @Query("title") query: String,
         @Query("count") limit: Int = 20,
+        @Query("page") page: Int? = null,
     ): FyydSearchResponse
 
     @GET("0.2/feature/podcast/hot")
     suspend fun getHotPodcasts(
         @Query("count") limit: Int = 20,
         @Query("language") language: String? = null,
+        @Query("page") page: Int? = null,
     ): FyydSearchResponse
 
     @GET("0.2/category")
@@ -199,6 +201,8 @@ interface RadioBrowserApiService {
         @Query("name") query: String,
         @Query("language") language: String? = null,
         @Query("limit") limit: Int = 25,
+        @Query("offset") offset: Int = 0,
+        @Query("bitrateMin") bitrateMin: Int? = null,
         @Query("hidebroken") hideBroken: Boolean = true,
         @Query("order") order: String = "clickcount",
         @Query("reverse") reverse: Boolean = true,
@@ -210,6 +214,8 @@ interface RadioBrowserApiService {
         @Query("tag") tag: String? = null,
         @Query("language") language: String? = null,
         @Query("limit") limit: Int = 30,
+        @Query("offset") offset: Int = 0,
+        @Query("bitrateMin") bitrateMin: Int? = null,
         @Query("hidebroken") hideBroken: Boolean = true,
         @Query("order") order: String = "clickcount",
         @Query("reverse") reverse: Boolean = true,
@@ -218,6 +224,8 @@ interface RadioBrowserApiService {
     @GET("json/stations/topvote")
     suspend fun getTopStations(
         @Query("limit") limit: Int = 30,
+        @Query("offset") offset: Int = 0,
+        @Query("bitrateMin") bitrateMin: Int? = null,
         @Query("hidebroken") hideBroken: Boolean = true,
     ): List<RadioBrowserStationDto>
 }
@@ -385,6 +393,7 @@ interface ArchiveApiService {
         @Query("q") query: String,
         @Query("output") output: String = "json",
         @Query("rows") rows: Int = 20,
+        @Query("page") page: Int = 1,
         @Query("fl[]") fields: List<String> = listOf("identifier", "title", "creator", "language", "downloads"),
         @Query("sort[]") sort: String = "downloads desc",
     ): ArchiveSearchResponse

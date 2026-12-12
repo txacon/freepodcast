@@ -112,7 +112,6 @@
     <string name="error_invalid_http_url">URL http:// veya https:// ile başlamalıdır</string>
     <string name="dialog_export_title">OPML Dışa Aktar</string>
     <string name="export_empty_message">Dışa aktarılacak abone olduğunuz podcast yok.</string>
-    <string name="export_choose_method">Aboneliklerinizi dışa aktarma yöntemini seçin:</string>
     <string name="export_save_downloads">İndirilenlere Kaydet</string>
     <string name="export_share_file">OPML dosyasını paylaş</string>
     <string name="export_choose_folder">Klasörü manuel seç</string>
@@ -174,32 +173,23 @@
     <string name="msg_no_downloads_to_clear">Temizlenecek indirme yok</string>
     <string name="msg_subscription_added">Abonelik eklendi</string>
     <string name="msg_already_subscribed">Zaten abonesiniz</string>
-    <string name="msg_rss_error">RSS akışı eklenemedi</string>
     <string name="msg_radio_added">İstasyon eklendi</string>
     <string name="msg_radio_already_subscribed">Bu istasyona zaten abonesiniz</string>
     <string name="msg_radio_subscribed">İstasyon aboneliklere eklendi</string>
     <string name="msg_radio_unsubscribed">İstasyon aboneliklerden çıkarıldı</string>
     <string name="msg_feed_updated">Akış güncellendi</string>
     <string name="msg_new_episodes_count">%1$d yeni bölüm</string>
-    <string name="msg_feed_refresh_error">Akış güncellenemedi</string>
-    <string name="msg_opml_open_error">OPML dosyası açılamadı</string>
     <string name="msg_opml_imported">%1$d abonelik içe aktarıldı</string>
     <string name="msg_opml_saved">OPML şuraya kaydedildi: %1$s</string>
-    <string name="msg_opml_save_error">OPML dosyası kaydedilemedi</string>
     <string name="msg_opml_exported">OPML listesi dışa aktarıldı</string>
     <string name="msg_alarm_exported">Alarmlara kaydedildi (%1$s)</string>
     <string name="msg_alarm_export_error">Alarmlara kaydedilemedi</string>
-    <string name="msg_playback_error">Oynatma hatası (%1$s)</string>
     <string name="msg_voice_no_match">\"%1$s\" için podcast veya radyo bulunamadı</string>
     <string name="msg_bookmark_saved">Yer imi kaydedildi</string>
     <string name="msg_bookmark_deleted">Yer imi silindi</string>
 
     <!-- MediaLibrary browser node titles -->
-    <string name="library_root_title">FreePodcast</string>
     <string name="library_recent_title">Yeni Bölümler</string>
-    <string name="library_podcasts_title">Podcast\'ler</string>
-    <string name="library_radios_title">Canlı Radyo</string>
-    <string name="library_queue_title">Sıra</string>
 
     <!-- Settings & plain-language optimization help -->
     <string name="action_settings">Ayarlar</string>
@@ -256,7 +246,6 @@
     <string name="settings_auto_backup_off">Kapalı</string>
     <string name="settings_auto_backup_weekly">Haftalık</string>
     <string name="settings_auto_backup_daily">Günlük</string>
-    <string name="settings_auto_backup_last">Son otomatik yedekleme: %1$s</string>
     <string name="settings_auto_backup_pending">Hazır · Telefon dinlenirken otomatik kaydeder</string>
 
     <string name="settings_theme_title">Tema</string>
@@ -273,7 +262,6 @@
     <string name="msg_language_settings_hint">Uygulama dilini güncellemek için Android Ayarları\'ndan sistem dilini değiştirin.</string>
     <string name="msg_backup_saved">Yedek şuraya kaydedildi: %1$s</string>
     <string name="msg_backup_restored">Yedek geri yüklendi (%1$d yayın)</string>
-    <string name="msg_backup_error">Yedek dosyası işlenemedi</string>
 
     <!-- Home screen widget -->
     <string name="widget_empty_title">FreePodcast</string>
@@ -314,8 +302,6 @@
     <string name="settings_auto_backup_none">Henüz bulut yedeği oluşturulmadı</string>
     <string name="settings_auto_backup_now">Şimdi güncelle</string>
     <string name="msg_auto_backup_updated">Bulut yedeği güncellendi</string>
-    <string name="notif_timer_minutes">⏱ %1$d dk</string>
-    <string name="notif_timer_end_of_episode">⏱ Bölüm sonu</string>
 
     <!-- Wave 2A: Layouts, audiobooks, private feeds, downloads, battery guard &amp; diagnostics -->
     <string name="date_today">Bugün</string>
@@ -341,8 +327,8 @@
     <string name="explore_cached_refreshing">Önbellek gösteriliyor · %1$s yenileniyor…</string>
     <string name="section_audiobooks">Sesli kitaplar</string>
     <string name="radio_quality_all">Her kalite</string>
-    <string name="radio_quality_hq">HQ ≥128k</string>
-    <string name="radio_quality_hifi">Hi-Fi ≥192k</string>
+    <string name="radio_quality_hq">Yüksek kalite (HQ)</string>
+    <string name="radio_quality_hifi">Hi-Fi / Kayıpsız</string>
     <string name="radio_quality_modern">AAC / HLS</string>
     <string name="audiobook_chapters_count">%1$d bölüm</string>
     <string name="msg_audiobook_subscribed">Sesli kitap eklendi: %1$s</string>
@@ -397,9 +383,36 @@
     <string name="content_languages_help">Podcastleri, sesli kitapları ve haber radyolarını dillerinize göre filtreler. Müzik radyoları tüm dünyadan erişilebilir kalır.</string>
     <string name="content_languages_all">Tüm diller</string>
     <string name="content_languages_all_short">Tümü</string>
-    <string name="content_languages_action">Dile göre filtrele</string>
     <string name="explore_empty_for_languages">Seçtiğiniz dillerde (%1$s) sonuç bulunamadı.</string>
     <string name="explore_search_all_languages">Tüm dillerde ara</string>
     <string name="explore_showing_all_languages_temp">Bu arama için tüm dillerdeki sonuçlar gösteriliyor</string>
     <string name="settings_content_languages_title">Tercih edilen içerik dilleri</string>
+    <string name="explore_pull_to_load_more">Daha fazla yüklemek için yukarı çekin</string>
+    <string name="explore_release_to_load_more">Daha fazla yüklemek için bırakın</string>
+    <string name="explore_loading_more">Daha fazla sonuç yükleniyor…</string>
+    <string name="explore_no_more_results">Başka sonuç yok</string>
+    <string name="preview_load_more_episodes">Daha fazla bölüm yükle</string>
+    <string name="home_continue_listening">Dinlemeye devam et</string>
+    <string name="action_search_library">Kitaplıkta ara</string>
+    <string name="local_search_hint">Aboneliklerde ve bölümlerde ara…</string>
+    <string name="local_search_section_subscriptions">Abonelikler</string>
+    <string name="local_search_section_episodes">Bölümler</string>
+    <string name="local_search_empty_prompt">Kitaplığınızda çevrimdışı aramak için en az 2 karakter yazın.</string>
+    <string name="local_search_no_results">Kitaplığınızda eşleşme bulunamadı.</string>
+    <string name="action_mark_played">Dinlendi olarak işaretle</string>
+    <string name="action_mark_unplayed">Dinlenmedi olarak işaretle</string>
+    <string name="msg_marked_played">Dinlendi olarak işaretlendi</string>
+    <string name="msg_marked_unplayed">Dinlenmedi olarak işaretlendi</string>
+    <string name="action_delete_history_item">Geçmişten kaldır</string>
+    <string name="label_skip_intro_outro">Giriş/bitiş atla</string>
+    <string name="label_skip_intro_outro_active">Atla %1$ds / %2$ds</string>
+    <string name="dialog_skip_intro_outro_title">Giriş ve bitişi atla</string>
+    <string name="dialog_skip_intro_outro_subtitle">Bu programın bölümlerine otomatik uygulanır. Pile ekstra yük bindirmez.</string>
+    <string name="label_skip_intro">Girişi atla (başlangıç)</string>
+    <string name="label_skip_outro">Bitişi atla (son)</string>
+    <string name="label_skip_off">Kapalı</string>
+    <string name="label_skip_seconds_short">%1$ds</string>
+    <string name="player_timer_repeat_last">Sonuncuyu tekrarla (%1$d dk)</string>
+    <string name="player_timer_extend_five">+5 dk</string>
+    <string name="player_timer_quick_hint">İpucu: %1$d dk açıp kapatmak için zamanlayıcıya basılı tutun.</string>
 </resources>

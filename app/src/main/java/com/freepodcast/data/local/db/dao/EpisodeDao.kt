@@ -40,6 +40,36 @@ data class EpisodeProgressSnapshot(
     @ColumnInfo(name = "last_played_at") val lastPlayedAt: Long?,
 )
 
+data class EpisodeStubProjection(
+    val id: Long,
+    @ColumnInfo(name = "subscription_id") val subscriptionId: Long,
+    val guid: String,
+    val title: String,
+    @ColumnInfo(name = "audio_url") val audioUrl: String,
+    @ColumnInfo(name = "mime_type") val mimeType: String,
+    @ColumnInfo(name = "duration_ms") val durationMs: Long,
+    @ColumnInfo(name = "published_at") val publishedAt: Long,
+    @ColumnInfo(name = "artwork_url") val artworkUrl: String?,
+)
+
+data class EpisodeGuidId(
+    val id: Long,
+    val guid: String,
+)
+
+data class EpisodeProgressMeta(
+    val id: Long,
+    @ColumnInfo(name = "subscription_id") val subscriptionId: Long,
+    @ColumnInfo(name = "duration_ms") val durationMs: Long,
+    @ColumnInfo(name = "playback_position_ms") val playbackPositionMs: Long,
+)
+
+data class EpisodeDownloadMeta(
+    val id: Long,
+    val title: String,
+    @ColumnInfo(name = "audio_url") val audioUrl: String,
+)
+
 enum class EpisodeSortOrder {
     NEWEST,
     OLDEST,
@@ -49,33 +79,6 @@ enum class EpisodeSortOrder {
 
 @Dao
 interface EpisodeDao {
-
-    @Query(
-        """
-        SELECT id, subscription_id, title, audio_url, duration_ms, published_at,
-               artwork_url, playback_position_ms, is_played
-        FROM episodes
-        WHERE subscription_id = :subscriptionId
-        ORDER BY published_at DESC
-        LIMIT :limit
-        """,
-    )
-    fun observeSummariesBySubscription(
-        subscriptionId: Long,
-        limit: Int = 200,
-    ): Flow<List<EpisodeSummary>>
-
-    @Query(
-        """
-        SELECT id, subscription_id, title, audio_url, duration_ms, published_at,
-               artwork_url, playback_position_ms, is_played
-        FROM episodes
-        WHERE is_played = 0
-        ORDER BY published_at DESC
-        LIMIT :limit
-        """,
-    )
-    fun observeRecentUnplayedSummaries(limit: Int = 50): Flow<List<EpisodeSummary>>
 
     @Query(
         """
@@ -158,11 +161,103 @@ interface EpisodeDao {
         offset: Int,
     ): List<RecentEpisodeItem>
 
+    @Query(
+        """
+        SELECT e.id, e.subscription_id, e.title, e.audio_url, e.duration_ms, e.published_at,
+               e.artwork_url, e.playback_position_ms, e.is_played,
+               s.title AS show_title
+        FROM episodes e
+        INNER JOIN subscriptions s ON e.subscription_id = s.id
+        WHERE e.is_played = 0
+          AND e.playback_position_ms >= :minPositionMs
+          AND e.last_played_at IS NOT NULL
+        ORDER BY e.last_played_at DESC, e.id DESC
+        LIMIT :limit
+        """,
+    )
+    fun observeInProgressEpisodes(
+        minPositionMs: Long,
+        limit: Int = 8,
+    ): Flow<List<RecentEpisodeItem>>
+
+    @Query(
+        """
+        SELECT e.id, e.subscription_id, e.title, e.audio_url, e.duration_ms, e.published_at,
+               e.artwork_url, e.playback_position_ms, e.is_played,
+               s.title AS show_title
+        FROM episodes e
+        INNER JOIN subscriptions s ON e.subscription_id = s.id
+        WHERE e.title LIKE :likePattern ESCAPE '\'
+           OR s.title LIKE :likePattern ESCAPE '\'
+        ORDER BY e.published_at DESC, e.id DESC
+        LIMIT :limit
+        """,
+    )
+    suspend fun searchLocalEpisodes(
+        likePattern: String,
+        limit: Int = 40,
+    ): List<RecentEpisodeItem>
+
+    @Query(
+        """
+        UPDATE episodes
+        SET is_played = :isPlayed,
+            playback_position_ms = :positionMs,
+            last_played_at = :playedAt
+        WHERE id = :episodeId
+        """,
+    )
+    suspend fun setPlayedState(
+        episodeId: Long,
+        isPlayed: Boolean,
+        positionMs: Long,
+        playedAt: Long?,
+    )
+
     @Query("SELECT * FROM episodes WHERE id = :episodeId")
     suspend fun getById(episodeId: Long): EpisodeEntity?
 
     @Query("SELECT * FROM episodes WHERE id IN (:ids)")
     suspend fun getEpisodesByIds(ids: List<Long>): List<EpisodeEntity>
+
+    @Query(
+        """
+        SELECT id, subscription_id, guid, title, audio_url, mime_type, duration_ms, published_at, artwork_url
+        FROM episodes
+        WHERE id IN (:ids)
+        """,
+    )
+    suspend fun getStubsByIds(ids: List<Long>): List<EpisodeStubProjection>
+
+    @Query(
+        """
+        SELECT id, guid
+        FROM episodes
+        WHERE subscription_id = :subscriptionId AND guid IN (:guids)
+        """,
+    )
+    suspend fun getGuidIdsBySubscriptionAndGuids(
+        subscriptionId: Long,
+        guids: List<String>,
+    ): List<EpisodeGuidId>
+
+    @Query(
+        """
+        SELECT id, subscription_id, duration_ms, playback_position_ms
+        FROM episodes
+        WHERE id = :episodeId
+        """,
+    )
+    suspend fun getProgressMetaById(episodeId: Long): EpisodeProgressMeta?
+
+    @Query(
+        """
+        SELECT id, title, audio_url
+        FROM episodes
+        WHERE id = :episodeId
+        """,
+    )
+    suspend fun getDownloadMetaById(episodeId: Long): EpisodeDownloadMeta?
 
     /**
      * Inserts newly discovered episodes without overwriting existing playback progress or played flags.
@@ -235,6 +330,7 @@ interface EpisodeDao {
         DELETE FROM episodes
         WHERE subscription_id = :subscriptionId
           AND playback_position_ms = 0
+          AND is_played = 0
           AND id NOT IN (SELECT episode_id FROM downloads)
           AND id NOT IN (SELECT episode_id FROM playback_queue)
           AND id NOT IN (SELECT episode_id FROM bookmarks)

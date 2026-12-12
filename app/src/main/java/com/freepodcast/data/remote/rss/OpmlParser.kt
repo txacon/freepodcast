@@ -1,11 +1,14 @@
 package com.freepodcast.data.remote.rss
 
 import android.util.Xml
+import com.freepodcast.core.network.BoundedInputStream
 import com.freepodcast.data.local.db.entity.SourceType
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
 import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserFactory
 import java.io.BufferedInputStream
 import java.io.InputStream
+import java.util.Locale
 
 data class OpmlEntry(
     val title: String,
@@ -19,21 +22,24 @@ data class OpmlEntry(
 object OpmlParser {
 
     private const val STREAM_BUFFER_BYTES = 32 * 1024
+    internal const val MAX_OPML_BYTES = 2L * 1024L * 1024L
+    internal const val MAX_OPML_ENTRIES = 500
 
     fun parse(inputStream: InputStream): List<OpmlEntry> {
-        val buffered = inputStream as? BufferedInputStream
-            ?: BufferedInputStream(inputStream, STREAM_BUFFER_BYTES)
-        val parser = Xml.newPullParser().apply {
-            setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
-            setInput(buffered, null)
-        }
+        val bounded = BoundedInputStream(inputStream, MAX_OPML_BYTES)
+        val buffered = BufferedInputStream(bounded, STREAM_BUFFER_BYTES)
+        val parser = createPullParser(buffered)
+        return parseWithParser(parser)
+    }
 
+    internal fun parseWithParser(parser: XmlPullParser): List<OpmlEntry> {
         val entries = ArrayList<OpmlEntry>()
+        val seenFeedUrls = HashSet<String>()
         var eventType = parser.eventType
         while (eventType != XmlPullParser.END_DOCUMENT) {
             if (eventType == XmlPullParser.START_TAG && parser.name.equals("outline", ignoreCase = true)) {
                 val xmlUrl = parser.getAttributeValue(null, "xmlUrl")?.trim()
-                if (!xmlUrl.isNullOrBlank()) {
+                if (!xmlUrl.isNullOrBlank() && seenFeedUrls.add(xmlUrl.lowercase(Locale.ROOT))) {
                     val title = parser.getAttributeValue(null, "title")
                         ?.takeIf { it.isNotBlank() }
                         ?: parser.getAttributeValue(null, "text").orEmpty()
@@ -45,11 +51,28 @@ object OpmlParser {
                             websiteUrl = htmlUrl,
                         ),
                     )
+                    if (entries.size >= MAX_OPML_ENTRIES) {
+                        break
+                    }
                 }
             }
             eventType = parser.next()
         }
-        return entries.distinctBy { it.feedUrl.lowercase() }
+        return entries
+    }
+
+    private fun createPullParser(inputStream: InputStream): XmlPullParser {
+        val parser = try {
+            Xml.newPullParser()
+        } catch (_: RuntimeException) {
+            null
+        } ?: XmlPullParserFactory.newInstance().apply {
+            isNamespaceAware = false
+        }.newPullParser()
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+        runCatching { parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false) }
+        parser.setInput(inputStream, null)
+        return parser
     }
 
     fun export(subscriptions: List<SubscriptionEntity>, includePrivate: Boolean = false): String {

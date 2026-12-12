@@ -41,11 +41,11 @@ private data class StoredFeedCredential(
 
 /**
  * Stores HTTP Basic and Bearer credentials for private podcast feeds encrypted at rest via
- * Android Keystore (`AES/GCM/NoPadding`), with a graceful software AES fallback when Keystore is
- * unavailable (e.g., JVM/Robolectric tests or restricted environments).
+ * Android Keystore (`AES/GCM/NoPadding`), failing closed if Keystore encryption is unavailable.
  *
- * Maintains volatile in-memory lookup maps so OkHttp request interception has an O(1) fast-path
- * when no authenticated feeds are configured.
+ * Maintains volatile in-memory scoped lookup entries governed by [AuthHeaderScopePolicy] so
+ * OkHttp request interception has an O(1) fast-path when no authenticated feeds are configured
+ * and strictly enforces HTTPS origin and directory path-prefix scoping.
  */
 class PrivateFeedAuthStore private constructor(context: Context) {
 
@@ -65,7 +65,7 @@ class PrivateFeedAuthStore private constructor(context: Context) {
     private var headersByUrl = ConcurrentHashMap<String, String>()
 
     @Volatile
-    private var headersByHost = ConcurrentHashMap<String, String>()
+    private var cachedScopedEntries: List<AuthHeaderScopePolicy.ScopedAuthEntry> = emptyList()
 
     init {
         Thread(
@@ -109,9 +109,19 @@ class PrivateFeedAuthStore private constructor(context: Context) {
 
         ensureLoaded()
         synchronized(lock) {
+            val previous = credentialsByUrl[normalizedUrl]
             credentialsByUrl[normalizedUrl] = credential
-            persistToPrefs()
-            rebuildIndexesLocked()
+            try {
+                persistToPrefs()
+            } catch (t: Throwable) {
+                if (previous != null) {
+                    credentialsByUrl[normalizedUrl] = previous
+                } else {
+                    credentialsByUrl.remove(normalizedUrl)
+                }
+                throw t
+            }
+            rebuildCachesLocked(credentialsByUrl)
         }
     }
 
@@ -119,10 +129,28 @@ class PrivateFeedAuthStore private constructor(context: Context) {
         val normalizedUrl = normalizeFeedUrl(feedUrl) ?: return
         ensureLoaded()
         synchronized(lock) {
-            if (credentialsByUrl.remove(normalizedUrl) != null) {
-                persistToPrefs()
-                rebuildIndexesLocked()
+            val previous = credentialsByUrl.remove(normalizedUrl)
+            if (previous != null) {
+                try {
+                    persistToPrefs()
+                } catch (t: Throwable) {
+                    credentialsByUrl[normalizedUrl] = previous
+                    throw t
+                }
+                rebuildCachesLocked(credentialsByUrl)
             }
+        }
+    }
+
+    fun clearAll() {
+        ensureLoaded()
+        synchronized(lock) {
+            credentialsByUrl.clear()
+            prefs.edit()
+                .remove(KEY_AUTH_ENTRIES)
+                .remove(KEY_FALLBACK_SECRET)
+                .apply()
+            rebuildCachesLocked(credentialsByUrl)
         }
     }
 
@@ -135,31 +163,27 @@ class PrivateFeedAuthStore private constructor(context: Context) {
 
     fun getAuthorizationHeader(url: String): String? {
         ensureLoaded()
-        val urlMap = headersByUrl
-        val hostMap = headersByHost
-        if (urlMap.isEmpty() && hostMap.isEmpty()) return null
-
-        val normalizedUrl = normalizeFeedUrl(url)
-        if (normalizedUrl != null) {
-            urlMap[normalizedUrl]?.let { return it }
-        }
-        val host = extractHost(url) ?: return null
-        return hostMap[host]
+        val entries = cachedScopedEntries
+        if (entries.isEmpty()) return null
+        return AuthHeaderScopePolicy.resolveHeaderForUrl(url, entries)
     }
 
     fun getAuthorizationHeaderForFeed(feedUrl: String): String? {
         ensureLoaded()
-        val urlMap = headersByUrl
-        if (urlMap.isEmpty()) return null
-        val normalizedUrl = normalizeFeedUrl(feedUrl) ?: return null
-        return urlMap[normalizedUrl]
+        val entries = cachedScopedEntries
+        if (entries.isEmpty()) return null
+        val canonicalKey = AuthHeaderScopePolicy.canonicalHttpsUrlKey(feedUrl) ?: return null
+        return entries.firstOrNull { it.canonicalUrl == canonicalKey }?.header
     }
 
     private fun loadFromPrefs() {
         synchronized(lock) {
             credentialsByUrl.clear()
             val encodedPayload = prefs.getString(KEY_AUTH_ENTRIES, null)
+            var needsLegacyMigration = false
             if (!encodedPayload.isNullOrBlank()) {
+                needsLegacyMigration = encodedPayload.startsWith(LEGACY_PREFIX_RAW) ||
+                    encodedPayload.startsWith(LEGACY_PREFIX_FALLBACK_V1)
                 val decryptedJson = decryptPayload(encodedPayload)
                 if (!decryptedJson.isNullOrBlank()) {
                     runCatching {
@@ -179,7 +203,13 @@ class PrivateFeedAuthStore private constructor(context: Context) {
                     }
                 }
             }
-            rebuildIndexesLocked()
+            rebuildCachesLocked(credentialsByUrl)
+            if (needsLegacyMigration) {
+                runCatching {
+                    persistToPrefs()
+                    prefs.edit().remove(KEY_FALLBACK_SECRET).apply()
+                }
+            }
         }
     }
 
@@ -200,35 +230,33 @@ class PrivateFeedAuthStore private constructor(context: Context) {
         prefs.edit().putString(KEY_AUTH_ENTRIES, encrypted).apply()
     }
 
-    private fun rebuildIndexesLocked() {
-        val nextByUrl = ConcurrentHashMap<String, String>(credentialsByUrl.size)
-        val nextByHost = ConcurrentHashMap<String, String>(credentialsByUrl.size)
-        credentialsByUrl.forEach { (normalizedUrl, cred) ->
+    private fun rebuildCachesLocked(map: Map<String, FeedAuthCredential> = credentialsByUrl) {
+        val nextByUrl = ConcurrentHashMap<String, String>(map.size)
+        val nextScoped = ArrayList<AuthHeaderScopePolicy.ScopedAuthEntry>(map.size)
+        map.forEach { (feedUrl, cred) ->
             val header = buildAuthorizationHeader(cred) ?: return@forEach
-            nextByUrl[normalizedUrl] = header
-            extractHost(normalizedUrl)?.let { host ->
-                nextByHost[host] = header
-            }
+            nextByUrl[feedUrl] = header
+            val (origin, path) = AuthHeaderScopePolicy.normalizeHttpsOriginAndPath(feedUrl)
+                ?: return@forEach
+            nextScoped.add(
+                AuthHeaderScopePolicy.ScopedAuthEntry(
+                    canonicalUrl = "$origin$path",
+                    origin = origin,
+                    pathPrefix = AuthHeaderScopePolicy.directoryPathPrefix(path),
+                    header = header,
+                ),
+            )
         }
         headersByUrl = nextByUrl
-        headersByHost = nextByHost
+        cachedScopedEntries = nextScoped
     }
 
     private fun encryptPayload(plaintext: String): String {
         val plaintextBytes = plaintext.toByteArray(Charsets.UTF_8)
         val keystoreKey = getOrCreateKeystoreKey()
-        if (keystoreKey != null) {
-            val encrypted = encryptAesGcm(PREFIX_KEYSTORE_V1, keystoreKey, plaintextBytes)
-            if (encrypted != null) return encrypted
-        }
-
-        val fallbackKey = getOrCreateFallbackKey()
-        if (fallbackKey != null) {
-            val encrypted = encryptAesGcm(PREFIX_FALLBACK_V1, fallbackKey, plaintextBytes)
-            if (encrypted != null) return encrypted
-        }
-
-        return PREFIX_RAW + Base64.getEncoder().encodeToString(plaintextBytes)
+            ?: throw IllegalStateException("Secure storage unavailable")
+        return encryptAesGcm(PREFIX_KEYSTORE_V1, keystoreKey, plaintextBytes)
+            ?: throw IllegalStateException("Secure storage unavailable")
     }
 
     private fun decryptPayload(payload: String): String? {
@@ -237,13 +265,13 @@ class PrivateFeedAuthStore private constructor(context: Context) {
                 val key = getOrCreateKeystoreKey() ?: return null
                 decryptAesGcm(payload.removePrefix(PREFIX_KEYSTORE_V1), key)
             }
-            payload.startsWith(PREFIX_FALLBACK_V1) -> {
-                val key = getOrCreateFallbackKey() ?: return null
-                decryptAesGcm(payload.removePrefix(PREFIX_FALLBACK_V1), key)
+            payload.startsWith(LEGACY_PREFIX_FALLBACK_V1) -> {
+                val key = readExistingFallbackKey() ?: return null
+                decryptAesGcm(payload.removePrefix(LEGACY_PREFIX_FALLBACK_V1), key)
             }
-            payload.startsWith(PREFIX_RAW) -> {
+            payload.startsWith(LEGACY_PREFIX_RAW) -> {
                 runCatching {
-                    val bytes = Base64.getDecoder().decode(payload.removePrefix(PREFIX_RAW))
+                    val bytes = Base64.getDecoder().decode(payload.removePrefix(LEGACY_PREFIX_RAW))
                     String(bytes, Charsets.UTF_8)
                 }.getOrNull()
             }
@@ -302,20 +330,12 @@ class PrivateFeedAuthStore private constructor(context: Context) {
         }.getOrNull()
     }
 
-    private fun getOrCreateFallbackKey(): SecretKey? {
+    private fun readExistingFallbackKey(): SecretKey? {
         return runCatching {
             val existing = prefs.getString(KEY_FALLBACK_SECRET, null)
-            if (!existing.isNullOrBlank()) {
-                val raw = Base64.getDecoder().decode(existing)
-                return SecretKeySpec(raw, "AES")
-            }
-            val generator = KeyGenerator.getInstance("AES")
-            generator.init(AES_KEY_BITS)
-            val key = generator.generateKey()
-            prefs.edit()
-                .putString(KEY_FALLBACK_SECRET, Base64.getEncoder().encodeToString(key.encoded))
-                .apply()
-            key
+            if (existing.isNullOrBlank()) return null
+            val raw = Base64.getDecoder().decode(existing)
+            SecretKeySpec(raw, "AES")
         }.getOrNull()
     }
 
@@ -331,8 +351,8 @@ class PrivateFeedAuthStore private constructor(context: Context) {
         private const val GCM_TAG_BITS = 128
 
         private const val PREFIX_KEYSTORE_V1 = "v1:"
-        private const val PREFIX_FALLBACK_V1 = "f1:"
-        private const val PREFIX_RAW = "r1:"
+        private const val LEGACY_PREFIX_FALLBACK_V1 = "f1:"
+        private const val LEGACY_PREFIX_RAW = "r1:"
 
         private val PRIVATE_QUERY_PARAM_REGEX =
             Regex("(?:[?&])(auth|token|key|pass)=", RegexOption.IGNORE_CASE)

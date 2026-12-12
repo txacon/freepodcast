@@ -5,6 +5,8 @@ import com.freepodcast.data.remote.rss.ParsedFeed
 import com.freepodcast.domain.model.AudiobookSearchResult
 import com.freepodcast.domain.model.DirectoryProvider
 import com.freepodcast.domain.model.PodcastSearchResult
+import com.freepodcast.domain.model.RadioAudioQuality
+import com.freepodcast.domain.model.RadioQualityTier
 import com.freepodcast.domain.model.RadioStationResult
 import java.net.URLEncoder
 import java.text.Normalizer
@@ -35,7 +37,6 @@ object DirectoryRanker {
     private val WHITESPACE_REGEX = Regex("\\s+")
     private val TRACK_LEADING_DIGITS_REGEX = Regex("^(\\d+)")
     private val TRACKING_PARAM_NAMES = setOf("ref", "source", "format")
-    private val PREFERRED_RADIO_CODECS = setOf("AAC", "AAC+", "OPUS", "OGG")
     private val LANGUAGE_ALIASES: Map<String, Set<String>> = mapOf(
         "es" to setOf("es", "spa", "spanish", "espanol", "castellano", "castilian"),
         "en" to setOf("en", "eng", "english", "ingles"),
@@ -617,12 +618,7 @@ object DirectoryRanker {
         }
 
         if (item.streamUrl.startsWith("https://", ignoreCase = true)) score += 6.0
-        score += when {
-            item.bitrateKbps >= 128 -> 5.0
-            item.bitrateKbps >= 64 -> 3.0
-            else -> 0.0
-        }
-        if (item.codec.trim().uppercase() in PREFERRED_RADIO_CODECS) score += 4.0
+        score += radioPerceptualScore(item)
         if (!item.artworkUrl.isNullOrBlank()) score += 3.0
 
         if (deviceCountryCode.isNotBlank() &&
@@ -741,11 +737,23 @@ object DirectoryRanker {
         return quality
     }
 
+    private fun radioPerceptualScore(item: RadioStationResult): Double {
+        val tierScore = when (RadioAudioQuality.tierFor(item.codec, item.bitrateKbps, item.isHls)) {
+            RadioQualityTier.LOSSLESS -> 8.0
+            RadioQualityTier.HIFI -> 6.5
+            RadioQualityTier.HQ -> 4.5
+            RadioQualityTier.STANDARD -> if (item.bitrateKbps >= 64) 2.0 else 0.0
+        }
+        val modernBonus = if (RadioAudioQuality.isModernCodec(item.codec, item.isHls)) 2.0 else 0.0
+        val effectiveBonus = RadioAudioQuality.effectiveQualityKbps(item.codec, item.bitrateKbps, item.isHls)
+            .coerceIn(0, 320) / 320.0
+        return tierScore + modernBonus + effectiveBonus
+    }
+
     private fun radioBaseQuality(item: RadioStationResult): Double {
         var quality = radioProviderWeight(item.provider)
         if (item.streamUrl.startsWith("https://", ignoreCase = true)) quality += 4.0
-        if (item.bitrateKbps >= 128) quality += 4.0 else if (item.bitrateKbps >= 64) quality += 2.0
-        if (item.codec.trim().uppercase() in PREFERRED_RADIO_CODECS) quality += 3.0
+        quality += radioPerceptualScore(item)
         if (!item.artworkUrl.isNullOrBlank()) quality += 2.0
         if (item.language.isNotBlank()) quality += 1.0
         return quality

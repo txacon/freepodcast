@@ -44,6 +44,15 @@ interface DownloadDao {
     @Query("SELECT * FROM downloads WHERE episode_id = :episodeId")
     suspend fun getByEpisodeId(episodeId: Long): DownloadEntity?
 
+    @Query(
+        """
+        SELECT d.* FROM downloads d
+        INNER JOIN episodes e ON d.episode_id = e.id
+        WHERE e.subscription_id = :subscriptionId
+        """,
+    )
+    suspend fun getBySubscriptionId(subscriptionId: Long): List<DownloadEntity>
+
     @Query("SELECT * FROM downloads WHERE status = 'COMPLETED'")
     suspend fun getAllCompleted(): List<DownloadEntity>
 

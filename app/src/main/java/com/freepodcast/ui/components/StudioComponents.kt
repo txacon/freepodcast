@@ -1,11 +1,13 @@
 package com.freepodcast.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -118,6 +120,7 @@ fun StudioPillChip(
 /**
  * Compact header/utility capsule pill (e.g. "Nuevos", "Descargas (4)", "+ URL", "1.5x").
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun StudioUtilityPill(
     label: String,
@@ -125,6 +128,7 @@ fun StudioUtilityPill(
     modifier: Modifier = Modifier,
     leadingIcon: ImageVector? = null,
     highlighted: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val borderColor = if (highlighted) {
         MaterialTheme.colorScheme.primary
@@ -141,6 +145,11 @@ fun StudioUtilityPill(
     } else {
         MaterialTheme.colorScheme.surfaceContainer
     }
+    val clickModifier = if (onLongClick != null) {
+        Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    } else {
+        Modifier.clickable(onClick = onClick)
+    }
 
     Surface(
         color = bgColor,
@@ -149,7 +158,7 @@ fun StudioUtilityPill(
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .clip(CircleShape)
-            .clickable(onClick = onClick),
+            .then(clickModifier),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -287,7 +296,7 @@ fun StudioArtworkBox(
     modifier: Modifier = Modifier,
     fallbackIcon: ImageVector = StudioIcons.Radio,
 ) {
-    val shape = RoundedCornerShape(cornerRadius)
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     val context = LocalContext.current
     val imageRequest = remember(artworkUrl, decodeSizePx, context) {
         ImageRequest.Builder(context)

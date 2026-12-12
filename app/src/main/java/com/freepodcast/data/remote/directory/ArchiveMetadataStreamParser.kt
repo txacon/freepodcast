@@ -58,6 +58,7 @@ internal object AudioFilesFilteringListSerializer : KSerializer<List<ArchiveFile
         listSerializer.serialize(encoder, value)
     }
 
+    @OptIn(ExperimentalSerializationApi::class)
     override fun deserialize(decoder: Decoder): List<ArchiveFileDto> {
         val composite = decoder.beginStructure(descriptor)
         val retained = ArrayList<ArchiveFileDto>()

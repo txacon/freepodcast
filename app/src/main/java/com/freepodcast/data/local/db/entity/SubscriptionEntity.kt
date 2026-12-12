@@ -18,7 +18,6 @@ enum class SourceType {
         Index(value = ["source_type", "is_favorite"]),
         Index(value = ["title"]),
         Index(value = ["auto_cleanup_played"]),
-        Index(value = ["is_favorite"]),
         Index(value = ["custom_order", "title"]),
     ],
 )
@@ -74,7 +73,7 @@ data class SubscriptionEntity(
     @ColumnInfo(name = "auto_download_new", defaultValue = "0")
     val autoDownloadNew: Boolean = false,
 
-    @ColumnInfo(name = "is_favorite")
+    @ColumnInfo(name = "is_favorite", defaultValue = "0")
     val isFavorite: Boolean = false,
 
     @ColumnInfo(name = "preferred_speed")
@@ -85,6 +84,12 @@ data class SubscriptionEntity(
 
     @ColumnInfo(name = "is_private", defaultValue = "0")
     val isPrivate: Boolean = false,
+
+    @ColumnInfo(name = "skip_intro_sec", defaultValue = "0")
+    val skipIntroSec: Int = 0,
+
+    @ColumnInfo(name = "skip_outro_sec", defaultValue = "0")
+    val skipOutroSec: Int = 0,
 
     @ColumnInfo(name = "created_at")
     val createdAt: Long = System.currentTimeMillis(),

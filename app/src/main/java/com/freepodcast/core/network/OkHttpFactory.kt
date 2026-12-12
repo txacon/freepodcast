@@ -67,7 +67,7 @@ object OkHttpFactory {
             }
             .addInterceptor { chain ->
                 val original = chain.request()
-                val request = if (original.header("Authorization") == null) {
+                val request = if (original.isHttps && original.header("Authorization") == null) {
                     val authHeader = authStore.getAuthorizationHeader(original.url.toString())
                     if (authHeader != null) {
                         original.newBuilder()

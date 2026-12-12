@@ -108,6 +108,10 @@ fun FreePodcastRoot(
     val playerSubTab by viewModel.playerSubTab.collectAsStateWithLifecycle()
     val recentEpisodes by viewModel.recentEpisodes.collectAsStateWithLifecycle()
     val hasMoreRecentEpisodes by viewModel.hasMoreRecentEpisodes.collectAsStateWithLifecycle()
+    val continueListeningEpisodes by viewModel.continueListeningEpisodes.collectAsStateWithLifecycle()
+    val localSearchQuery by viewModel.localSearchQuery.collectAsStateWithLifecycle()
+    val localSearchEpisodes by viewModel.localSearchEpisodes.collectAsStateWithLifecycle()
+    val isSearchingLocal by viewModel.isSearchingLocal.collectAsStateWithLifecycle()
     val downloadedLibrary by viewModel.downloadedLibrary.collectAsStateWithLifecycle()
     val activeDownloadEpisodeIds by viewModel.activeDownloadEpisodeIds.collectAsStateWithLifecycle()
     val selectedSubscription by viewModel.selectedSubscription.collectAsStateWithLifecycle()
@@ -122,6 +126,8 @@ fun FreePodcastRoot(
     val selectedRadioQuality by viewModel.selectedRadioQuality.collectAsStateWithLifecycle()
     val searchResults by viewModel.searchResults.collectAsStateWithLifecycle()
     val isSearching by viewModel.isSearching.collectAsStateWithLifecycle()
+    val isLoadingMoreExplore by viewModel.isLoadingMoreExplore.collectAsStateWithLifecycle()
+    val canLoadMoreExplore by viewModel.canLoadMoreExplore.collectAsStateWithLifecycle()
     val pendingDirectorySources by viewModel.pendingDirectorySources.collectAsStateWithLifecycle()
     val isShowingCachedCatalog by viewModel.isShowingCachedCatalog.collectAsStateWithLifecycle()
     val isSubscribing by viewModel.isSubscribing.collectAsStateWithLifecycle()
@@ -129,6 +135,7 @@ fun FreePodcastRoot(
     val previewAudiobook by viewModel.previewAudiobook.collectAsStateWithLifecycle()
     val previewFeed by viewModel.previewFeed.collectAsStateWithLifecycle()
     val isLoadingPreview by viewModel.isLoadingPreview.collectAsStateWithLifecycle()
+    val canLoadMorePreviewEpisodes by viewModel.canLoadMorePreviewEpisodes.collectAsStateWithLifecycle()
     val previewError by viewModel.previewError.collectAsStateWithLifecycle()
     val playerState by viewModel.playerState.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
@@ -271,6 +278,12 @@ fun FreePodcastRoot(
                     openRecentTrigger = openRecentTrigger,
                     recentEpisodes = recentEpisodes,
                     hasMoreRecentEpisodes = hasMoreRecentEpisodes,
+                    continueListeningEpisodes = continueListeningEpisodes,
+                    localSearchQuery = localSearchQuery,
+                    localSearchEpisodes = localSearchEpisodes,
+                    isSearchingLocal = isSearchingLocal,
+                    onLocalSearchQueryChange = viewModel::setLocalSearchQuery,
+                    onClearLocalSearch = viewModel::clearLocalSearch,
                     historyItems = historyItems,
                     downloadedLibrary = downloadedLibrary,
                     activeDownloadEpisodeIds = activeDownloadEpisodeIds,
@@ -288,16 +301,19 @@ fun FreePodcastRoot(
                     onToggleFavorite = viewModel::toggleSubscriptionFavorite,
                     onToggleAutoCleanup = viewModel::toggleSelectedAutoCleanup,
                     onToggleAutoDownload = viewModel::toggleSelectedAutoDownload,
+                    onSetSkipIntroOutro = viewModel::setSelectedSkipIntroOutro,
                     onRefreshSelectedFeed = viewModel::refreshSelectedFeed,
                     onSelectSortOrder = viewModel::setEpisodeSortOrder,
                     onLoadMoreSelectedEpisodes = viewModel::loadMoreSelectedEpisodes,
                     onOpenRecentEpisodes = { viewModel.loadRecentEpisodes(reset = true) },
                     onLoadMoreRecentEpisodes = { viewModel.loadRecentEpisodes(reset = false) },
                     onPlayHistoryItem = viewModel::playHistoryItem,
+                    onDeleteHistoryItem = viewModel::deleteHistoryItem,
                     onClearHistory = viewModel::clearHistory,
                     onDismissSubscription = { viewModel.selectSubscription(null) },
                     onUnsubscribe = viewModel::unsubscribe,
                     onPlayEpisode = viewModel::playEpisode,
+                    onToggleEpisodePlayed = viewModel::toggleEpisodePlayed,
                     onPlayNextEpisode = viewModel::playNext,
                     onAddToQueue = viewModel::addToQueue,
                     onDownloadEpisode = viewModel::downloadEpisode,
@@ -336,6 +352,8 @@ fun FreePodcastRoot(
                     results = searchResults,
                     subscribedUrls = subscriptionCatalog.subscribedFeedUrls,
                     isSearching = isSearching,
+                    isLoadingMore = isLoadingMoreExplore,
+                    canLoadMore = canLoadMoreExplore,
                     pendingSources = pendingDirectorySources,
                     isShowingCachedCatalog = isShowingCachedCatalog,
                     isSubscribing = isSubscribing,
@@ -345,6 +363,7 @@ fun FreePodcastRoot(
                     previewAudiobook = previewAudiobook,
                     previewFeed = previewFeed,
                     isLoadingPreview = isLoadingPreview,
+                    canLoadMorePreviewEpisodes = canLoadMorePreviewEpisodes,
                     previewError = previewError,
                     onQueryChange = viewModel::setExploreQuery,
                     onFilterChange = viewModel::setExploreFilter,
@@ -356,10 +375,12 @@ fun FreePodcastRoot(
                     onSearch = viewModel::searchDirectory,
                     onClearSearch = viewModel::loadDefaultDirectory,
                     onRetry = viewModel::retryDirectorySearch,
+                    onLoadMore = viewModel::loadMoreExploreResults,
                     onOpenPodcastPreview = viewModel::openPodcastPreview,
                     onOpenAudiobookPreview = viewModel::openAudiobookPreview,
                     onDismissPodcastPreview = viewModel::dismissPodcastPreview,
                     onRetryPodcastPreview = viewModel::retryPodcastPreview,
+                    onLoadMorePreviewEpisodes = viewModel::loadMorePreviewEpisodes,
                     onPlayPreviewEpisode = viewModel::playPreviewEpisode,
                     onSubscribePodcast = viewModel::subscribePodcast,
                     onSubscribeAudiobook = viewModel::subscribeAudiobook,
@@ -401,7 +422,9 @@ fun FreePodcastRoot(
                     onSetPlaybackSpeed = viewModel::setPlaybackSpeedForCurrentShow,
                     onSetSkipSilenceEnabled = viewModel::setSkipSilenceEnabled,
                     onSetVoiceBoostEnabled = viewModel::setVoiceBoostEnabled,
-                    onSetSleepTimerMinutes = viewModel.playerHolder::setSleepTimerMinutes,
+                    onSetSleepTimerMinutes = viewModel::setSleepTimerMinutes,
+                    lastSleepTimerMinutes = settings.lastSleepTimerMinutes,
+                    onExtendSleepTimerMinutes = viewModel::extendSleepTimerMinutes,
                     onSetSleepTimerEndOfEpisode = viewModel.playerHolder::setSleepTimerEndOfEpisode,
                     onCancelSleepTimer = viewModel.playerHolder::cancelSleepTimer,
                     onPlayQueueAt = viewModel::playQueueAt,

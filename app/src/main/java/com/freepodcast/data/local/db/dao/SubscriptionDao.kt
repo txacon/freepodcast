@@ -26,12 +26,6 @@ interface SubscriptionDao {
     @Query("SELECT * FROM subscriptions WHERE feed_url = :feedUrl LIMIT 1")
     suspend fun getByFeedUrl(feedUrl: String): SubscriptionEntity?
 
-    @Query("SELECT feed_url FROM subscriptions")
-    fun observeSubscribedFeedUrls(): Flow<List<String>>
-
-    @Query("SELECT feed_url FROM subscriptions WHERE source_type = 'RADIO' AND is_favorite = 1")
-    fun observeFavoriteRadioUrls(): Flow<List<String>>
-
     @Query("SELECT * FROM subscriptions WHERE id IN (:ids)")
     suspend fun getByIds(ids: List<Long>): List<SubscriptionEntity>
 
@@ -90,6 +84,9 @@ interface SubscriptionDao {
 
     @Query("UPDATE subscriptions SET is_private = :isPrivate WHERE id = :id")
     suspend fun setPrivate(id: Long, isPrivate: Boolean)
+
+    @Query("UPDATE subscriptions SET skip_intro_sec = :skipIntroSec, skip_outro_sec = :skipOutroSec WHERE id = :id")
+    suspend fun setSkipIntroOutro(id: Long, skipIntroSec: Int, skipOutroSec: Int)
 
     @Query("DELETE FROM subscriptions WHERE id = :id")
     suspend fun deleteById(id: Long)

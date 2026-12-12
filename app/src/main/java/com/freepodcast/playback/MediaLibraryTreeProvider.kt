@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import com.freepodcast.core.util.LocalSearchQuerySanitizer
 import com.freepodcast.data.local.db.FreePodcastDatabase
 import com.freepodcast.data.local.db.dao.EpisodeSummary
 import com.freepodcast.data.local.db.entity.DownloadEntity
@@ -34,7 +35,12 @@ class MediaLibraryTreeProvider(context: Context) {
         mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
     )
 
-    suspend fun getChildren(parentId: String, page: Int, pageSize: Int): List<MediaItem> =
+    suspend fun getChildren(
+        parentId: String,
+        page: Int,
+        pageSize: Int,
+        includePrivate: Boolean = false,
+    ): List<MediaItem> =
         withContext(Dispatchers.IO) {
             val safePage = page.coerceAtLeast(0)
             val limit = pageSize.coerceIn(1, MAX_PAGE_SIZE)
@@ -70,12 +76,23 @@ class MediaLibraryTreeProvider(context: Context) {
                 parentId == RECENT_ID -> {
                     val recentItems = db.episodeDao().getRecentUnplayedPage(limit = limit, offset = offset)
                     if (recentItems.isEmpty()) return@withContext emptyList()
-                    val downloadsByEpisodeId = completedDownloadsMap(recentItems.map { it.episode.id })
-                    recentItems.map { item ->
+                    val subsById = subscriptionsMap(recentItems.map { it.episode.subscriptionId })
+                    val visibleItems = if (includePrivate) {
+                        recentItems
+                    } else {
+                        recentItems.filter { subsById[it.episode.subscriptionId]?.isPrivate != true }
+                    }
+                    if (visibleItems.isEmpty()) return@withContext emptyList()
+                    val downloadsByEpisodeId = completedDownloadsMap(visibleItems.map { it.episode.id })
+                    visibleItems.map { item ->
+                        val sub = subsById[item.episode.subscriptionId]
                         buildEpisodeSummaryItem(
                             episode = item.episode,
                             showTitle = item.showTitle,
                             download = downloadsByEpisodeId[item.episode.id],
+                            skipIntroSec = sub?.skipIntroSec ?: 0,
+                            skipOutroSec = sub?.skipOutroSec ?: 0,
+                            isPrivate = sub?.isPrivate == true,
                         )
                     }
                 }
@@ -84,13 +101,16 @@ class MediaLibraryTreeProvider(context: Context) {
                     val podcasts = (
                         db.subscriptionDao().getByType(SourceType.PODCAST) +
                             db.subscriptionDao().getByType(SourceType.AUDIOBOOK)
-                        ).sortedBy { it.title.lowercase() }
+                        )
+                        .filter { includePrivate || !it.isPrivate }
+                        .sortedBy { it.title.lowercase() }
                     paginateList(podcasts, offset, limit).map(::buildPodcastFolderItem)
                 }
 
                 parentId == RADIOS_ID -> {
                     val radios = db.subscriptionDao()
                         .getByType(SourceType.RADIO)
+                        .filter { includePrivate || !it.isPrivate }
                         .sortedWith(
                             compareByDescending<SubscriptionEntity> { it.isFavorite }
                                 .thenBy { it.title.lowercase() },
@@ -100,7 +120,13 @@ class MediaLibraryTreeProvider(context: Context) {
 
                 parentId == QUEUE_ID -> {
                     val queueItems = db.playbackQueueDao().getQueueItems()
-                    val paged = paginateList(queueItems, offset, limit)
+                    val visibleItems = if (includePrivate) {
+                        queueItems
+                    } else {
+                        val subsById = subscriptionsMap(queueItems.map { it.episode.subscriptionId })
+                        queueItems.filter { subsById[it.episode.subscriptionId]?.isPrivate != true }
+                    }
+                    val paged = paginateList(visibleItems, offset, limit)
                     if (paged.isEmpty()) return@withContext emptyList()
                     val downloadsByEpisodeId = completedDownloadsMap(paged.map { it.episode.id })
                     paged.map { item ->
@@ -108,6 +134,8 @@ class MediaLibraryTreeProvider(context: Context) {
                             episode = item.episode,
                             showTitle = item.showTitle,
                             download = downloadsByEpisodeId[item.episode.id],
+                            skipIntroSec = item.skipIntroSec,
+                            skipOutroSec = item.skipOutroSec,
                         )
                     }
                 }
@@ -116,7 +144,7 @@ class MediaLibraryTreeProvider(context: Context) {
                     val subscriptionId = parentId.removePrefix(PODCAST_PREFIX).toLongOrNull()
                         ?: return@withContext emptyList()
                     val sub = db.subscriptionDao().getById(subscriptionId)
-                    if (sub == null || sub.sourceType == SourceType.RADIO) {
+                    if (sub == null || sub.sourceType == SourceType.RADIO || (!includePrivate && sub.isPrivate)) {
                         return@withContext emptyList()
                     }
                     val showTitle = sub.title
@@ -132,6 +160,9 @@ class MediaLibraryTreeProvider(context: Context) {
                             episode = episode,
                             showTitle = showTitle,
                             download = downloadsByEpisodeId[episode.id],
+                            skipIntroSec = sub.skipIntroSec,
+                            skipOutroSec = sub.skipOutroSec,
+                            isPrivate = sub.isPrivate,
                         )
                     }
                 }
@@ -140,56 +171,65 @@ class MediaLibraryTreeProvider(context: Context) {
             }
         }
 
-    suspend fun getItem(mediaId: String): MediaItem? = withContext(Dispatchers.IO) {
-        when {
-            mediaId == ROOT_ID -> rootMediaItem()
-            mediaId == RECENT_ID -> buildFolderItem(
-                mediaId = RECENT_ID,
-                title = "Recientes",
-                mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
-            )
-            mediaId == PODCASTS_ID -> buildFolderItem(
-                mediaId = PODCASTS_ID,
-                title = "Podcasts",
-                mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_PODCASTS,
-            )
-            mediaId == RADIOS_ID -> buildFolderItem(
-                mediaId = RADIOS_ID,
-                title = "Radios",
-                mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_RADIO_STATIONS,
-            )
-            mediaId == QUEUE_ID -> buildFolderItem(
-                mediaId = QUEUE_ID,
-                title = "Cola",
-                mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS,
-            )
-            mediaId.startsWith(PODCAST_PREFIX) -> {
-                val subId = mediaId.removePrefix(PODCAST_PREFIX).toLongOrNull() ?: return@withContext null
-                val sub = db.subscriptionDao().getById(subId) ?: return@withContext null
-                if (sub.sourceType == SourceType.RADIO) return@withContext null
-                buildPodcastFolderItem(sub)
+    suspend fun getItem(mediaId: String, includePrivate: Boolean = false): MediaItem? =
+        withContext(Dispatchers.IO) {
+            when {
+                mediaId == ROOT_ID -> rootMediaItem()
+                mediaId == RECENT_ID -> buildFolderItem(
+                    mediaId = RECENT_ID,
+                    title = "Recientes",
+                    mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
+                )
+                mediaId == PODCASTS_ID -> buildFolderItem(
+                    mediaId = PODCASTS_ID,
+                    title = "Podcasts",
+                    mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_PODCASTS,
+                )
+                mediaId == RADIOS_ID -> buildFolderItem(
+                    mediaId = RADIOS_ID,
+                    title = "Radios",
+                    mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_RADIO_STATIONS,
+                )
+                mediaId == QUEUE_ID -> buildFolderItem(
+                    mediaId = QUEUE_ID,
+                    title = "Cola",
+                    mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS,
+                )
+                mediaId.startsWith(PODCAST_PREFIX) -> {
+                    val subId = mediaId.removePrefix(PODCAST_PREFIX).toLongOrNull() ?: return@withContext null
+                    val sub = db.subscriptionDao().getById(subId) ?: return@withContext null
+                    if (sub.sourceType == SourceType.RADIO || (!includePrivate && sub.isPrivate)) {
+                        return@withContext null
+                    }
+                    buildPodcastFolderItem(sub)
+                }
+                mediaId.startsWith(EPISODE_PREFIX) -> {
+                    val episodeId = mediaId.removePrefix(EPISODE_PREFIX).toLongOrNull() ?: return@withContext null
+                    resolveEpisodeMediaItem(episodeId, includePrivate = includePrivate)
+                }
+                mediaId.startsWith(RADIO_PREFIX) -> {
+                    val subId = mediaId.removePrefix(RADIO_PREFIX).toLongOrNull() ?: return@withContext null
+                    resolveRadioMediaItem(subId, includePrivate = includePrivate)
+                }
+                else -> null
             }
-            mediaId.startsWith(EPISODE_PREFIX) -> {
-                val episodeId = mediaId.removePrefix(EPISODE_PREFIX).toLongOrNull() ?: return@withContext null
-                resolveEpisodeMediaItem(episodeId)
-            }
-            mediaId.startsWith(RADIO_PREFIX) -> {
-                val subId = mediaId.removePrefix(RADIO_PREFIX).toLongOrNull() ?: return@withContext null
-                resolveRadioMediaItem(subId)
-            }
-            else -> null
         }
-    }
 
-    suspend fun search(query: String, limit: Int = 25): List<MediaItem> = withContext(Dispatchers.IO) {
+    suspend fun search(
+        query: String,
+        limit: Int = 25,
+        includePrivate: Boolean = false,
+    ): List<MediaItem> = withContext(Dispatchers.IO) {
         val cleanQuery = query.trim()
         if (cleanQuery.isBlank()) return@withContext emptyList()
         val safeLimit = limit.coerceIn(1, MAX_PAGE_SIZE)
 
-        val podcastMatches = (
+        val allPodcastSubs = (
             db.subscriptionDao().getByType(SourceType.PODCAST) +
                 db.subscriptionDao().getByType(SourceType.AUDIOBOOK)
             )
+        val podcastSubs = allPodcastSubs.filter { includePrivate || !it.isPrivate }
+        val podcastMatches = podcastSubs
             .asSequence()
             .filter {
                 it.title.contains(cleanQuery, ignoreCase = true) ||
@@ -201,26 +241,42 @@ class MediaLibraryTreeProvider(context: Context) {
         val radioMatches = db.subscriptionDao()
             .getByType(SourceType.RADIO)
             .asSequence()
+            .filter { includePrivate || !it.isPrivate }
             .filter {
                 it.title.contains(cleanQuery, ignoreCase = true) ||
                     it.author.contains(cleanQuery, ignoreCase = true)
             }
             .map(::buildRadioItem)
 
-        val recentMatchesRaw = db.episodeDao()
-            .getRecentUnplayedPage(limit = RECENT_SEARCH_SCAN_LIMIT, offset = 0)
-            .filter {
-                it.episode.title.contains(cleanQuery, ignoreCase = true) ||
-                    it.showTitle.contains(cleanQuery, ignoreCase = true)
-            }
+        val likePattern = LocalSearchQuerySanitizer.toSqlLikePattern(cleanQuery)
+        val episodeMatchesRaw = if (likePattern != null) {
+            db.episodeDao().searchLocalEpisodes(likePattern, limit = safeLimit)
+        } else {
+            db.episodeDao()
+                .getRecentUnplayedPage(limit = RECENT_SEARCH_SCAN_LIMIT, offset = 0)
+                .filter {
+                    it.episode.title.contains(cleanQuery, ignoreCase = true) ||
+                        it.showTitle.contains(cleanQuery, ignoreCase = true)
+                }
+        }
 
-        val downloadsByEpisodeId = completedDownloadsMap(recentMatchesRaw.map { it.episode.id })
+        val allSubsById = allPodcastSubs.associateBy { it.id }
+        val visibleEpisodes = if (includePrivate) {
+            episodeMatchesRaw
+        } else {
+            episodeMatchesRaw.filter { allSubsById[it.episode.subscriptionId]?.isPrivate != true }
+        }
+        val downloadsByEpisodeId = completedDownloadsMap(visibleEpisodes.map { it.episode.id })
 
-        val episodeMatches = recentMatchesRaw.asSequence().map { item ->
+        val episodeMatches = visibleEpisodes.asSequence().map { item ->
+            val sub = allSubsById[item.episode.subscriptionId]
             buildEpisodeSummaryItem(
                 episode = item.episode,
                 showTitle = item.showTitle,
                 download = downloadsByEpisodeId[item.episode.id],
+                skipIntroSec = sub?.skipIntroSec ?: 0,
+                skipOutroSec = sub?.skipOutroSec ?: 0,
+                isPrivate = sub?.isPrivate == true,
             )
         }
 
@@ -229,7 +285,11 @@ class MediaLibraryTreeProvider(context: Context) {
             .toList()
     }
 
-    suspend fun resolveMediaItems(requestedItems: List<MediaItem>): List<MediaItem> =
+    suspend fun resolveMediaItems(
+        requestedItems: List<MediaItem>,
+        allowFallbackUri: Boolean = false,
+        includePrivate: Boolean = false,
+    ): List<MediaItem> =
         withContext(Dispatchers.IO) {
             if (requestedItems.isEmpty()) return@withContext emptyList()
 
@@ -256,13 +316,7 @@ class MediaLibraryTreeProvider(context: Context) {
             }.distinct()
 
             val allSubIds = (episodesById.values.map { it.subscriptionId } + radioSubIds).distinct()
-            val subscriptionsById = if (allSubIds.isNotEmpty()) {
-                allSubIds.chunked(SQL_BATCH_LIMIT)
-                    .flatMap { batch -> db.subscriptionDao().getByIds(batch) }
-                    .associateBy { it.id }
-            } else {
-                emptyMap()
-            }
+            val subscriptionsById = subscriptionsMap(allSubIds)
 
             val downloadsByEpisodeId = completedDownloadsMap(episodesById.keys.toList())
 
@@ -274,110 +328,147 @@ class MediaLibraryTreeProvider(context: Context) {
                         val episode = episodeId?.let(episodesById::get)
                         if (episode != null) {
                             val sub = subscriptionsById[episode.subscriptionId]
-                            buildEpisodeEntityItem(
-                                episode = episode,
-                                showTitle = sub?.title ?: "Podcast",
-                                fallbackArtworkUrl = sub?.artworkUrl,
-                                download = downloadsByEpisodeId[episode.id],
-                            )
-                        } else {
+                            if (!includePrivate && sub?.isPrivate == true) {
+                                null
+                            } else {
+                                buildEpisodeEntityItem(
+                                    episode = episode,
+                                    showTitle = sub?.title ?: "Podcast",
+                                    fallbackArtworkUrl = sub?.artworkUrl,
+                                    download = downloadsByEpisodeId[episode.id],
+                                    skipIntroSec = sub?.skipIntroSec ?: 0,
+                                    skipOutroSec = sub?.skipOutroSec ?: 0,
+                                    isPrivate = sub?.isPrivate == true,
+                                )
+                            }
+                        } else if (allowFallbackUri) {
                             normalizeFallbackItem(requested, isLiveRadio = false)
+                        } else {
+                            null
                         }
                     }
 
                     mediaId.startsWith(RADIO_PREFIX) -> {
                         val subId = mediaId.removePrefix(RADIO_PREFIX).toLongOrNull()
                         val sub = subId?.let(subscriptionsById::get)
-                            ?.takeIf { it.sourceType == SourceType.RADIO }
+                            ?.takeIf {
+                                it.sourceType == SourceType.RADIO && (includePrivate || !it.isPrivate)
+                            }
                         if (sub != null) {
                             buildRadioItem(sub)
-                        } else {
+                        } else if (allowFallbackUri) {
                             normalizeFallbackItem(requested, isLiveRadio = true)
+                        } else {
+                            null
                         }
                     }
 
                     mediaId.startsWith(PODCAST_PREFIX) -> {
                         val subId = mediaId.removePrefix(PODCAST_PREFIX).toLongOrNull()
-                        val newest = subId?.let {
-                            db.episodeDao().getSubscriptionEpisodesNewest(it, limit = 1, offset = 0).firstOrNull()
-                        }
-                        if (newest != null) {
-                            resolveEpisodeMediaItem(newest.id)
-                        } else {
+                        val sub = subId?.let { db.subscriptionDao().getById(it) }
+                        if (sub == null || sub.sourceType == SourceType.RADIO || (!includePrivate && sub.isPrivate)) {
                             null
+                        } else {
+                            val newest = db.episodeDao()
+                                .getSubscriptionEpisodesNewest(sub.id, limit = 1, offset = 0)
+                                .firstOrNull()
+                            newest?.let { resolveEpisodeMediaItem(it.id, includePrivate = includePrivate) }
                         }
                     }
 
                     else -> {
                         val voiceQuery = requested.requestMetadata.searchQuery?.takeIf { it.isNotBlank() }
                         if (requested.localConfiguration == null && voiceQuery != null) {
-                            search(voiceQuery, limit = 1).firstOrNull {
+                            search(voiceQuery, limit = 1, includePrivate = includePrivate).firstOrNull {
                                 it.mediaMetadata.isPlayable == true
                             }
-                        } else {
+                        } else if (allowFallbackUri) {
                             normalizeFallbackItem(
                                 requested,
                                 isLiveRadio = requested.mediaMetadata.extras
                                     ?.getBoolean(FreePodcastMediaService.EXTRA_IS_LIVE_RADIO, false) == true,
                             )
+                        } else {
+                            null
                         }
                     }
                 }
             }
         }
 
-    suspend fun getResumptionItems(): List<MediaItem> = withContext(Dispatchers.IO) {
-        val queueItems = db.playbackQueueDao().getQueueItems()
-        val orderedIds = if (queueItems.isNotEmpty()) {
-            queueItems.map { it.episode.id }
-        } else {
-            val recent = db.episodeDao().getRecentUnplayedPage(limit = 1, offset = 0)
-            recent.map { it.episode.id }
-        }
-        if (orderedIds.isEmpty()) return@withContext emptyList()
+    suspend fun getResumptionItems(includePrivate: Boolean = false): List<MediaItem> =
+        withContext(Dispatchers.IO) {
+            val queueItems = db.playbackQueueDao().getQueueItems()
+            val orderedIds = if (queueItems.isNotEmpty()) {
+                queueItems.map { it.episode.id }
+            } else {
+                val recent = db.episodeDao().getRecentUnplayedPage(
+                    limit = if (includePrivate) 1 else 10,
+                    offset = 0,
+                )
+                recent.map { it.episode.id }
+            }
+            if (orderedIds.isEmpty()) return@withContext emptyList()
 
-        val episodesById = orderedIds.chunked(SQL_BATCH_LIMIT)
-            .flatMap { batch -> db.episodeDao().getEpisodesByIds(batch) }
-            .associateBy { it.id }
-
-        val subIds = episodesById.values.map { it.subscriptionId }.distinct()
-        val subsById = if (subIds.isNotEmpty()) {
-            subIds.chunked(SQL_BATCH_LIMIT)
-                .flatMap { batch -> db.subscriptionDao().getByIds(batch) }
+            val episodesById = orderedIds.chunked(SQL_BATCH_LIMIT)
+                .flatMap { batch -> db.episodeDao().getEpisodesByIds(batch) }
                 .associateBy { it.id }
-        } else {
-            emptyMap()
-        }
-        val downloadsByEpisodeId = completedDownloadsMap(episodesById.keys.toList())
 
-        orderedIds.mapNotNull { episodeId ->
-            val episode = episodesById[episodeId] ?: return@mapNotNull null
-            val sub = subsById[episode.subscriptionId]
-            buildEpisodeEntityItem(
-                episode = episode,
-                showTitle = sub?.title ?: "Podcast",
-                fallbackArtworkUrl = sub?.artworkUrl,
-                download = downloadsByEpisodeId[episode.id],
-            )
-        }
-    }
+            val subIds = episodesById.values.map { it.subscriptionId }.distinct()
+            val subsById = subscriptionsMap(subIds)
+            val downloadsByEpisodeId = completedDownloadsMap(episodesById.keys.toList())
 
-    private suspend fun resolveEpisodeMediaItem(episodeId: Long): MediaItem? {
+            val resolved = orderedIds.mapNotNull { episodeId ->
+                val episode = episodesById[episodeId] ?: return@mapNotNull null
+                val sub = subsById[episode.subscriptionId]
+                if (!includePrivate && sub?.isPrivate == true) return@mapNotNull null
+                buildEpisodeEntityItem(
+                    episode = episode,
+                    showTitle = sub?.title ?: "Podcast",
+                    fallbackArtworkUrl = sub?.artworkUrl,
+                    download = downloadsByEpisodeId[episode.id],
+                    skipIntroSec = sub?.skipIntroSec ?: 0,
+                    skipOutroSec = sub?.skipOutroSec ?: 0,
+                    isPrivate = sub?.isPrivate == true,
+                )
+            }
+            if (queueItems.isEmpty()) resolved.take(1) else resolved
+        }
+
+    private suspend fun resolveEpisodeMediaItem(
+        episodeId: Long,
+        includePrivate: Boolean = false,
+    ): MediaItem? {
         val episode = db.episodeDao().getById(episodeId) ?: return null
         val sub = db.subscriptionDao().getById(episode.subscriptionId)
+        if (!includePrivate && sub?.isPrivate == true) return null
         val download = db.downloadDao().getByEpisodeId(episodeId)
         return buildEpisodeEntityItem(
             episode = episode,
             showTitle = sub?.title ?: "Podcast",
             fallbackArtworkUrl = sub?.artworkUrl,
             download = download,
+            skipIntroSec = sub?.skipIntroSec ?: 0,
+            skipOutroSec = sub?.skipOutroSec ?: 0,
+            isPrivate = sub?.isPrivate == true,
         )
     }
 
-    private suspend fun resolveRadioMediaItem(subscriptionId: Long): MediaItem? {
+    private suspend fun resolveRadioMediaItem(
+        subscriptionId: Long,
+        includePrivate: Boolean = false,
+    ): MediaItem? {
         val sub = db.subscriptionDao().getById(subscriptionId) ?: return null
-        if (sub.sourceType != SourceType.RADIO) return null
+        if (sub.sourceType != SourceType.RADIO || (!includePrivate && sub.isPrivate)) return null
         return buildRadioItem(sub)
+    }
+
+    private suspend fun subscriptionsMap(subscriptionIds: List<Long>): Map<Long, SubscriptionEntity> {
+        if (subscriptionIds.isEmpty()) return emptyMap()
+        return subscriptionIds.distinct()
+            .chunked(SQL_BATCH_LIMIT)
+            .flatMap { batch -> db.subscriptionDao().getByIds(batch) }
+            .associateBy { it.id }
     }
 
     private suspend fun completedDownloadsMap(episodeIds: List<Long>): Map<Long, DownloadEntity> {
@@ -424,7 +515,9 @@ class MediaLibraryTreeProvider(context: Context) {
         val streamUrl = sub.streamUrl?.takeIf { it.isNotBlank() } ?: sub.feedUrl
         val extras = Bundle().apply {
             putBoolean(FreePodcastMediaService.EXTRA_IS_LIVE_RADIO, true)
-            putString(FreePodcastMediaService.EXTRA_STREAM_URL, streamUrl)
+            if (!sub.isPrivate) {
+                putString(FreePodcastMediaService.EXTRA_STREAM_URL, streamUrl)
+            }
             putBoolean(FreePodcastMediaService.EXTRA_IS_LOCAL_FILE, false)
         }
         val metadata = MediaMetadata.Builder()
@@ -449,56 +542,89 @@ class MediaLibraryTreeProvider(context: Context) {
         episode: EpisodeSummary,
         showTitle: String,
         download: DownloadEntity?,
-    ): MediaItem {
-        val (playableUri, isLocal) = resolvePlayableUri(episode.audioUrl, download)
-        val extras = Bundle().apply {
-            putBoolean(FreePodcastMediaService.EXTRA_IS_LIVE_RADIO, false)
-            putLong(FreePodcastMediaService.EXTRA_EPISODE_ID, episode.id)
-            putString(FreePodcastMediaService.EXTRA_STREAM_URL, playableUri)
-            putBoolean(FreePodcastMediaService.EXTRA_IS_LOCAL_FILE, isLocal)
-            putLong(FreePodcastMediaService.EXTRA_RESUME_POSITION_MS, episode.playbackPositionMs.coerceAtLeast(0L))
-        }
-        val metadata = MediaMetadata.Builder()
-            .setTitle(episode.title)
-            .setArtist(showTitle)
-            .setAlbumTitle(showTitle)
-            .setArtworkUri(episode.artworkUrl?.takeIf { it.isNotBlank() }?.let(Uri::parse))
-            .setDurationMs(episode.durationMs.takeIf { it > 0L })
-            .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
-            .setIsBrowsable(false)
-            .setIsPlayable(true)
-            .setExtras(extras)
-            .build()
-
-        return MediaItem.Builder()
-            .setMediaId("$EPISODE_PREFIX${episode.id}")
-            .setUri(playableUri)
-            .setMediaMetadata(metadata)
-            .build()
-    }
+        skipIntroSec: Int = 0,
+        skipOutroSec: Int = 0,
+        isPrivate: Boolean = false,
+    ): MediaItem = buildEpisodeMediaItemInternal(
+        episodeId = episode.id,
+        title = episode.title,
+        audioUrl = episode.audioUrl,
+        durationMs = episode.durationMs,
+        artworkUrl = episode.artworkUrl,
+        playbackPositionMs = episode.playbackPositionMs,
+        descriptionHtml = null,
+        showTitle = showTitle,
+        download = download,
+        skipIntroSec = skipIntroSec,
+        skipOutroSec = skipOutroSec,
+        isPrivate = isPrivate,
+    )
 
     private fun buildEpisodeEntityItem(
         episode: EpisodeEntity,
         showTitle: String,
         fallbackArtworkUrl: String?,
         download: DownloadEntity?,
+        skipIntroSec: Int = 0,
+        skipOutroSec: Int = 0,
+        isPrivate: Boolean = false,
+    ): MediaItem = buildEpisodeMediaItemInternal(
+        episodeId = episode.id,
+        title = episode.title,
+        audioUrl = episode.audioUrl,
+        durationMs = episode.durationMs,
+        artworkUrl = episode.artworkUrl?.takeIf { it.isNotBlank() } ?: fallbackArtworkUrl,
+        playbackPositionMs = episode.playbackPositionMs,
+        descriptionHtml = episode.descriptionHtml,
+        showTitle = showTitle,
+        download = download,
+        skipIntroSec = skipIntroSec,
+        skipOutroSec = skipOutroSec,
+        isPrivate = isPrivate,
+    )
+
+    private fun buildEpisodeMediaItemInternal(
+        episodeId: Long,
+        title: String,
+        audioUrl: String,
+        durationMs: Long,
+        artworkUrl: String?,
+        playbackPositionMs: Long,
+        descriptionHtml: String?,
+        showTitle: String,
+        download: DownloadEntity?,
+        skipIntroSec: Int,
+        skipOutroSec: Int,
+        isPrivate: Boolean,
     ): MediaItem {
-        val (playableUri, isLocal) = resolvePlayableUri(episode.audioUrl, download)
-        val artwork = episode.artworkUrl?.takeIf { it.isNotBlank() } ?: fallbackArtworkUrl
+        val (playableUri, isLocal) = resolvePlayableUri(audioUrl, download)
+        val normalizedSkipIntro = EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(skipIntroSec)
+        val normalizedSkipOutro = EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(skipOutroSec)
+        val resumePos = EpisodePlaybackBoundsPolicy.resolveStartPositionMs(
+            savedPositionMs = playbackPositionMs,
+            durationMs = durationMs,
+            skipIntroSeconds = normalizedSkipIntro,
+        )
         val extras = Bundle().apply {
             putBoolean(FreePodcastMediaService.EXTRA_IS_LIVE_RADIO, false)
-            putLong(FreePodcastMediaService.EXTRA_EPISODE_ID, episode.id)
-            putString(FreePodcastMediaService.EXTRA_DESCRIPTION_HTML, episode.descriptionHtml)
-            putString(FreePodcastMediaService.EXTRA_STREAM_URL, playableUri)
+            putLong(FreePodcastMediaService.EXTRA_EPISODE_ID, episodeId)
+            if (descriptionHtml != null) {
+                putString(FreePodcastMediaService.EXTRA_DESCRIPTION_HTML, descriptionHtml)
+            }
+            if (!isPrivate) {
+                putString(FreePodcastMediaService.EXTRA_STREAM_URL, playableUri)
+            }
             putBoolean(FreePodcastMediaService.EXTRA_IS_LOCAL_FILE, isLocal)
-            putLong(FreePodcastMediaService.EXTRA_RESUME_POSITION_MS, episode.playbackPositionMs.coerceAtLeast(0L))
+            putLong(FreePodcastMediaService.EXTRA_RESUME_POSITION_MS, resumePos)
+            putInt(FreePodcastMediaService.EXTRA_SKIP_INTRO_SEC, normalizedSkipIntro)
+            putInt(FreePodcastMediaService.EXTRA_SKIP_OUTRO_SEC, normalizedSkipOutro)
         }
         val metadata = MediaMetadata.Builder()
-            .setTitle(episode.title)
+            .setTitle(title)
             .setArtist(showTitle)
             .setAlbumTitle(showTitle)
-            .setArtworkUri(artwork?.takeIf { it.isNotBlank() }?.let(Uri::parse))
-            .setDurationMs(episode.durationMs.takeIf { it > 0L })
+            .setArtworkUri(artworkUrl?.takeIf { it.isNotBlank() }?.let(Uri::parse))
+            .setDurationMs(durationMs.takeIf { it > 0L })
             .setMediaType(MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
             .setIsBrowsable(false)
             .setIsPlayable(true)
@@ -506,7 +632,7 @@ class MediaLibraryTreeProvider(context: Context) {
             .build()
 
         return MediaItem.Builder()
-            .setMediaId("$EPISODE_PREFIX${episode.id}")
+            .setMediaId("$EPISODE_PREFIX$episodeId")
             .setUri(playableUri)
             .setMediaMetadata(metadata)
             .build()

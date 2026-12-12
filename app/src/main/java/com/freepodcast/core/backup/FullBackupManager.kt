@@ -22,6 +22,8 @@ import com.freepodcast.data.local.db.entity.BookmarkEntity
 import com.freepodcast.data.local.db.entity.EpisodeEntity
 import com.freepodcast.data.local.db.entity.SourceType
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
+import com.freepodcast.playback.EpisodePlaybackBoundsPolicy
+import com.freepodcast.playback.SleepTimerPreferencePolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.ExperimentalSerializationApi
@@ -82,6 +84,7 @@ data class BackupSettings(
     val homeSortMode: String = HomeSortMode.CUSTOM.name,
     val contentLanguages: List<String> = emptyList(),
     val useAllContentLanguages: Boolean = false,
+    val lastSleepTimerMinutes: Int = SleepTimerPreferencePolicy.DEFAULT_MINUTES,
 )
 
 @Serializable
@@ -100,6 +103,8 @@ data class BackupSubscription(
     val preferredSpeed: Float? = null,
     val customOrder: Int = 0,
     val isPrivate: Boolean = false,
+    val skipIntroSec: Int = 0,
+    val skipOutroSec: Int = 0,
 )
 
 @Serializable
@@ -169,10 +174,11 @@ class FullBackupManager(context: Context) {
 
     suspend fun exportBackupToDownloads(
         fileName: String = DEFAULT_BACKUP_FILENAME,
+        includePrivate: Boolean = false,
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            val safeName = File(fileName).name.ifBlank { DEFAULT_BACKUP_FILENAME }
-            val payload = buildBackupPayload()
+            val safeName = sanitizeBackupFileName(fileName)
+            val payload = buildBackupPayload(includePrivate = includePrivate)
             val resultPath = writeBackupToDownloads(safeName, payload)
             if (settingsRepo.settings.value.autoBackupFrequency != AutoBackupFrequency.OFF) {
                 runCatching { writeAutoBackupSnapshotIfChanged() }
@@ -197,7 +203,7 @@ class FullBackupManager(context: Context) {
     }
 
     suspend fun writeAutoBackupSnapshotIfChanged(force: Boolean = false): Boolean = withContext(Dispatchers.IO) {
-        val payload = buildBackupPayload(exportedAt = 0L)
+        val payload = buildBackupPayload(exportedAt = 0L, includePrivate = false)
         val hash = computePayloadSha256Hex(payload)
 
         val autoBackupFile = getAutoBackupFile()
@@ -284,96 +290,109 @@ class FullBackupManager(context: Context) {
 
     private suspend fun buildBackupPayload(
         exportedAt: Long = System.currentTimeMillis(),
+        includePrivate: Boolean = false,
     ): FreePodcastBackupPayload {
-        val subscriptions = subscriptionDao.getAll()
-        val progressSnapshots = episodeDao.getProgressSnapshots()
-        val bookmarks = bookmarkDao.getAll()
         val currentSettings = settingsRepo.settings.value
 
-        val feedUrlBySubId = subscriptions.associate { it.id to it.feedUrl }
-        val episodeKeyById = HashMap<Long, Pair<String, String>>(
-            progressSnapshots.size + bookmarks.size,
-        )
+        return db.withTransaction {
+            val allSubs = subscriptionDao.getAll()
+            val subscriptions = if (includePrivate) {
+                allSubs
+            } else {
+                allSubs.filterNot { it.isPrivate }
+            }
+            val progressSnapshots = episodeDao.getProgressSnapshots()
+            val bookmarks = bookmarkDao.getAll()
 
-        val exportedProgress = progressSnapshots.mapNotNull { snapshot ->
-            val feedUrl = feedUrlBySubId[snapshot.subscriptionId] ?: return@mapNotNull null
-            episodeKeyById[snapshot.episodeId] = feedUrl to snapshot.guid
-            BackupEpisodeProgress(
-                subscriptionFeedUrl = feedUrl,
-                episodeGuid = snapshot.guid,
-                positionMs = snapshot.positionMs,
-                durationMs = snapshot.durationMs,
-                isPlayed = snapshot.isPlayed,
-                lastPlayedAt = snapshot.lastPlayedAt,
+            val feedUrlBySubId = subscriptions.associate { it.id to it.feedUrl }
+            val episodeKeyById = HashMap<Long, Pair<String, String>>(
+                progressSnapshots.size + bookmarks.size,
             )
-        }
 
-        val referencedEpisodeIds = (progressSnapshots.asSequence().map { it.episodeId } +
-            bookmarks.asSequence().map { it.episodeId })
-            .distinct()
-            .toList()
-
-        val episodeStubs = ArrayList<BackupEpisodeStub>(referencedEpisodeIds.size)
-        referencedEpisodeIds.chunked(SQL_BATCH_LIMIT).forEach { batch ->
-            episodeDao.getEpisodesByIds(batch).forEach { episode ->
-                val feedUrl = feedUrlBySubId[episode.subscriptionId] ?: return@forEach
-                episodeKeyById[episode.id] = feedUrl to episode.guid
-                episodeStubs.add(
-                    BackupEpisodeStub(
-                        subscriptionFeedUrl = feedUrl,
-                        guid = episode.guid,
-                        title = episode.title,
-                        audioUrl = episode.audioUrl,
-                        mimeType = episode.mimeType,
-                        durationMs = episode.durationMs,
-                        publishedAt = episode.publishedAt,
-                        artworkUrl = episode.artworkUrl,
-                    ),
+            val exportedProgress = progressSnapshots.mapNotNull { snapshot ->
+                val feedUrl = feedUrlBySubId[snapshot.subscriptionId] ?: return@mapNotNull null
+                episodeKeyById[snapshot.episodeId] = feedUrl to snapshot.guid
+                BackupEpisodeProgress(
+                    subscriptionFeedUrl = feedUrl,
+                    episodeGuid = snapshot.guid,
+                    positionMs = snapshot.positionMs,
+                    durationMs = snapshot.durationMs,
+                    isPlayed = snapshot.isPlayed,
+                    lastPlayedAt = snapshot.lastPlayedAt,
                 )
             }
-        }
 
-        val exportedBookmarks = bookmarks.mapNotNull { bookmark ->
-            val (feedUrl, guid) = episodeKeyById[bookmark.episodeId] ?: return@mapNotNull null
-            BackupBookmark(
-                subscriptionFeedUrl = feedUrl,
-                episodeGuid = guid,
-                positionMs = bookmark.positionMs,
-                note = bookmark.note,
-                createdAt = bookmark.createdAt,
+            val referencedEpisodeIds = (progressSnapshots.asSequence()
+                .filter { it.subscriptionId in feedUrlBySubId }
+                .map { it.episodeId } +
+                bookmarks.asSequence().map { it.episodeId })
+                .distinct()
+                .toList()
+
+            val episodeStubs = ArrayList<BackupEpisodeStub>(referencedEpisodeIds.size)
+            referencedEpisodeIds.chunked(SQL_BATCH_LIMIT).forEach { batch ->
+                episodeDao.getStubsByIds(batch).forEach { episode ->
+                    val feedUrl = feedUrlBySubId[episode.subscriptionId] ?: return@forEach
+                    episodeKeyById[episode.id] = feedUrl to episode.guid
+                    episodeStubs.add(
+                        BackupEpisodeStub(
+                            subscriptionFeedUrl = feedUrl,
+                            guid = episode.guid,
+                            title = episode.title,
+                            audioUrl = episode.audioUrl,
+                            mimeType = episode.mimeType,
+                            durationMs = episode.durationMs,
+                            publishedAt = episode.publishedAt,
+                            artworkUrl = episode.artworkUrl,
+                        ),
+                    )
+                }
+            }
+
+            val exportedBookmarks = bookmarks.mapNotNull { bookmark ->
+                val (feedUrl, guid) = episodeKeyById[bookmark.episodeId] ?: return@mapNotNull null
+                BackupBookmark(
+                    subscriptionFeedUrl = feedUrl,
+                    episodeGuid = guid,
+                    positionMs = bookmark.positionMs,
+                    note = bookmark.note,
+                    createdAt = bookmark.createdAt,
+                )
+            }
+
+            val exportedSubscriptions = subscriptions.map { sub ->
+                BackupSubscription(
+                    sourceType = sub.sourceType.name,
+                    title = sub.title,
+                    author = sub.author,
+                    description = sub.description,
+                    feedUrl = sub.feedUrl,
+                    streamUrl = sub.streamUrl,
+                    artworkUrl = sub.artworkUrl,
+                    websiteUrl = sub.websiteUrl,
+                    autoCleanupPlayed = sub.autoCleanupPlayed,
+                    autoDownloadNew = sub.autoDownloadNew,
+                    isFavorite = sub.isFavorite,
+                    preferredSpeed = sub.preferredSpeed,
+                    customOrder = sub.customOrder,
+                    isPrivate = sub.isPrivate,
+                    skipIntroSec = sub.skipIntroSec,
+                    skipOutroSec = sub.skipOutroSec,
+                )
+            }
+
+            FreePodcastBackupPayload(
+                version = FreePodcastBackupPayload.BACKUP_SCHEMA_VERSION,
+                exportedAt = exportedAt,
+                settings = currentSettings.toBackupSettings(),
+                subscriptions = exportedSubscriptions,
+                episodeProgress = exportedProgress,
+                bookmarks = exportedBookmarks,
+                episodeStubs = episodeStubs.sortedWith(
+                    compareBy({ it.subscriptionFeedUrl }, { it.guid }),
+                ),
             )
         }
-
-        val exportedSubscriptions = subscriptions.map { sub ->
-            BackupSubscription(
-                sourceType = sub.sourceType.name,
-                title = sub.title,
-                author = sub.author,
-                description = sub.description,
-                feedUrl = sub.feedUrl,
-                streamUrl = sub.streamUrl,
-                artworkUrl = sub.artworkUrl,
-                websiteUrl = sub.websiteUrl,
-                autoCleanupPlayed = sub.autoCleanupPlayed,
-                autoDownloadNew = sub.autoDownloadNew,
-                isFavorite = sub.isFavorite,
-                preferredSpeed = sub.preferredSpeed,
-                customOrder = sub.customOrder,
-                isPrivate = sub.isPrivate,
-            )
-        }
-
-        return FreePodcastBackupPayload(
-            version = FreePodcastBackupPayload.BACKUP_SCHEMA_VERSION,
-            exportedAt = exportedAt,
-            settings = currentSettings.toBackupSettings(),
-            subscriptions = exportedSubscriptions,
-            episodeProgress = exportedProgress,
-            bookmarks = exportedBookmarks,
-            episodeStubs = episodeStubs.sortedWith(
-                compareBy({ it.subscriptionFeedUrl }, { it.guid }),
-            ),
-        )
     }
 
     private fun writeBackupToDownloads(safeName: String, payload: FreePodcastBackupPayload): String {
@@ -438,6 +457,8 @@ class FullBackupManager(context: Context) {
                         preferredSpeed = sub.preferredSpeed,
                         customOrder = sub.customOrder,
                         isPrivate = sub.isPrivate,
+                        skipIntroSec = EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(sub.skipIntroSec),
+                        skipOutroSec = EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(sub.skipOutroSec),
                     ),
                 )
             } else {
@@ -458,6 +479,17 @@ class FullBackupManager(context: Context) {
                 }
                 if (existing.isPrivate != sub.isPrivate) {
                     subscriptionDao.setPrivate(existing.id, sub.isPrivate)
+                }
+                val normalizedSkipIntro = EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(sub.skipIntroSec)
+                val normalizedSkipOutro = EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(sub.skipOutroSec)
+                if (existing.skipIntroSec != normalizedSkipIntro ||
+                    existing.skipOutroSec != normalizedSkipOutro
+                ) {
+                    subscriptionDao.setSkipIntroOutro(
+                        existing.id,
+                        normalizedSkipIntro,
+                        normalizedSkipOutro,
+                    )
                 }
             }
         }
@@ -541,7 +573,7 @@ class FullBackupManager(context: Context) {
             val episodeIdByGuid = HashMap<String, Long>(distinctGuids.size)
 
             distinctGuids.chunked(SQL_BATCH_LIMIT).forEach { guidsChunk ->
-                episodeDao.getBySubscriptionAndGuids(subId, guidsChunk).forEach { episode ->
+                episodeDao.getGuidIdsBySubscriptionAndGuids(subId, guidsChunk).forEach { episode ->
                     episodeIdByGuid[episode.guid] = episode.id
                 }
             }
@@ -593,6 +625,7 @@ class FullBackupManager(context: Context) {
         settingsRepo.setHomeSortMode(parseEnum(settings.homeSortMode, defaults.homeSortMode))
         settingsRepo.setContentLanguages(settings.contentLanguages.toSet())
         settingsRepo.setUseAllContentLanguages(settings.useAllContentLanguages)
+        settingsRepo.setLastSleepTimerMinutes(settings.lastSleepTimerMinutes)
     }
 
     private fun AppSettings.toBackupSettings(): BackupSettings = BackupSettings(
@@ -613,6 +646,7 @@ class FullBackupManager(context: Context) {
         homeSortMode = homeSortMode.name,
         contentLanguages = contentLanguages.sorted(),
         useAllContentLanguages = useAllContentLanguages,
+        lastSleepTimerMinutes = lastSleepTimerMinutes,
     )
 
     private fun getAutoBackupFile(): File =
@@ -661,6 +695,19 @@ class FullBackupManager(context: Context) {
         override fun write(b: ByteArray, off: Int, len: Int) {}
     }
 
+    private fun sanitizeBackupFileName(rawFileName: String): String {
+        val leaf = File(rawFileName.replace('\\', '/')).name.trim()
+        if (leaf.isEmpty() || leaf == "." || leaf == "..") {
+            return DEFAULT_BACKUP_FILENAME
+        }
+        val sanitized = leaf.replace(SAFE_FILENAME_REGEX, "_")
+        return if (sanitized.isBlank() || sanitized == "." || sanitized == "..") {
+            DEFAULT_BACKUP_FILENAME
+        } else {
+            sanitized
+        }
+    }
+
     private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T {
         if (raw.isNullOrBlank()) return fallback
         return runCatching { enumValueOf<T>(raw) }.getOrDefault(fallback)
@@ -683,6 +730,7 @@ class FullBackupManager(context: Context) {
         private const val SQL_BATCH_LIMIT = 500
         private const val BATCH_INSERT_SIZE = 250
         private val HEX_ARRAY = "0123456789abcdef".toCharArray()
+        private val SAFE_FILENAME_REGEX = Regex("[^A-Za-z0-9._-]")
 
         private val backupJson = Json {
             ignoreUnknownKeys = true

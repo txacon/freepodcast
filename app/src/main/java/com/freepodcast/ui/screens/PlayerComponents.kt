@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -56,20 +57,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.LinkInteractionListener
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
@@ -87,9 +90,13 @@ import com.freepodcast.core.diagnostics.UserErrorMapper
 import com.freepodcast.data.local.db.dao.QueueEpisodeItem
 import com.freepodcast.data.local.db.entity.BookmarkEntity
 import com.freepodcast.domain.model.ChapterTimeline
+import com.freepodcast.domain.model.RadioAudioQuality
+import com.freepodcast.domain.model.RadioQualityTier
 import com.freepodcast.playback.LiveStreamMetadata
+import com.freepodcast.playback.MediaSessionAccessPolicy
 import com.freepodcast.playback.PlayerUiState
 import com.freepodcast.playback.SleepTimerMode
+import com.freepodcast.playback.SleepTimerPreferencePolicy
 import com.freepodcast.ui.components.StudioArtworkBox
 import com.freepodcast.ui.components.StudioCircularIconButton
 import com.freepodcast.ui.components.StudioHairlineDivider
@@ -243,6 +250,8 @@ fun FullPlayerScreen(
     onSetSleepTimerMinutes: (Int) -> Unit,
     onSetSleepTimerEndOfEpisode: () -> Unit,
     onCancelSleepTimer: () -> Unit,
+    onExtendSleepTimerMinutes: (Int) -> Unit = {},
+    lastSleepTimerMinutes: Int = SleepTimerPreferencePolicy.DEFAULT_MINUTES,
     onPlayQueueAt: (Int) -> Unit,
     onResumeQueue: () -> Unit,
     onMoveQueueItem: (Int, Int) -> Unit,
@@ -272,12 +281,14 @@ fun FullPlayerScreen(
                 ),
             contentAlignment = Alignment.Center,
         ) {
+            val tabPlayerLabel = stringResource(R.string.tab_player)
+            val tabQueueLabel = stringResource(R.string.tab_queue, queueItems.size)
+            val tabInfoLabel = stringResource(R.string.tab_info)
+            val tabLabels = remember(tabPlayerLabel, tabQueueLabel, tabInfoLabel) {
+                listOf(tabPlayerLabel, tabQueueLabel, tabInfoLabel)
+            }
             StudioSegmentedControl(
-                labels = listOf(
-                    stringResource(R.string.tab_player),
-                    stringResource(R.string.tab_queue, queueItems.size),
-                    stringResource(R.string.tab_info),
-                ),
+                labels = tabLabels,
                 selectedIndex = activeTab,
                 onSelect = onActiveTabChange,
                 modifier = if (isLandscape) Modifier.widthIn(max = 520.dp) else Modifier.fillMaxWidth(),
@@ -302,6 +313,8 @@ fun FullPlayerScreen(
                 onSetSleepTimerMinutes = onSetSleepTimerMinutes,
                 onSetSleepTimerEndOfEpisode = onSetSleepTimerEndOfEpisode,
                 onCancelSleepTimer = onCancelSleepTimer,
+                onExtendSleepTimerMinutes = onExtendSleepTimerMinutes,
+                lastSleepTimerMinutes = lastSleepTimerMinutes,
                 onResumeQueue = onResumeQueue,
                 onClearError = onClearError,
                 seekBackSeconds = seekBackSeconds,
@@ -349,6 +362,8 @@ private fun PlayerControlsPane(
     onSetSleepTimerMinutes: (Int) -> Unit,
     onSetSleepTimerEndOfEpisode: () -> Unit,
     onCancelSleepTimer: () -> Unit,
+    onExtendSleepTimerMinutes: (Int) -> Unit,
+    lastSleepTimerMinutes: Int,
     onResumeQueue: () -> Unit,
     onClearError: () -> Unit,
     seekBackSeconds: Int,
@@ -483,6 +498,8 @@ private fun PlayerControlsPane(
                     onSetSleepTimerMinutes = onSetSleepTimerMinutes,
                     onSetSleepTimerEndOfEpisode = onSetSleepTimerEndOfEpisode,
                     onCancelSleepTimer = onCancelSleepTimer,
+                    onExtendSleepTimerMinutes = onExtendSleepTimerMinutes,
+                    lastSleepTimerMinutes = lastSleepTimerMinutes,
                 )
             }
         }
@@ -561,6 +578,8 @@ private fun PlayerControlsPane(
                 onSetSleepTimerMinutes = onSetSleepTimerMinutes,
                 onSetSleepTimerEndOfEpisode = onSetSleepTimerEndOfEpisode,
                 onCancelSleepTimer = onCancelSleepTimer,
+                onExtendSleepTimerMinutes = onExtendSleepTimerMinutes,
+                lastSleepTimerMinutes = lastSleepTimerMinutes,
             )
         }
     }
@@ -576,20 +595,24 @@ private fun PlayerArtworkWithGlow(
 ) {
     val glowColor = StudioColors.Amber.copy(alpha = 0.14f)
     Box(
-        modifier = modifier.drawBehind {
+        modifier = modifier.drawWithCache {
             val glowRadius = size.maxDimension * 0.72f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        glowColor,
-                        Color.Transparent,
-                    ),
-                    center = center,
-                    radius = glowRadius,
+            val glowCenter = Offset(size.width / 2f, size.height / 2f)
+            val brush = Brush.radialGradient(
+                colors = listOf(
+                    glowColor,
+                    Color.Transparent,
                 ),
+                center = glowCenter,
                 radius = glowRadius,
-                center = center,
             )
+            onDrawBehind {
+                drawCircle(
+                    brush = brush,
+                    radius = glowRadius,
+                    center = glowCenter,
+                )
+            }
         },
         contentAlignment = Alignment.Center,
     ) {
@@ -794,6 +817,8 @@ private fun PlayerUtilityPills(
     onSetSleepTimerMinutes: (Int) -> Unit,
     onSetSleepTimerEndOfEpisode: () -> Unit,
     onCancelSleepTimer: () -> Unit,
+    onExtendSleepTimerMinutes: (Int) -> Unit = {},
+    lastSleepTimerMinutes: Int = SleepTimerPreferencePolicy.DEFAULT_MINUTES,
 ) {
     var showAudioMenu by remember { mutableStateOf(false) }
 
@@ -908,6 +933,8 @@ private fun PlayerUtilityPills(
             onSetSleepTimerMinutes = onSetSleepTimerMinutes,
             onSetSleepTimerEndOfEpisode = onSetSleepTimerEndOfEpisode,
             onCancelSleepTimer = onCancelSleepTimer,
+            onExtendSleepTimerMinutes = onExtendSleepTimerMinutes,
+            lastSleepTimerMinutes = lastSleepTimerMinutes,
         )
     }
 }
@@ -922,8 +949,14 @@ private fun PlayerTimerPill(
     onSetSleepTimerMinutes: (Int) -> Unit,
     onSetSleepTimerEndOfEpisode: () -> Unit,
     onCancelSleepTimer: () -> Unit,
+    onExtendSleepTimerMinutes: (Int) -> Unit = {},
+    lastSleepTimerMinutes: Int = SleepTimerPreferencePolicy.DEFAULT_MINUTES,
 ) {
     val timerTick by timerTickFlow.collectAsStateWithLifecycle()
+    val rememberedMinutes = SleepTimerPreferencePolicy.normalizeMinutes(lastSleepTimerMinutes)
+    val menuPresets = remember(rememberedMinutes) {
+        SleepTimerPreferencePolicy.buildMenuPresets(rememberedMinutes)
+    }
     Box {
         val remainingMins = remember(sleepTimerMode, timerTick) {
             when (sleepTimerMode) {
@@ -944,19 +977,68 @@ private fun PlayerTimerPill(
             leadingIcon = StudioIcons.Bedtime,
             highlighted = sleepTimerMode != SleepTimerMode.Off,
             onClick = { onShowTimerMenuChange(true) },
+            onLongClick = {
+                if (sleepTimerMode == SleepTimerMode.Off) {
+                    onSetSleepTimerMinutes(rememberedMinutes)
+                } else {
+                    onCancelSleepTimer()
+                }
+            },
         )
         DropdownMenu(
             expanded = showTimerMenu,
             onDismissRequest = { onShowTimerMenuChange(false) },
             containerColor = StudioColors.SurfaceElevated,
         ) {
-            listOf(15, 30, 45, 60).forEach { mins ->
+            if (sleepTimerMode == SleepTimerMode.Off) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.player_timer_repeat_last, rememberedMinutes),
+                            color = StudioColors.Amber,
+                        )
+                    },
+                    onClick = {
+                        onSetSleepTimerMinutes(rememberedMinutes)
+                        onShowTimerMenuChange(false)
+                    },
+                )
+                StudioHairlineDivider()
+            } else if (sleepTimerMode is SleepTimerMode.Countdown) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = stringResource(R.string.player_timer_extend_five),
+                            color = StudioColors.Amber,
+                        )
+                    },
+                    onClick = {
+                        onExtendSleepTimerMinutes(SleepTimerPreferencePolicy.QUICK_EXTEND_MINUTES)
+                        onShowTimerMenuChange(false)
+                    },
+                )
+                StudioHairlineDivider()
+            }
+            menuPresets.forEach { mins ->
+                val isLastUsed = mins == rememberedMinutes
                 DropdownMenuItem(
                     text = {
                         Text(
                             text = stringResource(R.string.player_timer_minutes_option, mins),
-                            color = StudioColors.TextPrimary,
+                            color = if (isLastUsed) StudioColors.Amber else StudioColors.TextPrimary,
                         )
+                    },
+                    trailingIcon = if (isLastUsed) {
+                        {
+                            Icon(
+                                imageVector = Icons.Outlined.Check,
+                                contentDescription = null,
+                                tint = StudioColors.Amber,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    } else {
+                        null
                     },
                     onClick = {
                         onSetSleepTimerMinutes(mins)
@@ -999,7 +1081,15 @@ private fun PlayerTimerPill(
                 color = StudioColors.TextSecondary,
                 modifier = Modifier
                     .widthIn(max = 220.dp)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+            Text(
+                text = stringResource(R.string.player_timer_quick_hint, rememberedMinutes),
+                style = MaterialTheme.typography.labelSmall,
+                color = StudioColors.TextSecondary,
+                modifier = Modifier
+                    .widthIn(max = 220.dp)
+                    .padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
             )
         }
     }
@@ -1263,8 +1353,8 @@ private fun UnifiedInfoPane(
     var bookmarkTargetMs by remember { mutableLongStateOf(0L) }
     var bookmarkNoteInput by remember { mutableStateOf("") }
 
-    val qualityText = remember(state.liveMetadata) {
-        formatAudioQuality(state.liveMetadata)
+    val qualityText = remember(state.liveMetadata, state.isLiveRadio) {
+        formatAudioQuality(state.liveMetadata, isLiveRadio = state.isLiveRadio)
     }
 
     Column(
@@ -1451,20 +1541,40 @@ private fun UnifiedInfoPane(
 
             val noNotesText = stringResource(R.string.info_no_notes)
             val timestampAccentColor = StudioColors.Amber
+            val uriHandler = LocalUriHandler.current
+            val linkInteractionListener = remember(uriHandler) {
+                LinkInteractionListener { link ->
+                    if (link is LinkAnnotation.Url &&
+                        MediaSessionAccessPolicy.isAllowedShowNotesLink(link.url)
+                    ) {
+                        runCatching { uriHandler.openUri(link.url) }
+                    }
+                }
+            }
+            val baseHtmlAnnotated = remember(state.descriptionHtml, linkInteractionListener) {
+                if (state.descriptionHtml.isBlank()) {
+                    null
+                } else {
+                    runCatching {
+                        AnnotatedString.fromHtml(
+                            htmlString = state.descriptionHtml,
+                            linkInteractionListener = linkInteractionListener,
+                        )
+                    }.getOrElse { AnnotatedString(state.descriptionHtml) }
+                }
+            }
             val (parsedText, hasClickableTimestamps) = remember(
-                state.descriptionHtml,
+                baseHtmlAnnotated,
                 state.durationMs,
                 noNotesText,
                 timestampAccentColor,
                 onSeekTo,
             ) {
-                if (state.descriptionHtml.isBlank()) {
+                if (baseHtmlAnnotated == null) {
                     AnnotatedString(noNotesText) to false
                 } else {
-                    val base = runCatching { AnnotatedString.fromHtml(state.descriptionHtml) }
-                        .getOrElse { AnnotatedString(state.descriptionHtml) }
                     annotateClickableTimestamps(
-                        base = base,
+                        base = baseHtmlAnnotated,
                         accentColor = timestampAccentColor,
                         durationMs = state.durationMs,
                         onTimestampClick = onSeekTo,
@@ -1649,7 +1759,7 @@ private fun InfoDetailRow(
     }
 }
 
-private fun formatAudioQuality(meta: LiveStreamMetadata): String {
+private fun formatAudioQuality(meta: LiveStreamMetadata, isLiveRadio: Boolean = false): String {
     val parts = buildList {
         if (meta.codec.isNotBlank()) add(meta.codec)
         if (meta.bitrateKbps > 0) add("${meta.bitrateKbps} kbps")
@@ -1660,6 +1770,22 @@ private fun formatAudioQuality(meta: LiveStreamMetadata): String {
                 String.format(Locale.US, "%.1f kHz", meta.sampleRateHz / 1000.0)
             }
             add(formattedKhz)
+        }
+        if (isLiveRadio && isNotEmpty()) {
+            val tier = RadioAudioQuality.tierFor(
+                codec = meta.codec,
+                bitrateKbps = meta.bitrateKbps,
+                isHls = meta.streamUrl.contains(".m3u8", ignoreCase = true),
+            )
+            val tierLabel = when (tier) {
+                RadioQualityTier.LOSSLESS -> "Lossless"
+                RadioQualityTier.HIFI -> "Hi-Fi"
+                RadioQualityTier.HQ -> "HQ"
+                RadioQualityTier.STANDARD -> null
+            }
+            if (tierLabel != null) {
+                add(tierLabel)
+            }
         }
     }
     return parts.joinToString(" · ")

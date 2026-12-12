@@ -13,6 +13,8 @@ data class QueueEpisodeItem(
     @ColumnInfo(name = "queue_position") val queuePosition: Int,
     @Embedded val episode: EpisodeSummary,
     @ColumnInfo(name = "show_title") val showTitle: String,
+    @ColumnInfo(name = "skip_intro_sec") val skipIntroSec: Int = 0,
+    @ColumnInfo(name = "skip_outro_sec") val skipOutroSec: Int = 0,
 )
 
 @Dao
@@ -23,7 +25,9 @@ interface PlaybackQueueDao {
         SELECT q.position AS queue_position,
                e.id, e.subscription_id, e.title, e.audio_url, e.duration_ms, e.published_at,
                e.artwork_url, e.playback_position_ms, e.is_played,
-               s.title AS show_title
+               s.title AS show_title,
+               s.skip_intro_sec AS skip_intro_sec,
+               s.skip_outro_sec AS skip_outro_sec
         FROM playback_queue q
         INNER JOIN episodes e ON q.episode_id = e.id
         INNER JOIN subscriptions s ON e.subscription_id = s.id
@@ -37,7 +41,9 @@ interface PlaybackQueueDao {
         SELECT q.position AS queue_position,
                e.id, e.subscription_id, e.title, e.audio_url, e.duration_ms, e.published_at,
                e.artwork_url, e.playback_position_ms, e.is_played,
-               s.title AS show_title
+               s.title AS show_title,
+               s.skip_intro_sec AS skip_intro_sec,
+               s.skip_outro_sec AS skip_outro_sec
         FROM playback_queue q
         INNER JOIN episodes e ON q.episode_id = e.id
         INNER JOIN subscriptions s ON e.subscription_id = s.id

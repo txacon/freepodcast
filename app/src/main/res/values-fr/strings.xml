@@ -112,7 +112,6 @@
     <string name="error_invalid_http_url">L\'URL doit commencer par http:// ou https://</string>
     <string name="dialog_export_title">Exporter OPML</string>
     <string name="export_empty_message">Vous n\'êtes abonné à aucun podcast à exporter.</string>
-    <string name="export_choose_method">Choisissez comment exporter vos abonnements :</string>
     <string name="export_save_downloads">Enregistrer dans Téléchargements</string>
     <string name="export_share_file">Partager le fichier OPML</string>
     <string name="export_choose_folder">Choisir un dossier</string>
@@ -174,32 +173,23 @@
     <string name="msg_no_downloads_to_clear">Aucun téléchargement à vider</string>
     <string name="msg_subscription_added">Abonnement ajouté</string>
     <string name="msg_already_subscribed">Déjà abonné</string>
-    <string name="msg_rss_error">Erreur lors de l\'ajout du flux RSS</string>
     <string name="msg_radio_added">Station ajoutée</string>
     <string name="msg_radio_already_subscribed">Déjà abonné à cette station</string>
     <string name="msg_radio_subscribed">Station ajoutée aux abonnements</string>
     <string name="msg_radio_unsubscribed">Station retirée des abonnements</string>
     <string name="msg_feed_updated">Flux actualisé</string>
     <string name="msg_new_episodes_count">%1$d nouveaux épisodes</string>
-    <string name="msg_feed_refresh_error">Erreur d\'actualisation du flux</string>
-    <string name="msg_opml_open_error">Impossible d\'ouvrir le fichier OPML</string>
     <string name="msg_opml_imported">%1$d abonnements importés</string>
     <string name="msg_opml_saved">OPML enregistré dans %1$s</string>
-    <string name="msg_opml_save_error">Impossible d\'enregistrer le fichier OPML</string>
     <string name="msg_opml_exported">Liste OPML exportée</string>
     <string name="msg_alarm_exported">Enregistré dans Alarmes (%1$s)</string>
     <string name="msg_alarm_export_error">Impossible d\'enregistrer dans Alarmes</string>
-    <string name="msg_playback_error">Erreur de lecture (%1$s)</string>
     <string name="msg_voice_no_match">Aucun podcast ni radio trouvé pour « %1$s »</string>
     <string name="msg_bookmark_saved">Signet enregistré</string>
     <string name="msg_bookmark_deleted">Signet supprimé</string>
 
     <!-- MediaLibrary browser node titles -->
-    <string name="library_root_title">FreePodcast</string>
     <string name="library_recent_title">Nouveaux épisodes</string>
-    <string name="library_podcasts_title">Podcasts</string>
-    <string name="library_radios_title">Radio en direct</string>
-    <string name="library_queue_title">File</string>
 
     <!-- Settings & plain-language optimization help -->
     <string name="action_settings">Paramètres</string>
@@ -256,7 +246,6 @@
     <string name="settings_auto_backup_off">Désactivée</string>
     <string name="settings_auto_backup_weekly">Hebdo</string>
     <string name="settings_auto_backup_daily">Quotidienne</string>
-    <string name="settings_auto_backup_last">Dernière sauvegarde automatique : %1$s</string>
     <string name="settings_auto_backup_pending">Prête · S\'enregistre automatiquement quand le téléphone est au repos</string>
 
     <string name="settings_theme_title">Thème</string>
@@ -273,7 +262,6 @@
     <string name="msg_language_settings_hint">Modifiez la langue du système dans les Paramètres Android pour changer la langue de l\'application.</string>
     <string name="msg_backup_saved">Sauvegarde enregistrée dans %1$s</string>
     <string name="msg_backup_restored">Sauvegarde restaurée (%1$d émissions)</string>
-    <string name="msg_backup_error">Impossible de traiter le fichier de sauvegarde</string>
 
     <!-- Home screen widget -->
     <string name="widget_empty_title">FreePodcast</string>
@@ -314,8 +302,6 @@
     <string name="settings_auto_backup_none">Aucune sauvegarde cloud créée</string>
     <string name="settings_auto_backup_now">Mettre à jour</string>
     <string name="msg_auto_backup_updated">Sauvegarde cloud mise à jour</string>
-    <string name="notif_timer_minutes">⏱ %1$d min</string>
-    <string name="notif_timer_end_of_episode">⏱ Fin d\'ép.</string>
 
     <!-- Wave 2A: Layouts, audiobooks, private feeds, downloads, battery guard &amp; diagnostics -->
     <string name="date_today">Aujourd\'hui</string>
@@ -341,8 +327,8 @@
     <string name="explore_cached_refreshing">Liste en cache · actualisation de %1$s…</string>
     <string name="section_audiobooks">Livres audio</string>
     <string name="radio_quality_all">Toute qualité</string>
-    <string name="radio_quality_hq">HQ ≥128k</string>
-    <string name="radio_quality_hifi">Hi-Fi ≥192k</string>
+    <string name="radio_quality_hq">Haute qualité (HQ)</string>
+    <string name="radio_quality_hifi">Hi-Fi / Sans perte</string>
     <string name="radio_quality_modern">AAC / HLS</string>
     <string name="audiobook_chapters_count">%1$d chapitres</string>
     <string name="msg_audiobook_subscribed">Livre audio ajouté : %1$s</string>
@@ -397,9 +383,36 @@
     <string name="content_languages_help">Filtre podcasts, livres audio et radios d\'info selon vos langues. Les radios musicales restent accessibles du monde entier.</string>
     <string name="content_languages_all">Toutes les langues</string>
     <string name="content_languages_all_short">Toutes</string>
-    <string name="content_languages_action">Filtrer par langue</string>
     <string name="explore_empty_for_languages">Aucun résultat trouvé pour les langues sélectionnées (%1$s).</string>
     <string name="explore_search_all_languages">Rechercher dans toutes les langues</string>
     <string name="explore_showing_all_languages_temp">Affichage des résultats dans toutes les langues pour cette recherche</string>
     <string name="settings_content_languages_title">Langues de contenu préférées</string>
+    <string name="explore_pull_to_load_more">Tirez vers le haut pour charger plus</string>
+    <string name="explore_release_to_load_more">Relâchez pour charger plus</string>
+    <string name="explore_loading_more">Chargement de plus de résultats…</string>
+    <string name="explore_no_more_results">Aucun autre résultat</string>
+    <string name="preview_load_more_episodes">Charger plus d\'épisodes</string>
+    <string name="home_continue_listening">Continuer l\'écoute</string>
+    <string name="action_search_library">Rechercher dans la bibliothèque</string>
+    <string name="local_search_hint">Rechercher abonnements et épisodes…</string>
+    <string name="local_search_section_subscriptions">Abonnements</string>
+    <string name="local_search_section_episodes">Épisodes</string>
+    <string name="local_search_empty_prompt">Saisissez au moins 2 caractères pour rechercher hors ligne dans votre bibliothèque.</string>
+    <string name="local_search_no_results">Aucun résultat dans votre bibliothèque.</string>
+    <string name="action_mark_played">Marquer comme écouté</string>
+    <string name="action_mark_unplayed">Marquer comme non écouté</string>
+    <string name="msg_marked_played">Marqué comme écouté</string>
+    <string name="msg_marked_unplayed">Marqué comme non écouté</string>
+    <string name="action_delete_history_item">Retirer de l\'historique</string>
+    <string name="label_skip_intro_outro">Passer intro/fin</string>
+    <string name="label_skip_intro_outro_active">Passer %1$ds / %2$ds</string>
+    <string name="dialog_skip_intro_outro_title">Passer l\'intro et la fin</string>
+    <string name="dialog_skip_intro_outro_subtitle">Appliqué automatiquement aux épisodes de cette émission. Aucun impact sur la batterie.</string>
+    <string name="label_skip_intro">Passer l\'intro (début)</string>
+    <string name="label_skip_outro">Passer la fin (clôture)</string>
+    <string name="label_skip_off">Non</string>
+    <string name="label_skip_seconds_short">%1$ds</string>
+    <string name="player_timer_repeat_last">Répéter le dernier (%1$d min)</string>
+    <string name="player_timer_extend_five">+5 min</string>
+    <string name="player_timer_quick_hint">Astuce : appuyez longuement sur le minuteur pour activer %1$d min.</string>
 </resources>

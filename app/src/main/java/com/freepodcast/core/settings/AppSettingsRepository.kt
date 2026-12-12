@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.freepodcast.data.worker.AutoBackupWorker
 import com.freepodcast.data.worker.FeedSyncWorker
+import com.freepodcast.playback.SleepTimerPreferencePolicy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,6 +60,7 @@ data class AppSettings(
     val oemBatteryBannerDismissed: Boolean = false,
     val contentLanguages: Set<String> = emptySet(),
     val useAllContentLanguages: Boolean = false,
+    val lastSleepTimerMinutes: Int = SleepTimerPreferencePolicy.DEFAULT_MINUTES,
 ) {
     fun effectiveContentLanguages(
         defaultDeviceLang: String = Locale.getDefault().language,
@@ -223,6 +225,11 @@ class AppSettingsRepository private constructor(context: Context) {
         updateSettings { it.copy(useAllContentLanguages = enabled) }
     }
 
+    fun setLastSleepTimerMinutes(minutes: Int) {
+        val normalized = SleepTimerPreferencePolicy.normalizeMinutes(minutes)
+        updateSettings { it.copy(lastSleepTimerMinutes = normalized) }
+    }
+
     private inline fun updateSettings(transform: (AppSettings) -> AppSettings): AppSettings {
         return synchronized(updateLock) {
             val current = _settings.value
@@ -308,6 +315,9 @@ class AppSettingsRepository private constructor(context: Context) {
                 KEY_USE_ALL_CONTENT_LANGUAGES,
                 defaults.useAllContentLanguages,
             ),
+            lastSleepTimerMinutes = SleepTimerPreferencePolicy.normalizeMinutes(
+                prefs.getInt(KEY_LAST_SLEEP_TIMER_MINUTES, defaults.lastSleepTimerMinutes),
+            ),
         )
     }
 
@@ -334,6 +344,7 @@ class AppSettingsRepository private constructor(context: Context) {
                 settings.contentLanguages.sorted().joinToString(","),
             )
             .putBoolean(KEY_USE_ALL_CONTENT_LANGUAGES, settings.useAllContentLanguages)
+            .putInt(KEY_LAST_SLEEP_TIMER_MINUTES, settings.lastSleepTimerMinutes)
             .apply()
     }
 
@@ -377,6 +388,7 @@ class AppSettingsRepository private constructor(context: Context) {
         private const val KEY_OEM_BATTERY_BANNER_DISMISSED = "oem_battery_banner_dismissed"
         private const val KEY_CONTENT_LANGUAGES = "content_languages"
         private const val KEY_USE_ALL_CONTENT_LANGUAGES = "use_all_content_languages"
+        private const val KEY_LAST_SLEEP_TIMER_MINUTES = "last_sleep_timer_minutes"
 
         private const val MIN_SEEK_SECONDS = 5
         private const val MAX_SEEK_SECONDS = 120

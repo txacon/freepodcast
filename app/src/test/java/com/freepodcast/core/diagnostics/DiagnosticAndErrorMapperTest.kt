@@ -28,21 +28,23 @@ class DiagnosticAndErrorMapperTest {
             "https://www.patreon.com/rss/MyPrivateShow?auth=AbCdEfGhIjKlMnOpQrStUvWxYz123456&format=rss"
         val patreonSanitized = DiagnosticLogBuffer.sanitize(patreonUrl)
         assertEquals(
-            "https://www.patreon.com/rss/MyPrivateShow?auth=[REDACTED]&format=rss",
+            "https://www.patreon.com/[redacted]",
             patreonSanitized,
         )
+        assertFalse(patreonSanitized.contains("MyPrivateShow"))
+        assertFalse(patreonSanitized.contains("AbCdEfGhIjKlMnOpQrStUvWxYz123456"))
 
         val substackQueryUrl =
             "https://example.substack.com/feed?token=secretTokenValue99&utm_source=app"
         assertEquals(
-            "https://example.substack.com/feed?token=[REDACTED]&utm_source=app",
+            "https://example.substack.com/[redacted]",
             DiagnosticLogBuffer.sanitize(substackQueryUrl),
         )
 
         val substackPathUrl =
             "https://api.substack.com/feed/podcast/123456/private/a1b2c3d4e5f6g7h8i9j0k1l2m3n4.rss"
         assertEquals(
-            "https://api.substack.com/feed/podcast/123456/private/[TOKEN].rss",
+            "https://api.substack.com/[redacted]",
             DiagnosticLogBuffer.sanitize(substackPathUrl),
         )
     }
@@ -50,10 +52,26 @@ class DiagnosticAndErrorMapperTest {
     @Test
     fun sanitize_redactsBasicAuthUrlsWithoutCorruptingHostOrTurningIntoEmail() {
         val raw = "Failed to fetch https://alice:superSecretPass@feeds.example.com/private/feed.xml"
+        val sanitized = DiagnosticLogBuffer.sanitize(raw)
         assertEquals(
-            "Failed to fetch https://[REDACTED]@feeds.example.com/private/feed.xml",
-            DiagnosticLogBuffer.sanitize(raw),
+            "Failed to fetch https://feeds.example.com/[redacted]",
+            sanitized,
         )
+        assertFalse(sanitized.contains("alice"))
+        assertFalse(sanitized.contains("superSecretPass"))
+        assertFalse(sanitized.contains("feed.xml"))
+    }
+
+    @Test
+    fun sanitize_redactsHttpUrlPathTokensAndUserInfo() {
+        val raw = "Failed syncing https://user:pass@private.example.com/secret_slug_1234/rss?token=xyz"
+        val sanitized = DiagnosticLogBuffer.sanitize(raw)
+
+        assertEquals("Failed syncing https://private.example.com/[redacted]", sanitized)
+        assertFalse(sanitized.contains("user"))
+        assertFalse(sanitized.contains("pass"))
+        assertFalse(sanitized.contains("secret_slug_1234"))
+        assertFalse(sanitized.contains("xyz"))
     }
 
     @Test
@@ -74,21 +92,26 @@ class DiagnosticAndErrorMapperTest {
             "jwt",
         )
         for (key in keys) {
-            val url = "https://feeds.example.com/rss?page=2&$key=mySecret123&limit=10"
+            val url = "podcast://feeds.example.com/rss?page=2&$key=mySecret123&limit=10"
             val sanitized = DiagnosticLogBuffer.sanitize(url)
             assertEquals(
-                "https://feeds.example.com/rss?page=2&$key=[REDACTED]&limit=10",
+                "podcast://feeds.example.com/rss?page=2&$key=[REDACTED]&limit=10",
                 sanitized,
             )
         }
         // Uppercase key names should also be redacted
         assertEquals(
-            "https://feeds.example.com/rss?API_KEY=[REDACTED]",
-            DiagnosticLogBuffer.sanitize("https://feeds.example.com/rss?API_KEY=xyz987"),
+            "podcast://feeds.example.com/rss?API_KEY=[REDACTED]",
+            DiagnosticLogBuffer.sanitize("podcast://feeds.example.com/rss?API_KEY=xyz987"),
         )
-        // Partial word matches like monkey=1 must NOT be redacted
+        // Partial word matches like monkey=1 must NOT be redacted on non-HTTP strings
         assertEquals(
-            "https://feeds.example.com/rss?monkey=1&author=Jane",
+            "podcast://feeds.example.com/rss?monkey=1&author=Jane",
+            DiagnosticLogBuffer.sanitize("podcast://feeds.example.com/rss?monkey=1&author=Jane"),
+        )
+        // HTTP/HTTPS URLs strip query strings and paths entirely down to host
+        assertEquals(
+            "https://feeds.example.com/[redacted]",
             DiagnosticLogBuffer.sanitize("https://feeds.example.com/rss?monkey=1&author=Jane"),
         )
     }
@@ -114,11 +137,11 @@ class DiagnosticAndErrorMapperTest {
         val lettersOnlySlug = "this-is-a-very-long-podcast-episode-slug-without-digits"
         val digitsOnlyId = "123456789012345678901234567890"
 
-        val input = "https://cdn.example.com/$lettersOnlySlug/$digitsOnlyId/$mixedToken/audio.mp3"
+        val input = "Media error at $lettersOnlySlug/$digitsOnlyId/$mixedToken/audio.mp3"
         val sanitized = DiagnosticLogBuffer.sanitize(input)
 
         assertEquals(
-            "https://cdn.example.com/$lettersOnlySlug/$digitsOnlyId/[TOKEN]/audio.mp3",
+            "Media error at $lettersOnlySlug/$digitsOnlyId/[TOKEN]/audio.mp3",
             sanitized,
         )
     }
@@ -176,9 +199,11 @@ class DiagnosticAndErrorMapperTest {
         assertTrue(report.contains("HardwareOffload: true"))
         assertTrue(report.contains("Events (2):"))
         assertTrue(report.contains("SYNC/HTTP_403"))
-        assertTrue(report.contains("https://[REDACTED]@host.com/rss?auth=[REDACTED]"))
+        assertTrue(report.contains("https://host.com/[redacted]"))
         assertTrue(report.contains("[EMAIL]"))
         assertTrue(report.contains("[LOCAL_PATH]"))
+        assertFalse(report.contains("user"))
+        assertFalse(report.contains("pw"))
         assertFalse(report.contains("secret99"))
         assertFalse(report.contains("a@b.com"))
         assertFalse(report.contains("/storage/emulated/0"))

@@ -26,6 +26,7 @@ enum class DownloadStatus {
     indices = [
         Index(value = ["status", "downloaded_at"]),
         Index(value = ["system_download_id"]),
+        Index(value = ["status", "system_download_id"]),
     ],
 )
 data class DownloadEntity(

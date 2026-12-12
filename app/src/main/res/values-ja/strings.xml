@@ -112,7 +112,6 @@
     <string name="error_invalid_http_url">URLは http:// または https:// で始まる必要があります</string>
     <string name="dialog_export_title">OPMLをエクスポート</string>
     <string name="export_empty_message">エクスポートできる登録済みポッドキャストがありません。</string>
-    <string name="export_choose_method">エクスポート方法を選択してください：</string>
     <string name="export_save_downloads">ダウンロードに保存</string>
     <string name="export_share_file">OPMLファイルを共有</string>
     <string name="export_choose_folder">フォルダを手動で選択</string>
@@ -174,32 +173,23 @@
     <string name="msg_no_downloads_to_clear">削除するダウンロードがありません</string>
     <string name="msg_subscription_added">登録を追加しました</string>
     <string name="msg_already_subscribed">すでに登録済みです</string>
-    <string name="msg_rss_error">RSSフィードの追加に失敗しました</string>
     <string name="msg_radio_added">ラジオ局を追加しました</string>
     <string name="msg_radio_already_subscribed">この局はすでに登録済みです</string>
     <string name="msg_radio_subscribed">登録リストに追加しました</string>
     <string name="msg_radio_unsubscribed">登録リストから削除しました</string>
     <string name="msg_feed_updated">フィードを更新しました</string>
     <string name="msg_new_episodes_count">%1$d件の新着エピソード</string>
-    <string name="msg_feed_refresh_error">フィードの更新に失敗しました</string>
-    <string name="msg_opml_open_error">OPMLファイルを開けませんでした</string>
     <string name="msg_opml_imported">%1$d件の登録をインポートしました</string>
     <string name="msg_opml_saved">OPMLを %1$s に保存しました</string>
-    <string name="msg_opml_save_error">OPMLファイルを保存できませんでした</string>
     <string name="msg_opml_exported">OPMLリストをエクスポートしました</string>
     <string name="msg_alarm_exported">アラームに保存しました (%1$s)</string>
     <string name="msg_alarm_export_error">アラームに保存できませんでした</string>
-    <string name="msg_playback_error">再生エラー (%1$s)</string>
     <string name="msg_voice_no_match">「%1$s」に一致する番組やラジオが見つかりません</string>
     <string name="msg_bookmark_saved">ブックマークを保存しました</string>
     <string name="msg_bookmark_deleted">ブックマークを削除しました</string>
 
     <!-- MediaLibrary browser node titles -->
-    <string name="library_root_title">FreePodcast</string>
     <string name="library_recent_title">新着エピソード</string>
-    <string name="library_podcasts_title">ポッドキャスト</string>
-    <string name="library_radios_title">ライブ配信</string>
-    <string name="library_queue_title">キュー</string>
 
     <!-- Settings & plain-language optimization help -->
     <string name="action_settings">設定</string>
@@ -256,7 +246,6 @@
     <string name="settings_auto_backup_off">オフ</string>
     <string name="settings_auto_backup_weekly">毎週</string>
     <string name="settings_auto_backup_daily">毎日</string>
-    <string name="settings_auto_backup_last">前回の自動バックアップ: %1$s</string>
     <string name="settings_auto_backup_pending">準備完了 · 端末の待機中に自動保存されます</string>
 
     <string name="settings_theme_title">テーマ</string>
@@ -273,7 +262,6 @@
     <string name="msg_language_settings_hint">アプリの言語を変更するには、Androidの設定でシステム言語を変更してください。</string>
     <string name="msg_backup_saved">バックアップを %1$s に保存しました</string>
     <string name="msg_backup_restored">バックアップを復元しました (%1$d 番組)</string>
-    <string name="msg_backup_error">バックアップファイルを処理できませんでした</string>
 
     <!-- Home screen widget -->
     <string name="widget_empty_title">FreePodcast</string>
@@ -314,8 +302,6 @@
     <string name="settings_auto_backup_none">クラウドバックアップはまだありません</string>
     <string name="settings_auto_backup_now">今すぐ更新</string>
     <string name="msg_auto_backup_updated">クラウドバックアップを更新しました</string>
-    <string name="notif_timer_minutes">⏱ %1$d分</string>
-    <string name="notif_timer_end_of_episode">⏱ エピソード終了時</string>
 
     <!-- Wave 2A: Layouts, audiobooks, private feeds, downloads, battery guard &amp; diagnostics -->
     <string name="date_today">今日</string>
@@ -341,8 +327,8 @@
     <string name="explore_cached_refreshing">キャッシュを表示中 · %1$s を更新中…</string>
     <string name="section_audiobooks">オーディオブック</string>
     <string name="radio_quality_all">すべての音質</string>
-    <string name="radio_quality_hq">HQ ≥128k</string>
-    <string name="radio_quality_hifi">Hi-Fi ≥192k</string>
+    <string name="radio_quality_hq">高音質 (HQ)</string>
+    <string name="radio_quality_hifi">Hi-Fi / ロスレス</string>
     <string name="radio_quality_modern">AAC / HLS</string>
     <string name="audiobook_chapters_count">%1$d チャプター</string>
     <string name="msg_audiobook_subscribed">オーディオブックを追加: %1$s</string>
@@ -397,9 +383,36 @@
     <string name="content_languages_help">ポッドキャスト・オーディオブック・ニュースラジオを言語で絞り込みます。音楽ラジオは世界中の局がそのまま聴けます。</string>
     <string name="content_languages_all">すべての言語</string>
     <string name="content_languages_all_short">すべて</string>
-    <string name="content_languages_action">言語で絞り込む</string>
     <string name="explore_empty_for_languages">選択した言語（%1$s）の結果は見つかりませんでした。</string>
     <string name="explore_search_all_languages">すべての言語で検索</string>
     <string name="explore_showing_all_languages_temp">この検索ではすべての言語の結果を表示しています</string>
     <string name="settings_content_languages_title">優先するコンテンツの言語</string>
+    <string name="explore_pull_to_load_more">上に引いてさらに読み込む</string>
+    <string name="explore_release_to_load_more">離してさらに読み込む</string>
+    <string name="explore_loading_more">さらに結果を読み込み中…</string>
+    <string name="explore_no_more_results">これ以上の結果はありません</string>
+    <string name="preview_load_more_episodes">さらにエピソードを読み込む</string>
+    <string name="home_continue_listening">再生を続ける</string>
+    <string name="action_search_library">ライブラリ内を検索</string>
+    <string name="local_search_hint">登録番組やエピソードを検索…</string>
+    <string name="local_search_section_subscriptions">登録番組</string>
+    <string name="local_search_section_episodes">エピソード</string>
+    <string name="local_search_empty_prompt">ライブラリ内をオフライン検索するには2文字以上入力してください。</string>
+    <string name="local_search_no_results">ライブラリ内に一致する項目はありません。</string>
+    <string name="action_mark_played">再生済みにする</string>
+    <string name="action_mark_unplayed">未再生にする</string>
+    <string name="msg_marked_played">再生済みにしました</string>
+    <string name="msg_marked_unplayed">未再生にしました</string>
+    <string name="action_delete_history_item">履歴から削除</string>
+    <string name="label_skip_intro_outro">イントロ/アウトロをスキップ</string>
+    <string name="label_skip_intro_outro_active">スキップ %1$ds / %2$ds</string>
+    <string name="dialog_skip_intro_outro_title">イントロとアウトロをスキップ</string>
+    <string name="dialog_skip_intro_outro_subtitle">この番組のエピソードに自動適用されます。バッテリー消費への影響はありません。</string>
+    <string name="label_skip_intro">イントロをスキップ（冒頭）</string>
+    <string name="label_skip_outro">アウトロをスキップ（末尾）</string>
+    <string name="label_skip_off">オフ</string>
+    <string name="label_skip_seconds_short">%1$ds</string>
+    <string name="player_timer_repeat_last">前回を繰り返す（%1$d分）</string>
+    <string name="player_timer_extend_five">+5分</string>
+    <string name="player_timer_quick_hint">ヒント：タイマーを長押しすると%1$d分を切り替えられます。</string>
 </resources>
