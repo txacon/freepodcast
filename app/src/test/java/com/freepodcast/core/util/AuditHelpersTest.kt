@@ -62,10 +62,6 @@ class AuditHelpersTest {
             "http://example.com/rss",
             DeepLinkParser.normalizeFeedDeepLink("feed:http:/example.com/rss"),
         )
-        assertEquals(
-            "https://user:pass@example.com/rss",
-            DeepLinkParser.normalizeFeedDeepLink("pcast://user:pass@example.com/rss"),
-        )
     }
 
     @Test
@@ -80,6 +76,7 @@ class AuditHelpersTest {
         assertNull(DeepLinkParser.normalizeFeedDeepLink("pcast://http:///"))
         assertNull(DeepLinkParser.normalizeFeedDeepLink("pcast://nodot/rss"))
         assertNull(DeepLinkParser.normalizeFeedDeepLink("feed://localhost/rss"))
+        assertNull(DeepLinkParser.normalizeFeedDeepLink("pcast://user:pass@example.com/rss"))
         assertNull(DeepLinkParser.normalizeFeedDeepLink("https://example.com/rss"))
         assertNull(DeepLinkParser.normalizeFeedDeepLink("freepodcast://shortcut/resume"))
         assertNull(DeepLinkParser.normalizeFeedDeepLink("pcast://bad host.com/rss"))

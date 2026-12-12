@@ -112,7 +112,6 @@
     <string name="error_invalid_http_url">L\'URL deve iniziare con http:// o https://</string>
     <string name="dialog_export_title">Esporta OPML</string>
     <string name="export_empty_message">Non sei iscritto ad alcun podcast da esportare.</string>
-    <string name="export_choose_method">Scegli come esportare le iscrizioni:</string>
     <string name="export_save_downloads">Salva in Download</string>
     <string name="export_share_file">Condividi file OPML</string>
     <string name="export_choose_folder">Scegli cartella</string>
@@ -174,32 +173,23 @@
     <string name="msg_no_downloads_to_clear">Nessun download da svuotare</string>
     <string name="msg_subscription_added">Iscrizione aggiunta</string>
     <string name="msg_already_subscribed">Già iscritto</string>
-    <string name="msg_rss_error">Errore nell\'aggiunta del feed RSS</string>
     <string name="msg_radio_added">Stazione aggiunta</string>
     <string name="msg_radio_already_subscribed">Sei già iscritto a questa stazione</string>
     <string name="msg_radio_subscribed">Stazione aggiunta alle iscrizioni</string>
     <string name="msg_radio_unsubscribed">Stazione rimossa dalle iscrizioni</string>
     <string name="msg_feed_updated">Feed aggiornato</string>
     <string name="msg_new_episodes_count">%1$d nuovi episodi</string>
-    <string name="msg_feed_refresh_error">Errore nell\'aggiornamento del feed</string>
-    <string name="msg_opml_open_error">Impossibile aprire il file OPML</string>
     <string name="msg_opml_imported">%1$d iscrizioni importate</string>
     <string name="msg_opml_saved">OPML salvato in %1$s</string>
-    <string name="msg_opml_save_error">Impossibile salvare il file OPML</string>
     <string name="msg_opml_exported">Elenco OPML esportato</string>
     <string name="msg_alarm_exported">Salvato in Sveglie (%1$s)</string>
     <string name="msg_alarm_export_error">Impossibile salvare in Sveglie</string>
-    <string name="msg_playback_error">Errore di riproduzione (%1$s)</string>
     <string name="msg_voice_no_match">Nessun podcast o radio trovato per «%1$s»</string>
     <string name="msg_bookmark_saved">Segnalibro salvato</string>
     <string name="msg_bookmark_deleted">Segnalibro rimosso</string>
 
     <!-- MediaLibrary browser node titles -->
-    <string name="library_root_title">FreePodcast</string>
     <string name="library_recent_title">Nuovi episodi</string>
-    <string name="library_podcasts_title">Podcast</string>
-    <string name="library_radios_title">Radio in diretta</string>
-    <string name="library_queue_title">Coda</string>
 
     <!-- Settings & plain-language optimization help -->
     <string name="action_settings">Impostazioni</string>
@@ -256,7 +246,6 @@
     <string name="settings_auto_backup_off">Disattivato</string>
     <string name="settings_auto_backup_weekly">Settimanale</string>
     <string name="settings_auto_backup_daily">Giornaliero</string>
-    <string name="settings_auto_backup_last">Ultimo backup automatico: %1$s</string>
     <string name="settings_auto_backup_pending">Pronto · Salva automaticamente quando il telefono è a riposo</string>
 
     <string name="settings_theme_title">Tema</string>
@@ -273,7 +262,6 @@
     <string name="msg_language_settings_hint">Cambia la lingua di sistema nelle Impostazioni Android per aggiornare la lingua dell\'app.</string>
     <string name="msg_backup_saved">Backup salvato in %1$s</string>
     <string name="msg_backup_restored">Backup ripristinato (%1$d programmi)</string>
-    <string name="msg_backup_error">Impossibile elaborare il file di backup</string>
 
     <!-- Home screen widget -->
     <string name="widget_empty_title">FreePodcast</string>
@@ -314,8 +302,6 @@
     <string name="settings_auto_backup_none">Nessun backup cloud ancora creato</string>
     <string name="settings_auto_backup_now">Aggiorna ora</string>
     <string name="msg_auto_backup_updated">Backup cloud aggiornato</string>
-    <string name="notif_timer_minutes">⏱ %1$d min</string>
-    <string name="notif_timer_end_of_episode">⏱ Fine ep.</string>
 
     <!-- Wave 2A: Layouts, audiobooks, private feeds, downloads, battery guard &amp; diagnostics -->
     <string name="date_today">Oggi</string>
@@ -397,7 +383,6 @@
     <string name="content_languages_help">Filtra podcast, audiolibri e radio di notizie in base alle tue lingue. Le radio musicali restano disponibili da tutto il mondo.</string>
     <string name="content_languages_all">Tutte le lingue</string>
     <string name="content_languages_all_short">Tutte</string>
-    <string name="content_languages_action">Filtra per lingua</string>
     <string name="explore_empty_for_languages">Nessun risultato trovato per le lingue selezionate (%1$s).</string>
     <string name="explore_search_all_languages">Cerca in tutte le lingue</string>
     <string name="explore_showing_all_languages_temp">Risultati mostrati in tutte le lingue per questa ricerca</string>

@@ -37,6 +37,7 @@ object RssFeedParser {
 
     private const val STREAM_BUFFER_BYTES = 32 * 1024
     private const val TRUNCATION_LOOKAHEAD_CHARS = 512
+    private const val MAX_META_FIELD_CHARS = 2_048
 
     private enum class StreamOrderState {
         DIRECT,
@@ -111,6 +112,7 @@ object RssFeedParser {
             isNamespaceAware = true
         }.newPullParser()
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, true)
+        runCatching { parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false) }
         parser.setInput(inputStream, null)
         return parser
     }
@@ -226,7 +228,7 @@ object RssFeedParser {
             if (parser.eventType != XmlPullParser.START_TAG) continue
             val ns = parser.namespace
             when (parser.name) {
-                "title" -> if (ns.isEmpty()) title = readText(parser, scratchSb) else skip(parser)
+                "title" -> if (ns.isEmpty()) title = readText(parser, scratchSb, MAX_META_FIELD_CHARS) else skip(parser)
                 "description" -> {
                     if (ns.isEmpty()) {
                         description = readText(parser, scratchSb, options.maxDescriptionChars)
@@ -236,12 +238,12 @@ object RssFeedParser {
                 }
                 "link" -> {
                     if (ns.isEmpty()) {
-                        websiteUrl = readText(parser, scratchSb).ifBlank { null }
+                        websiteUrl = readText(parser, scratchSb, MAX_META_FIELD_CHARS).ifBlank { null }
                     } else {
                         skip(parser)
                     }
                 }
-                "author" -> if (ns == NS_ITUNES) author = readText(parser, scratchSb) else skip(parser)
+                "author" -> if (ns == NS_ITUNES) author = readText(parser, scratchSb, MAX_META_FIELD_CHARS) else skip(parser)
                 "image" -> {
                     when (ns) {
                         NS_ITUNES -> {
@@ -377,7 +379,7 @@ object RssFeedParser {
         while (parser.next() != XmlPullParser.END_TAG) {
             if (parser.eventType != XmlPullParser.START_TAG) continue
             if (parser.name == "url") {
-                url = readText(parser, scratchSb)
+                url = readText(parser, scratchSb, MAX_META_FIELD_CHARS)
             } else {
                 skip(parser)
             }
@@ -407,8 +409,8 @@ object RssFeedParser {
             if (parser.eventType != XmlPullParser.START_TAG) continue
             val ns = parser.namespace
             when (parser.name) {
-                "title" -> if (ns.isEmpty()) title = readText(parser, scratchSb) else skip(parser)
-                "guid" -> if (ns.isEmpty()) guid = readText(parser, scratchSb) else skip(parser)
+                "title" -> if (ns.isEmpty()) title = readText(parser, scratchSb, MAX_META_FIELD_CHARS) else skip(parser)
+                "guid" -> if (ns.isEmpty()) guid = readText(parser, scratchSb, MAX_META_FIELD_CHARS) else skip(parser)
                 "description" -> {
                     if (ns.isEmpty() && options.includeDescription && contentEncoded.isNullOrBlank()) {
                         description = readText(parser, scratchSb, options.maxDescriptionChars)
@@ -429,14 +431,14 @@ object RssFeedParser {
                 }
                 "pubDate" -> {
                     if (ns.isEmpty()) {
-                        publishedAt = parsePubDate(readText(parser, scratchSb))
+                        publishedAt = parsePubDate(readText(parser, scratchSb, MAX_META_FIELD_CHARS))
                     } else {
                         skip(parser)
                     }
                 }
                 "duration" -> {
                     if (ns == NS_ITUNES) {
-                        durationMs = parseDurationMs(readText(parser, scratchSb))
+                        durationMs = parseDurationMs(readText(parser, scratchSb, MAX_META_FIELD_CHARS))
                     } else {
                         skip(parser)
                     }

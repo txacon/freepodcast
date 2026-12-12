@@ -435,14 +435,21 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 if (showContinueListening) {
-                    item(key = "continue_listening_strip") {
+                    item(
+                        key = "continue_listening_strip",
+                        contentType = "continue_listening",
+                    ) {
                         ContinueListeningSection(
                             episodes = continueListeningEpisodes,
                             onPlayEpisode = onPlayEpisode,
                         )
                     }
                 }
-                items(displayedSubscriptions, key = { it.id }) { sub ->
+                items(
+                    items = displayedSubscriptions,
+                    key = { it.id },
+                    contentType = { "subscription_row" },
+                ) { sub ->
                     val isDragged = isReorderMode && draggedId == sub.id
                     var rowHeightPx by remember(sub.id) { mutableFloatStateOf(0f) }
                     val dragHandleModifier = if (isReorderMode) {
@@ -542,6 +549,7 @@ fun HomeScreen(
                     item(
                         key = "continue_listening_strip",
                         span = { GridItemSpan(maxLineSpan) },
+                        contentType = "continue_listening",
                     ) {
                         ContinueListeningSection(
                             episodes = continueListeningEpisodes,
@@ -549,7 +557,11 @@ fun HomeScreen(
                         )
                     }
                 }
-                items(displayedSubscriptions, key = { it.id }) { sub ->
+                items(
+                    items = displayedSubscriptions,
+                    key = { it.id },
+                    contentType = { "subscription_tile" },
+                ) { sub ->
                     val isDragged = isReorderMode && draggedId == sub.id
                     var cellWidthPx by remember(sub.id) { mutableFloatStateOf(0f) }
                     var cellHeightPx by remember(sub.id) { mutableFloatStateOf(0f) }
@@ -748,7 +760,11 @@ fun HomeScreen(
                     modifier = Modifier.fillMaxWidth(),
                     contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
-                    itemsIndexed(selectedEpisodes, key = { _, ep -> ep.id }) { index, episode ->
+                    itemsIndexed(
+                        items = selectedEpisodes,
+                        key = { _, ep -> ep.id },
+                        contentType = { _, _ -> "episode_row" },
+                    ) { index, episode ->
                         if (index > 0) {
                             StudioHairlineDivider()
                         }
@@ -821,7 +837,11 @@ fun HomeScreen(
                     )
                 } else {
                     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                        itemsIndexed(recentEpisodes, key = { _, item -> item.episode.id }) { index, item ->
+                        itemsIndexed(
+                            items = recentEpisodes,
+                            key = { _, item -> item.episode.id },
+                            contentType = { _, _ -> "episode_row" },
+                        ) { index, item ->
                             if (index > 0) {
                                 StudioHairlineDivider()
                             }
@@ -1037,12 +1057,12 @@ fun HomeScreen(
             val normalizedQuery = remember(localSearchQuery) {
                 LocalSearchQuerySanitizer.normalizeQuery(localSearchQuery)
             }
-            val matchingSubs = remember(localSearchQuery, subscriptionCatalog) {
-                if (LocalSearchQuerySanitizer.normalizeQuery(localSearchQuery).length < LocalSearchQuerySanitizer.MIN_QUERY_LENGTH) {
+            val matchingSubs = remember(normalizedQuery, subscriptionCatalog) {
+                if (normalizedQuery.length < LocalSearchQuerySanitizer.MIN_QUERY_LENGTH) {
                     emptyList()
                 } else {
                     subscriptionCatalog.all.filter { sub ->
-                        LocalSearchQuerySanitizer.matchesFields(localSearchQuery, sub.title, sub.author)
+                        LocalSearchQuerySanitizer.matchesFields(normalizedQuery, sub.title, sub.author)
                     }
                 }
             }
@@ -1154,12 +1174,19 @@ fun HomeScreen(
                         }
                         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                             if (matchingSubs.isNotEmpty()) {
-                                item(key = "local_search_subs_header") {
+                                item(
+                                    key = "local_search_subs_header",
+                                    contentType = "section_header",
+                                ) {
                                     StudioSectionLabel(
                                         text = stringResource(R.string.local_search_section_subscriptions),
                                     )
                                 }
-                                itemsIndexed(matchingSubs, key = { _, sub -> "sub_${sub.id}" }) { index, sub ->
+                                itemsIndexed(
+                                    items = matchingSubs,
+                                    key = { _, sub -> "sub_${sub.id}" },
+                                    contentType = { _, _ -> "local_sub_row" },
+                                ) { index, sub ->
                                     if (index > 0) {
                                         StudioHairlineDivider()
                                     }
@@ -1174,13 +1201,20 @@ fun HomeScreen(
                                 }
                             }
                             if (localSearchEpisodes.isNotEmpty()) {
-                                item(key = "local_search_eps_header") {
+                                item(
+                                    key = "local_search_eps_header",
+                                    contentType = "section_header",
+                                ) {
                                     StudioSectionLabel(
                                         text = stringResource(R.string.local_search_section_episodes),
                                         modifier = Modifier.padding(top = if (matchingSubs.isNotEmpty()) 12.dp else 0.dp),
                                     )
                                 }
-                                itemsIndexed(localSearchEpisodes, key = { _, item -> "ep_${item.episode.id}" }) { index, item ->
+                                itemsIndexed(
+                                    items = localSearchEpisodes,
+                                    key = { _, item -> "ep_${item.episode.id}" },
+                                    contentType = { _, _ -> "episode_row" },
+                                ) { index, item ->
                                     if (index > 0) {
                                         StudioHairlineDivider()
                                     }
@@ -2153,7 +2187,7 @@ private fun LazyListScope.loadMoreFooter(
     key: String,
     onLoadMore: () -> Unit,
 ) {
-    item(key = key) {
+    item(key = key, contentType = "load_more_footer") {
         Box(
             modifier = Modifier
                 .fillMaxWidth()

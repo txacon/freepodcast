@@ -20,7 +20,10 @@ import androidx.room.PrimaryKey
         Index(value = ["subscription_id", "guid"], unique = true),
         Index(value = ["subscription_id", "published_at", "id"]),
         Index(value = ["subscription_id", "duration_ms", "id"]),
-        Index(value = ["subscription_id", "is_played", "published_at", "id"]),
+        Index(
+            value = ["subscription_id", "is_played", "published_at", "id"],
+            orders = [Index.Order.ASC, Index.Order.ASC, Index.Order.DESC, Index.Order.DESC],
+        ),
         Index(value = ["is_played", "published_at", "id"]),
         Index(value = ["is_played", "last_played_at"]),
     ],

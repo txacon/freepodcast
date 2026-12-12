@@ -16,6 +16,7 @@ import androidx.media3.session.SessionToken
 import com.freepodcast.core.diagnostics.DiagnosticLogBuffer
 import com.freepodcast.core.diagnostics.UserErrorKind
 import com.freepodcast.core.diagnostics.UserErrorMapper
+import com.freepodcast.core.security.CryptoHash
 import com.freepodcast.data.local.db.entity.EpisodeEntity
 import com.freepodcast.data.local.db.entity.SubscriptionEntity
 import com.freepodcast.data.repository.PlayableEpisodePayload
@@ -25,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -215,7 +217,7 @@ class PlayerControllerHolder(
             .build()
 
         val mediaItem = MediaItem.Builder()
-            .setMediaId("preview_${audioUrl.hashCode()}")
+            .setMediaId("preview_${CryptoHash.sha256Hex(audioUrl, maxHexChars = 16)}")
             .setUri(audioUrl)
             .setMediaMetadata(metadata)
             .build()
@@ -226,7 +228,11 @@ class PlayerControllerHolder(
         mc.play()
     }
 
-    fun playQueue(payloads: List<PlayableEpisodePayload>, startIndex: Int = 0) {
+    fun playQueue(
+        payloads: List<PlayableEpisodePayload>,
+        startIndex: Int = 0,
+        playbackSpeed: Float? = null,
+    ) {
         val mc = controller ?: return
         if (payloads.isEmpty()) return
         _uiState.update { it.copy(errorMessage = null, errorKind = null) }
@@ -239,6 +245,9 @@ class PlayerControllerHolder(
             skipIntroSeconds = target.skipIntroSec,
         )
         mc.setMediaItems(items, safeIndex, startPos)
+        if (playbackSpeed != null) {
+            mc.setPlaybackSpeed(playbackSpeed.coerceIn(0.5f, 2.5f))
+        }
         mc.prepare()
         mc.play()
     }
@@ -294,6 +303,15 @@ class PlayerControllerHolder(
         val mc = controller ?: return
         if (!_uiState.value.isLiveRadio && index in 0 until mc.mediaItemCount) {
             mc.removeMediaItem(index)
+        }
+    }
+
+    fun removeQueueItemByEpisodeId(episodeId: Long) {
+        val mc = controller ?: return
+        if (_uiState.value.isLiveRadio) return
+        val idx = findMediaItemIndex(mc, "ep_$episodeId")
+        if (idx >= 0 && idx != mc.currentMediaItemIndex) {
+            mc.removeMediaItem(idx)
         }
     }
 
@@ -377,7 +395,7 @@ class PlayerControllerHolder(
             .build()
 
         val mediaItem = MediaItem.Builder()
-            .setMediaId("radio_${streamUrl.hashCode()}")
+            .setMediaId("radio_${CryptoHash.sha256Hex(streamUrl, maxHexChars = 16)}")
             .setUri(streamUrl)
             .setMediaMetadata(metadata)
             .build()
@@ -423,19 +441,28 @@ class PlayerControllerHolder(
         syncFromPlayer()
     }
 
-    fun cycleSpeed() {
-        val mc = controller ?: return
-        if (_uiState.value.isLiveRadio) return
-        val speeds = listOf(1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
-        val current = mc.playbackParameters.speed
-        val next = speeds.firstOrNull { it > current + 0.05f } ?: speeds.first()
-        mc.setPlaybackSpeed(next)
-    }
-
     fun setPlaybackSpeed(speed: Float) {
         val mc = controller ?: return
         if (_uiState.value.isLiveRadio) return
         mc.setPlaybackSpeed(speed.coerceIn(0.5f, 2.5f))
+    }
+
+    fun updateActiveSkipBounds(subscriptionId: Long, skipIntroSec: Int, skipOutroSec: Int) {
+        val args = Bundle().apply {
+            putLong(FreePodcastMediaService.ARG_SUBSCRIPTION_ID, subscriptionId)
+            putInt(
+                FreePodcastMediaService.ARG_SKIP_INTRO_SEC,
+                EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(skipIntroSec),
+            )
+            putInt(
+                FreePodcastMediaService.ARG_SKIP_OUTRO_SEC,
+                EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(skipOutroSec),
+            )
+        }
+        controller?.sendCustomCommand(
+            SessionCommand(FreePodcastMediaService.CMD_UPDATE_SKIP_BOUNDS, Bundle.EMPTY),
+            args,
+        )
     }
 
     fun setSleepTimerMinutes(minutes: Int) {
@@ -479,6 +506,7 @@ class PlayerControllerHolder(
     fun release() {
         progressJob?.cancel()
         persistCurrentPosition()
+        scope.cancel()
         controller?.removeListener(controllerListener)
         controllerFuture?.let { MediaController.releaseFuture(it) }
         controllerFuture = null

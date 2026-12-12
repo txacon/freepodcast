@@ -296,7 +296,7 @@ fun StudioArtworkBox(
     modifier: Modifier = Modifier,
     fallbackIcon: ImageVector = StudioIcons.Radio,
 ) {
-    val shape = RoundedCornerShape(cornerRadius)
+    val shape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
     val context = LocalContext.current
     val imageRequest = remember(artworkUrl, decodeSizePx, context) {
         ImageRequest.Builder(context)

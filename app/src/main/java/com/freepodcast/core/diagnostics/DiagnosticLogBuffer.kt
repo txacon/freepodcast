@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Instant
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -214,6 +215,9 @@ class DiagnosticLogBuffer private constructor(context: Context) {
         @Volatile
         private var instance: DiagnosticLogBuffer? = null
 
+        private val HTTP_URL_REGEX =
+            Regex("""(?i)https?://[^\s"'<>]+""")
+
         private val URL_USERINFO_REGEX =
             Regex("""([a-zA-Z][a-zA-Z0-9+.-]*://)([^\s/@"']+)@""")
 
@@ -246,6 +250,9 @@ class DiagnosticLogBuffer private constructor(context: Context) {
             if (raw.isEmpty()) return ""
 
             var sanitized = raw
+            sanitized = HTTP_URL_REGEX.replace(sanitized) { match ->
+                redactHttpUrlToHost(match.value)
+            }
             sanitized = URL_USERINFO_REGEX.replace(sanitized) { match ->
                 "${match.groupValues[1]}[REDACTED]@"
             }
@@ -336,6 +343,32 @@ class DiagnosticLogBuffer private constructor(context: Context) {
                 }
             }
             return sb.toString().trimEnd()
+        }
+
+        private fun redactHttpUrlToHost(rawUrl: String): String {
+            val schemeEnd = rawUrl.indexOf("://")
+            if (schemeEnd <= 0) return "[REDACTED_URL]"
+            val scheme = rawUrl.substring(0, schemeEnd).lowercase(Locale.ROOT)
+            val authorityStart = schemeEnd + 3
+            var authorityEnd = rawUrl.length
+            for (i in authorityStart until rawUrl.length) {
+                val c = rawUrl[i]
+                if (c == '/' || c == '?' || c == '#') {
+                    authorityEnd = i
+                    break
+                }
+            }
+            val authority = rawUrl.substring(authorityStart, authorityEnd)
+            val atIndex = authority.lastIndexOf('@')
+            val hostPort = if (atIndex >= 0) authority.substring(atIndex + 1) else authority
+            val host = if (hostPort.startsWith("[")) {
+                val close = hostPort.indexOf(']')
+                if (close > 0) hostPort.substring(0, close + 1) else hostPort
+            } else {
+                val colon = hostPort.indexOf(':')
+                if (colon >= 0) hostPort.substring(0, colon) else hostPort
+            }.trim()
+            return if (host.isEmpty()) "$scheme://[redacted]" else "$scheme://$host/[redacted]"
         }
 
         private fun sanitizeOneLine(value: String): String {

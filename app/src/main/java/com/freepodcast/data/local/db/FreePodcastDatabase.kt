@@ -29,7 +29,7 @@ import com.freepodcast.data.local.db.entity.SubscriptionEntity
         ListeningHistoryEntity::class,
         BookmarkEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -44,7 +44,7 @@ abstract class FreePodcastDatabase : RoomDatabase() {
 
     fun performMaintenance() {
         runCatching {
-            openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").close()
+            openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
             openHelper.writableDatabase.execSQL("PRAGMA optimize")
         }
     }
@@ -55,6 +55,7 @@ abstract class FreePodcastDatabase : RoomDatabase() {
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE subscriptions ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("DROP INDEX IF EXISTS index_subscriptions_source_type")
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS index_subscriptions_is_favorite ON subscriptions(is_favorite)",
                 )
@@ -144,6 +145,20 @@ abstract class FreePodcastDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP INDEX IF EXISTS `index_subscriptions_source_type`")
+                db.execSQL("DROP INDEX IF EXISTS `index_subscriptions_is_favorite`")
+                db.execSQL("DROP INDEX IF EXISTS `index_episodes_subscription_id_is_played_published_at_id`")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_episodes_subscription_id_is_played_published_at_id` ON `episodes` (`subscription_id` ASC, `is_played` ASC, `published_at` DESC, `id` DESC)",
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_downloads_status_system_download_id` ON `downloads` (`status`, `system_download_id`)",
+                )
+            }
+        }
+
         @Volatile
         private var instance: FreePodcastDatabase? = null
 
@@ -161,6 +176,7 @@ abstract class FreePodcastDatabase : RoomDatabase() {
                         MIGRATION_4_5,
                         MIGRATION_5_6,
                         MIGRATION_6_7,
+                        MIGRATION_7_8,
                     )
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                     .addCallback(

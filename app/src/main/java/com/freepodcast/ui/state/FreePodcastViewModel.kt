@@ -54,6 +54,7 @@ import com.freepodcast.data.repository.ChapterRepository
 import com.freepodcast.data.repository.LibraryRepository
 import com.freepodcast.domain.model.AudiobookSearchResult
 import com.freepodcast.domain.model.ChapterTimeline
+import com.freepodcast.domain.model.DirectoryProvider
 import com.freepodcast.domain.model.DownloadedLibrary
 import com.freepodcast.domain.model.PodcastSearchResult
 import com.freepodcast.domain.model.RadioQualityFilter
@@ -289,6 +290,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     private var audiobookBrowseJob: Job? = null
     private var searchDirectoryJob: Job? = null
     private var loadMoreExploreJob: Job? = null
+    private var playEpisodeJob: Job? = null
     private var podcastsPage = 0
     private var radiosPage = 0
     private var audiobooksPage = 0
@@ -616,6 +618,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         val safeIntro = EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(skipIntroSec)
         val safeOutro = EpisodePlaybackBoundsPolicy.normalizeSkipSeconds(skipOutroSec)
         _selectedSubscription.value = current.copy(skipIntroSec = safeIntro, skipOutroSec = safeOutro)
+        playerHolder.updateActiveSkipBounds(current.id, safeIntro, safeOutro)
         viewModelScope.launch {
             libraryRepo.setSkipIntroOutro(current.id, safeIntro, safeOutro)
         }
@@ -635,7 +638,9 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
             try {
                 _localSearchEpisodes.value = libraryRepo.searchLocalEpisodes(query, limit = 40)
             } finally {
-                _isSearchingLocal.value = false
+                if (currentCoroutineContext()[Job] == localSearchJob) {
+                    _isSearchingLocal.value = false
+                }
             }
         }
     }
@@ -652,8 +657,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             libraryRepo.setEpisodePlayed(episode.id, targetPlayed)
             if (targetPlayed && !playerState.value.isLiveRadio && playerState.value.episodeId != episode.id) {
-                val idx = queueItems.value.indexOfFirst { it.episode.id == episode.id }
-                if (idx >= 0) playerHolder.removeQueueItem(idx)
+                playerHolder.removeQueueItemByEpisodeId(episode.id)
             }
             fun EpisodeSummary.withPlayedToggle(): EpisodeSummary =
                 if (id != episode.id) {
@@ -688,7 +692,8 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     private fun playEpisodeById(episodeId: Long, showTitle: String? = null) {
-        viewModelScope.launch {
+        playEpisodeJob?.cancel()
+        playEpisodeJob = viewModelScope.launch {
             val singlePayload = libraryRepo.getPlayableEpisodePayload(episodeId, showTitle) ?: return@launch
             val isLocal = singlePayload.playableUri.startsWith("file:") ||
                 singlePayload.playableUri.startsWith("content:")
@@ -704,8 +709,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
             }
             val showPreferredSpeed = libraryRepo.getPreferredSpeed(singlePayload.episode.subscriptionId)
             val targetSpeed = showPreferredSpeed ?: settings.value.defaultPlaybackSpeed
-            playerHolder.playQueue(allPayloads, targetIndex)
-            playerHolder.setPlaybackSpeed(targetSpeed)
+            playerHolder.playQueue(allPayloads, targetIndex, playbackSpeed = targetSpeed)
             recordHistoryAsync(
                 itemKey = "ep:${singlePayload.episode.id}",
                 isLiveRadio = false,
@@ -1182,15 +1186,20 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
                             )
                         }
 
-                        val morePodcasts = runCatching { podcastsDeferred.await() }
+                        val morePodcastsResult = runCatching { podcastsDeferred.await() }
                             .onFailure { if (it is CancellationException) throw it }
-                            .getOrDefault(emptyList())
-                        val moreRadios = runCatching { radiosDeferred.await() }
+                        val moreRadiosResult = runCatching { radiosDeferred.await() }
                             .onFailure { if (it is CancellationException) throw it }
-                            .getOrDefault(emptyList())
-                        val moreAudiobooks = runCatching { audiobooksDeferred.await() }
+                        val moreAudiobooksResult = runCatching { audiobooksDeferred.await() }
                             .onFailure { if (it is CancellationException) throw it }
-                            .getOrDefault(emptyList())
+
+                        if (morePodcastsResult.isSuccess) podcastsPage++
+                        if (moreRadiosResult.isSuccess) radiosPage++
+                        if (moreAudiobooksResult.isSuccess) audiobooksPage++
+
+                        val morePodcasts = morePodcastsResult.getOrDefault(emptyList())
+                        val moreRadios = moreRadiosResult.getOrDefault(emptyList())
+                        val moreAudiobooks = moreAudiobooksResult.getOrDefault(emptyList())
 
                         val latest = _searchResults.value
                         val latestPodcastKeys = latest.podcasts.mapTo(HashSet()) {
@@ -1213,10 +1222,6 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
                             DirectoryRanker.canonicalUrlKey(it.feedUrl) !in latestAudiobookKeys
                         }
 
-                        if (uniquePodcasts.isNotEmpty()) podcastsPage++
-                        if (uniqueRadios.isNotEmpty()) radiosPage++
-                        if (uniqueAudiobooks.isNotEmpty()) audiobooksPage++
-
                         val anyNew = uniquePodcasts.isNotEmpty() ||
                             uniqueRadios.isNotEmpty() ||
                             uniqueAudiobooks.isNotEmpty()
@@ -1231,7 +1236,9 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
                     }
                 }
             } finally {
-                _isLoadingMoreExplore.value = false
+                if (currentCoroutineContext()[Job] == loadMoreExploreJob) {
+                    _isLoadingMoreExplore.value = false
+                }
             }
         }
     }
@@ -1358,6 +1365,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
     private fun browseAudiobooks() {
         resetExplorePagination()
         hasLoadedInitialDirectory = true
+        searchDirectoryJob?.cancel()
         audiobookBrowseJob?.cancel()
         audiobookBrowseJob = viewModelScope.launch {
             _isSearching.value = true
@@ -1396,6 +1404,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         resetExplorePagination()
         hasLoadedInitialDirectory = true
         _selectedPodcastFilter.value = filter
+        searchDirectoryJob?.cancel()
         podcastBrowseJob?.cancel()
         podcastBrowseJob = viewModelScope.launch {
             _isSearching.value = true
@@ -1433,6 +1442,7 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         resetExplorePagination()
         hasLoadedInitialDirectory = true
         _selectedRadioFilter.value = filter
+        searchDirectoryJob?.cancel()
         val (countryCode, tag) = radioCountryAndTag(filter)
         browseRadioByFilter(countryCode = countryCode, tag = tag)
     }
@@ -1995,7 +2005,30 @@ class FreePodcastViewModel(application: Application) : AndroidViewModel(applicat
         if (intent.action == Intent.ACTION_VIEW && scheme in DEEP_LINK_FEED_SCHEMES) {
             val normalizedUrl = DeepLinkParser.normalizeFeedDeepLink(data?.toString())
             if (normalizedUrl != null) {
-                addManualRss(normalizedUrl)
+                viewModelScope.launch {
+                    val subscriptions = subscriptionCatalog.value
+                        .takeIf { it !== SubscriptionCatalog.EMPTY }
+                        ?.all
+                        ?: libraryRepo.observeSubscriptions().first()
+                    val existing = subscriptions.firstOrNull { it.feedUrl == normalizedUrl }
+                    if (existing != null) {
+                        selectSubscription(existing)
+                        _statusMessage.value = getApplication<Application>().getString(
+                            R.string.msg_already_subscribed,
+                        )
+                    } else {
+                        openPodcastPreview(
+                            PodcastSearchResult(
+                                provider = DirectoryProvider.PODCAST_INDEX,
+                                title = normalizedUrl.substringAfter("://").substringBefore('/'),
+                                subtitle = "",
+                                artworkUrl = null,
+                                feedUrl = normalizedUrl,
+                            ),
+                        )
+                        _shortcutNavigation.value = ShortcutNavigationAction.EXPLORE
+                    }
+                }
             }
             return
         }

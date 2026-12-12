@@ -112,7 +112,6 @@
     <string name="error_invalid_http_url">URL must start with http:// or https://</string>
     <string name="dialog_export_title">Export OPML</string>
     <string name="export_empty_message">You have no subscribed podcasts to export.</string>
-    <string name="export_choose_method">Choose how to export your subscriptions:</string>
     <string name="export_save_downloads">Save to Downloads</string>
     <string name="export_share_file">Share OPML file</string>
     <string name="export_choose_folder">Choose folder manually</string>
@@ -174,32 +173,23 @@
     <string name="msg_no_downloads_to_clear">No downloads to clear</string>
     <string name="msg_subscription_added">Subscription added</string>
     <string name="msg_already_subscribed">Already subscribed</string>
-    <string name="msg_rss_error">Error adding RSS feed</string>
     <string name="msg_radio_added">Station added</string>
     <string name="msg_radio_already_subscribed">Already subscribed to this station</string>
     <string name="msg_radio_subscribed">Station added to subscriptions</string>
     <string name="msg_radio_unsubscribed">Station removed from subscriptions</string>
     <string name="msg_feed_updated">Feed updated</string>
     <string name="msg_new_episodes_count">%1$d new episodes</string>
-    <string name="msg_feed_refresh_error">Error updating feed</string>
-    <string name="msg_opml_open_error">Could not open OPML file</string>
     <string name="msg_opml_imported">Imported %1$d subscriptions</string>
     <string name="msg_opml_saved">OPML saved to %1$s</string>
-    <string name="msg_opml_save_error">Could not save OPML file</string>
     <string name="msg_opml_exported">OPML list exported</string>
     <string name="msg_alarm_exported">Saved to Alarms (%1$s)</string>
     <string name="msg_alarm_export_error">Could not save to Alarms</string>
-    <string name="msg_playback_error">Playback error (%1$s)</string>
     <string name="msg_voice_no_match">No matching podcast or radio found for \"%1$s\"</string>
     <string name="msg_bookmark_saved">Bookmark saved</string>
     <string name="msg_bookmark_deleted">Bookmark removed</string>
 
     <!-- MediaLibrary browser node titles -->
-    <string name="library_root_title">FreePodcast</string>
     <string name="library_recent_title">New Episodes</string>
-    <string name="library_podcasts_title">Podcasts</string>
-    <string name="library_radios_title">Live Radio</string>
-    <string name="library_queue_title">Queue</string>
 
     <!-- Settings & plain-language optimization help -->
     <string name="action_settings">Settings</string>
@@ -256,7 +246,6 @@
     <string name="settings_auto_backup_off">Off</string>
     <string name="settings_auto_backup_weekly">Weekly</string>
     <string name="settings_auto_backup_daily">Daily</string>
-    <string name="settings_auto_backup_last">Last automatic backup: %1$s</string>
     <string name="settings_auto_backup_pending">Ready · Saves automatically while your phone rests</string>
 
     <string name="settings_theme_title">Theme</string>
@@ -273,7 +262,6 @@
     <string name="msg_language_settings_hint">Change your system language in Android Settings to update the app language.</string>
     <string name="msg_backup_saved">Backup saved to %1$s</string>
     <string name="msg_backup_restored">Backup restored (%1$d shows)</string>
-    <string name="msg_backup_error">Could not process backup file</string>
 
     <!-- Home screen widget -->
     <string name="widget_empty_title">FreePodcast</string>
@@ -314,8 +302,6 @@
     <string name="settings_auto_backup_none">No cloud backup created yet</string>
     <string name="settings_auto_backup_now">Update now</string>
     <string name="msg_auto_backup_updated">Cloud backup updated</string>
-    <string name="notif_timer_minutes">⏱ %1$d min</string>
-    <string name="notif_timer_end_of_episode">⏱ End of ep.</string>
 
     <!-- Wave 2A: Layouts, audiobooks, private feeds, downloads, battery guard &amp; diagnostics -->
     <string name="date_today">Today</string>
@@ -397,7 +383,6 @@
     <string name="content_languages_help">Filter podcasts, audiobooks and news radio by the languages you understand. Music radio stays available worldwide.</string>
     <string name="content_languages_all">All languages</string>
     <string name="content_languages_all_short">All</string>
-    <string name="content_languages_action">Filter by language</string>
     <string name="explore_empty_for_languages">No results found for your selected languages (%1$s).</string>
     <string name="explore_search_all_languages">Search all languages</string>
     <string name="explore_showing_all_languages_temp">Showing results in all languages for this search</string>

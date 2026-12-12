@@ -398,13 +398,16 @@ fun ExploreScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    val formattedLanguages = remember(selectedContentLanguages) {
+                        selectedContentLanguages.sorted().joinToString(", ") {
+                            it.uppercase(Locale.ROOT)
+                        }
+                    }
                     Text(
                         text = if (hasActiveLanguageFilter) {
                             stringResource(
                                 R.string.explore_empty_for_languages,
-                                selectedContentLanguages.sorted().joinToString(", ") {
-                                    it.uppercase(Locale.ROOT)
-                                },
+                                formattedLanguages,
                             )
                         } else {
                             stringResource(R.string.empty_search_results)
@@ -526,7 +529,7 @@ fun ExploreScreen(
                     contentPadding = PaddingValues(top = 8.dp, bottom = 20.dp),
                 ) {
                     if (visiblePodcasts.isNotEmpty()) {
-                        item(key = "hdr_podcasts") {
+                        item(key = "hdr_podcasts", contentType = "section_header") {
                             StudioSectionLabel(
                                 text = stringResource(
                                     if (query.isBlank()) R.string.section_recommended_podcasts else R.string.section_podcasts,
@@ -534,7 +537,11 @@ fun ExploreScreen(
                                 modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
                             )
                         }
-                        itemsIndexed(visiblePodcasts, key = { _, it -> "pod_${it.feedUrl}" }) { index, podcast ->
+                        itemsIndexed(
+                            items = visiblePodcasts,
+                            key = { _, it -> "pod_${it.feedUrl}" },
+                            contentType = { _, _ -> "podcast_row" },
+                        ) { index, podcast ->
                             PodcastDirectoryRow(
                                 podcast = podcast,
                                 isSubscribed = podcast.feedUrl in subscribedUrls,
@@ -548,7 +555,7 @@ fun ExploreScreen(
                     }
 
                     if (visibleStations.isNotEmpty()) {
-                        item(key = "hdr_radios") {
+                        item(key = "hdr_radios", contentType = "section_header") {
                             StudioSectionLabel(
                                 text = stringResource(
                                     if (query.isBlank()) R.string.section_popular_radios else R.string.section_live_radio,
@@ -559,7 +566,11 @@ fun ExploreScreen(
                                 ),
                             )
                         }
-                        itemsIndexed(visibleStations, key = { _, it -> "rad_${it.streamUrl}" }) { index, station ->
+                        itemsIndexed(
+                            items = visibleStations,
+                            key = { _, it -> "rad_${it.streamUrl}" },
+                            contentType = { _, _ -> "radio_row" },
+                        ) { index, station ->
                             RadioDirectoryRow(
                                 station = station,
                                 isSubscribed = station.streamUrl in subscribedUrls,
@@ -573,7 +584,7 @@ fun ExploreScreen(
                     }
 
                     if (visibleAudiobooks.isNotEmpty()) {
-                        item(key = "hdr_audiobooks") {
+                        item(key = "hdr_audiobooks", contentType = "section_header") {
                             StudioSectionLabel(
                                 text = stringResource(R.string.section_audiobooks),
                                 modifier = Modifier.padding(
@@ -583,8 +594,9 @@ fun ExploreScreen(
                             )
                         }
                         itemsIndexed(
-                            visibleAudiobooks,
+                            items = visibleAudiobooks,
                             key = { index, it -> "book_${it.feedUrl}_${it.archiveIdentifier.orEmpty()}_$index" },
+                            contentType = { _, _ -> "audiobook_row" },
                         ) { index, book ->
                             AudiobookResultRow(
                                 book = book,
@@ -602,7 +614,7 @@ fun ExploreScreen(
                         visibleStations.isNotEmpty() ||
                         visibleAudiobooks.isNotEmpty()
                     if (hasVisibleItems) {
-                        item(key = "explore_load_more_footer") {
+                        item(key = "explore_load_more_footer", contentType = "load_more_footer") {
                             ExploreLoadMoreFooter(
                                 isLoadingMore = isLoadingMore,
                                 canLoadMore = canLoadMore,
@@ -1304,6 +1316,7 @@ private fun PodcastPreviewSheet(
                             itemsIndexed(
                                 items = feed.episodes,
                                 key = { index, ep -> "${ep.guid}_${ep.audioUrl}_$index" },
+                                contentType = { _, _ -> "preview_episode_row" },
                             ) { index, ep ->
                                 PreviewEpisodeRow(
                                     episode = ep,
@@ -1314,7 +1327,7 @@ private fun PodcastPreviewSheet(
                                 }
                             }
                             if (canLoadMoreEpisodes && !isLoading) {
-                                item(key = "preview_load_more_episodes") {
+                                item(key = "preview_load_more_episodes", contentType = "preview_load_more") {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -1529,14 +1542,22 @@ private fun ExploreFilterChipsRow(
     showLanguagePill: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
-    val languageChipLabel = if (showLanguagePill) {
-        formatCompactLanguageBadge(
-            selectedContentLanguages = selectedContentLanguages,
-            isUsingAllLanguagesTemp = isUsingAllLanguagesTemp,
-            allLabel = stringResource(R.string.content_languages_all_short),
-        )
-    } else {
-        ""
+    val allLanguagesShortLabel = stringResource(R.string.content_languages_all_short)
+    val languageChipLabel = remember(
+        showLanguagePill,
+        selectedContentLanguages,
+        isUsingAllLanguagesTemp,
+        allLanguagesShortLabel,
+    ) {
+        if (showLanguagePill) {
+            formatCompactLanguageBadge(
+                selectedContentLanguages = selectedContentLanguages,
+                isUsingAllLanguagesTemp = isUsingAllLanguagesTemp,
+                allLabel = allLanguagesShortLabel,
+            )
+        } else {
+            ""
+        }
     }
 
     val scrollState = rememberScrollState()

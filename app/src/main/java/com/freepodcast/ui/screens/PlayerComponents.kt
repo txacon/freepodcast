@@ -57,20 +57,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.LinkInteractionListener
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
@@ -91,6 +93,7 @@ import com.freepodcast.domain.model.ChapterTimeline
 import com.freepodcast.domain.model.RadioAudioQuality
 import com.freepodcast.domain.model.RadioQualityTier
 import com.freepodcast.playback.LiveStreamMetadata
+import com.freepodcast.playback.MediaSessionAccessPolicy
 import com.freepodcast.playback.PlayerUiState
 import com.freepodcast.playback.SleepTimerMode
 import com.freepodcast.playback.SleepTimerPreferencePolicy
@@ -278,12 +281,14 @@ fun FullPlayerScreen(
                 ),
             contentAlignment = Alignment.Center,
         ) {
+            val tabPlayerLabel = stringResource(R.string.tab_player)
+            val tabQueueLabel = stringResource(R.string.tab_queue, queueItems.size)
+            val tabInfoLabel = stringResource(R.string.tab_info)
+            val tabLabels = remember(tabPlayerLabel, tabQueueLabel, tabInfoLabel) {
+                listOf(tabPlayerLabel, tabQueueLabel, tabInfoLabel)
+            }
             StudioSegmentedControl(
-                labels = listOf(
-                    stringResource(R.string.tab_player),
-                    stringResource(R.string.tab_queue, queueItems.size),
-                    stringResource(R.string.tab_info),
-                ),
+                labels = tabLabels,
                 selectedIndex = activeTab,
                 onSelect = onActiveTabChange,
                 modifier = if (isLandscape) Modifier.widthIn(max = 520.dp) else Modifier.fillMaxWidth(),
@@ -590,20 +595,24 @@ private fun PlayerArtworkWithGlow(
 ) {
     val glowColor = StudioColors.Amber.copy(alpha = 0.14f)
     Box(
-        modifier = modifier.drawBehind {
+        modifier = modifier.drawWithCache {
             val glowRadius = size.maxDimension * 0.72f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        glowColor,
-                        Color.Transparent,
-                    ),
-                    center = center,
-                    radius = glowRadius,
+            val glowCenter = Offset(size.width / 2f, size.height / 2f)
+            val brush = Brush.radialGradient(
+                colors = listOf(
+                    glowColor,
+                    Color.Transparent,
                 ),
+                center = glowCenter,
                 radius = glowRadius,
-                center = center,
             )
+            onDrawBehind {
+                drawCircle(
+                    brush = brush,
+                    radius = glowRadius,
+                    center = glowCenter,
+                )
+            }
         },
         contentAlignment = Alignment.Center,
     ) {
@@ -1532,20 +1541,40 @@ private fun UnifiedInfoPane(
 
             val noNotesText = stringResource(R.string.info_no_notes)
             val timestampAccentColor = StudioColors.Amber
+            val uriHandler = LocalUriHandler.current
+            val linkInteractionListener = remember(uriHandler) {
+                LinkInteractionListener { link ->
+                    if (link is LinkAnnotation.Url &&
+                        MediaSessionAccessPolicy.isAllowedShowNotesLink(link.url)
+                    ) {
+                        runCatching { uriHandler.openUri(link.url) }
+                    }
+                }
+            }
+            val baseHtmlAnnotated = remember(state.descriptionHtml, linkInteractionListener) {
+                if (state.descriptionHtml.isBlank()) {
+                    null
+                } else {
+                    runCatching {
+                        AnnotatedString.fromHtml(
+                            htmlString = state.descriptionHtml,
+                            linkInteractionListener = linkInteractionListener,
+                        )
+                    }.getOrElse { AnnotatedString(state.descriptionHtml) }
+                }
+            }
             val (parsedText, hasClickableTimestamps) = remember(
-                state.descriptionHtml,
+                baseHtmlAnnotated,
                 state.durationMs,
                 noNotesText,
                 timestampAccentColor,
                 onSeekTo,
             ) {
-                if (state.descriptionHtml.isBlank()) {
+                if (baseHtmlAnnotated == null) {
                     AnnotatedString(noNotesText) to false
                 } else {
-                    val base = runCatching { AnnotatedString.fromHtml(state.descriptionHtml) }
-                        .getOrElse { AnnotatedString(state.descriptionHtml) }
                     annotateClickableTimestamps(
-                        base = base,
+                        base = baseHtmlAnnotated,
                         accentColor = timestampAccentColor,
                         durationMs = state.durationMs,
                         onTimestampClick = onSeekTo,

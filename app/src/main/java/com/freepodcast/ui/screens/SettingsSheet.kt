@@ -198,18 +198,18 @@ fun SettingsModalSheet(
                 contentPadding = PaddingValues(bottom = 28.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                item(key = "hero") {
+                item(key = "hero", contentType = "settings_hero_card") {
                     SettingsHeroCalloutCard()
                 }
 
-                item(key = "oem_battery") {
+                item(key = "oem_battery", contentType = "settings_battery_card") {
                     OemBatteryStatusCard(
                         status = oemBatteryStatus,
                         onOpenBatterySettings = onOpenBatterySettings,
                     )
                 }
 
-                item(key = "network") {
+                item(key = "network", contentType = "settings_section_network") {
                     NetworkSectionCard(
                         settings = settings,
                         onSetWifiOnlyDownloadsAndSync = onSetWifiOnlyDownloadsAndSync,
@@ -218,7 +218,7 @@ fun SettingsModalSheet(
                     )
                 }
 
-                item(key = "playback") {
+                item(key = "playback", contentType = "settings_section_playback") {
                     PlaybackSectionCard(
                         settings = settings,
                         onSetHardwareOffloadEnabled = onSetHardwareOffloadEnabled,
@@ -230,7 +230,7 @@ fun SettingsModalSheet(
                     )
                 }
 
-                item(key = "storage") {
+                item(key = "storage", contentType = "settings_section_storage") {
                     StorageSectionCard(
                         settings = settings,
                         cacheSizeLabel = cacheSizeLabel,
@@ -240,7 +240,7 @@ fun SettingsModalSheet(
                     )
                 }
 
-                item(key = "backup") {
+                item(key = "backup", contentType = "settings_section_backup") {
                     BackupSectionCard(
                         settings = settings,
                         autoBackupStatus = autoBackupStatus,
@@ -252,11 +252,11 @@ fun SettingsModalSheet(
                     )
                 }
 
-                item(key = "stats") {
+                item(key = "stats", contentType = "settings_section_stats") {
                     LocalStatsSectionCard(stats = listeningStats)
                 }
 
-                item(key = "appearance") {
+                item(key = "appearance", contentType = "settings_section_appearance") {
                     AppearanceSectionCard(
                         settings = settings,
                         effectiveContentLanguages = effectiveLanguages,
@@ -268,7 +268,7 @@ fun SettingsModalSheet(
                     )
                 }
 
-                item(key = "diagnostics") {
+                item(key = "diagnostics", contentType = "settings_section_diagnostics") {
                     DiagnosticsSectionCard(
                         onPreviewReport = onRequestDiagnosticReport,
                         onClearDiagnosticLog = onClearDiagnosticLog,
@@ -926,14 +926,17 @@ private fun AppearanceSectionCard(
             onActionClick = onOpenLanguageSettings,
         )
         StudioHairlineDivider()
-        val contentLanguagesSummary = if (effectiveContentLanguages.isEmpty()) {
-            stringResource(R.string.content_languages_all)
-        } else {
-            effectiveContentLanguages
-                .sorted()
-                .joinToString(" · ") { code ->
-                    ContentLanguageFilter.optionFor(code)?.nativeName ?: code.uppercase(Locale.ROOT)
-                }
+        val allLanguagesLabel = stringResource(R.string.content_languages_all)
+        val contentLanguagesSummary = remember(effectiveContentLanguages, allLanguagesLabel) {
+            if (effectiveContentLanguages.isEmpty()) {
+                allLanguagesLabel
+            } else {
+                effectiveContentLanguages
+                    .sorted()
+                    .joinToString(" · ") { code ->
+                        ContentLanguageFilter.optionFor(code)?.nativeName ?: code.uppercase(Locale.ROOT)
+                    }
+            }
         }
         SettingsActionRow(
             title = stringResource(R.string.settings_content_languages_title),

@@ -22,6 +22,9 @@ interface ListeningHistoryDao {
     @Query("DELETE FROM listening_history WHERE id = :id")
     suspend fun deleteById(id: Long)
 
+    @Query("DELETE FROM listening_history WHERE subscription_id = :subscriptionId")
+    suspend fun deleteBySubscriptionId(subscriptionId: Long)
+
     @Query("DELETE FROM listening_history")
     suspend fun clearAll()
 }
